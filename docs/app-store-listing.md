@@ -1,4 +1,4 @@
-# App Store listing (draft, 2026-11-24)
+# App Store listing (updated 2026-11-28)
 
 Everything App Store Connect asks for, ready to paste. Character limits are Apple's; each field below fits. Change anything you like, but keep the review notes accurate.
 
@@ -102,7 +102,7 @@ The resulting rating is set by Apple; expect 12+ or 13+.
 
 **Notes for review**
 
-Open the Log tab and tap the profile button at the top (or tap "Sign in with email" on Home), then "Have a password? Sign in with it", using the demo account above. Email sign-in uses a magic link, which reviewers can't receive.
+Open the Log tab and tap the profile button at the top (or tap "Sign in with email" on Home), then "Have a password? Sign in with it", using the demo account above. Email sign-in uses a magic link, which reviewers can't receive. Sign in with Apple is also supported (including token revocation on account deletion).
 
 The demo account already has friends (Maya and Jordan), a pending friend request (Sam) and a group (Test crew), so Home shows friends' hikes and Social shows friends, a group and its leaderboard.
 

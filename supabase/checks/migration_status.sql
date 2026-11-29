@@ -100,6 +100,11 @@ from (values
                                            and position('list_rank' in pg_get_function_result('public.feed_posts(timestamptz, integer, uuid)'::regprocedure)) > 0),
   (34, '030 school under @username',      to_regprocedure('public.person_orgs(uuid)') is not null),
   (35, '031 monthly challenges',          to_regclass('public.challenge_entries') is not null
-                                           and to_regprocedure('public.challenge_board(text, text)') is not null)
+                                           and to_regprocedure('public.challenge_board(text, text)') is not null),
+  (36, '032 Apple token revocation',      to_regclass('apex_private.apple_tokens') is not null
+                                           and to_regprocedure('public.save_apple_token(uuid, text)') is not null),
+  (37, '033 profile avatars bucket',      exists (select 1 from storage.buckets where id = 'avatars')),
+  (38, '034 Summit daily results',        to_regclass('public.daily_results') is not null),
+  (39, '035 popular trails near you',     to_regprocedure('public.popular_near(double precision, double precision, integer, integer)') is not null)
 ) as checks (n, step, ok)
 order by n;
