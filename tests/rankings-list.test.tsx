@@ -3,6 +3,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Text } from 'react-native';
 
 import { RankingsList } from '@/components/ranking/RankingsList';
+import { markRankArrival, useRankArrival } from '@/components/ranking/rankArrival';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 import type { Bucket } from '@/lib/ranking';
@@ -98,4 +99,65 @@ it('shows no reason when a trail is ranked alone', () => {
   });
   const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
   expect(shown.filter((t) => /^(Above|Below) /.test(t))).toHaveLength(0);
+});
+
+function ArrivalFlag() {
+  return <Text>{useRankArrival() ?? 'none'}</Text>;
+}
+
+it('drops an arrival the current list is not showing', () => {
+  const trails = useTrailCache.getState().trails.slice(0, 2);
+  act(() => {
+    useRankingStore.getState().setRankings([
+      ranking(trails[0]!.id, 'loved', 'a0'),
+      ranking(trails[1]!.id, 'fine', 'a0'),
+    ]);
+    markRankArrival('not-on-the-list');
+  });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <RankingsList onOpenTrail={() => {}} />
+        <ArrivalFlag />
+      </QueryClientProvider>,
+    );
+  });
+  const read = () => tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
+  expect(read()).toContain('none');
+
+  act(() => {
+    markRankArrival(trails[0]!.id);
+  });
+  const fine = tree.root.findByProps({ accessibilityLabel: 'Fine, 1' });
+  act(() => {
+    fine.props.onPress();
+  });
+  expect(read()).toContain('none');
+  expect(tree.root.findByProps({ accessibilityLabel: 'Fine, 1' }).props.accessibilityState.selected).toBe(true);
+  expect(tree.root.findAll((node) => node.props.accessibilityLabel === `Number 1, ${trails[0]!.name}`)).toHaveLength(0);
+});
+
+it('does not rise in or layout-animate a row under Reduce Motion', () => {
+  const trails = useTrailCache.getState().trails.slice(0, 3);
+  act(() => {
+    useRankingStore.getState().setRankings([
+      ranking(trails[0]!.id, 'loved', 'a0'),
+      ranking(trails[1]!.id, 'loved', 'a1'),
+      ranking(trails[2]!.id, 'fine', 'a0'),
+    ]);
+  });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <RankingsList onOpenTrail={() => {}} />
+      </QueryClientProvider>,
+    );
+  });
+  for (const trail of trails) {
+    const row = tree.root.findByProps({ accessibilityLabel: `Number ${trails.indexOf(trail) + 1}, ${trail.name}` });
+    expect(row.parent?.props.entering).toBeUndefined();
+    expect(row.parent?.props.layout).toBeUndefined();
+  }
 });

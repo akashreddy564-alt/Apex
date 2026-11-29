@@ -8,7 +8,8 @@ jest.mock('react-native-worklets', () => require('react-native-worklets/lib/modu
 jest.mock('react-native-reanimated', () => {
   const mock = require('react-native-reanimated/mock');
   // The mock predates these; tests run as if Reduce Motion were on.
-  return { ...mock, useReducedMotion: () => true };
+  // A test can set globalThis.__APEX_REDUCE_MOTION__ = false to exercise motion.
+  return { ...mock, useReducedMotion: () => globalThis.__APEX_REDUCE_MOTION__ !== false };
 });
 
 // lucide-react-native ships ESM that jest can't parse, and the motion barrel imports it.
