@@ -13,8 +13,7 @@ import { ChallengesCard } from '@/components/home/ChallengesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
-import { TopTrails } from '@/components/home/TopTrails';
-import { TrailIqCard } from '@/components/home/TrailIqCard';
+import { SummitFeedCard, SummitRow } from '@/components/home/SummitRow';
 import { WeekHero } from '@/components/home/WeekHero';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
@@ -204,7 +203,6 @@ function Feed() {
   } else {
     empty = (
       <View>
-        <NearbyTrails />
         <EmptyFeed />
       </View>
     );
@@ -237,11 +235,11 @@ function Feed() {
         <View>
           <HeaderContours />
           <Header />
-          <WeekHero />
+          <WeekHero tourTarget />
           <StartHikeCard />
           <ChallengesCard />
-          <TopTrails />
-          <TrailIqCard />
+          <NearbyTrails />
+          <SummitRow />
           <View className="px-4">
             <NotificationAsk />
           </View>
@@ -253,6 +251,7 @@ function Feed() {
               Friends
             </Text>
           ) : null}
+          {posts.length > 0 ? <SummitFeedCard /> : null}
         </View>
       }
       ListEmptyComponent={empty}
@@ -302,12 +301,11 @@ export default function HomeScreen() {
     <ScrollView ref={scroll} className="flex-1 bg-bg" contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }}>
       <HeaderContours />
       <Header />
-      <WeekHero />
+      <WeekHero tourTarget />
       <StartHikeCard />
       <ChallengesCard />
-      <TopTrails />
-      <TrailIqCard />
       <NearbyTrails />
+      <SummitRow />
       <SignInStrip />
     </ScrollView>
   );

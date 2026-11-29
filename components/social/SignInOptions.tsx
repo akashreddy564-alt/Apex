@@ -47,8 +47,7 @@ function GoogleButton({ busy, onPress, last }: { busy: boolean; onPress: () => v
         accessibilityState={{ busy }}
         disabled={busy}
         onPress={onPress}
-        className="flex-row items-center justify-center rounded-2xl bg-surface"
-        style={{ height: BUTTON_H, gap: 10, borderWidth: 1, borderColor: last ? c.accent : c.raised }}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: c.surface, height: BUTTON_H, gap: 10, borderWidth: 1, borderColor: last ? c.accent : c.raised }}
       >
         {busy ? <ContourLoader size="sm" color={c.fg2} /> : <GoogleG />}
         <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Continue with Google</Text>

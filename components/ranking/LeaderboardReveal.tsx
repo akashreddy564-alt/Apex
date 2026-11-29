@@ -1,18 +1,32 @@
 import { useEffect } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { X } from 'lucide-react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, {
+  Easing,
+  FadeIn,
   FadeInDown,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withDelay,
+  withSequence,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
+import Svg, { Circle } from 'react-native-svg';
 
-import { haptics } from '@/components/motion';
-import { BUCKET_BANDS, placementScoreLabel, type Bucket } from '@/lib/ranking';
+import { CountUp, haptics, PressScale } from '@/components/motion';
+import { useColors } from '@/hooks/useColors';
+import { DIFFICULTY_LABELS } from '@/lib/difficulty';
+import { BUCKET_BANDS, formatRankScore, type Bucket } from '@/lib/ranking';
+import { withAlpha } from '@/theme/color';
+import { fonts, numericStyle } from '@/theme/tokens';
 import type { LeaderboardEntry } from '@/types/trail';
 
 const SPRING = { damping: 18, stiffness: 260, mass: 0.7 };
+/** Scores show from the third hike in a bucket; before that a place in it means more than a number. */
+const SCORE_FROM = 3;
 
 interface LeaderboardRevealProps {
   entries: LeaderboardEntry[];
@@ -21,118 +35,242 @@ interface LeaderboardRevealProps {
   /** Full bucket size, including rows that are not on screen. */
   count: number;
   bucket: Bucket;
-  onUndo: () => void;
-  onPlace: () => void;
+  trailName: string;
+  /** Back to the last pick, or to the rating when there were no picks. */
+  onBack: () => void;
+  onDone: () => void;
+  /** Your difficulty rating (1–5), optional; saved with the ranking on Done. */
+  difficulty: number | null;
+  onDifficulty: (value: number | null) => void;
 }
 
-function Row({
-  entry,
-  index,
-  count,
-}: {
-  entry: LeaderboardEntry;
-  index: number;
-  count: number;
-}) {
-  const scale = useSharedValue(entry.isNew ? 0.96 : 1);
+/**
+ * How hard it was, as one bar of five steps. Tap a step to pick it (tap it
+ * again to clear); only the picked step's name shows, so long names never wrap.
+ */
+function DifficultyBar({ value, onChange, tone }: { value: number | null; onChange: (v: number | null) => void; tone: string }) {
+  const c = useColors();
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>HOW HARD WAS IT?</Text>
+        <Text style={{ color: value ? c.fg : c.fgFaint, fontFamily: fonts.uiMedium, fontSize: 13 }}>
+          {value ? DIFFICULTY_LABELS[value - 1] : 'Optional'}
+        </Text>
+      </View>
+      <View accessibilityRole="adjustable" accessibilityLabel="Difficulty" style={{ flexDirection: 'row', gap: 5, marginTop: 10 }}>
+        {DIFFICULTY_LABELS.map((label, i) => {
+          const step = i + 1;
+          const on = value != null && step <= value;
+          return (
+            <Pressable
+              key={label}
+              accessibilityRole="button"
+              accessibilityState={{ selected: value === step }}
+              accessibilityLabel={label}
+              onPress={() => {
+                haptics.select();
+                onChange(value === step ? null : step);
+              }}
+              hitSlop={{ top: 12, bottom: 12 }}
+              style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: on ? tone : c.raised }}
+            />
+          );
+        })}
+      </View>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
+        <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Easy</Text>
+        <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Very strenuous</Text>
+      </View>
+    </View>
+  );
+}
 
+function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: number; count: number; tone: string }) {
+  const c = useColors();
+  const scale = useSharedValue(entry.isNew ? 0.94 : 1);
   useEffect(() => {
-    if (entry.isNew) {
-      scale.value = withDelay(80, withSpring(1, SPRING));
-    }
+    if (entry.isNew) scale.value = withDelay(420, withSpring(1, SPRING));
   }, [entry.isNew, scale]);
-
-  const style = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
   return (
-    <Animated.View
-      entering={FadeInDown.delay(index * 40).springify().damping(20)}
-      style={style}
-    >
+    <Animated.View entering={FadeInDown.delay(380 + index * 45).springify().damping(20)} style={style}>
       <View
-        className={`flex-row items-center gap-3 border-b border-raised px-1 py-3 ${
-          entry.isNew ? 'bg-accent/15' : ''
-        }`}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingHorizontal: 14,
+          paddingVertical: 11,
+          borderRadius: 14,
+          backgroundColor: entry.isNew ? withAlpha(tone, 0.16) : 'transparent',
+          borderWidth: entry.isNew ? 1 : 0,
+          borderColor: withAlpha(tone, 0.5),
+        }}
       >
-        <Text
-          className={`w-8 text-[15px] ${entry.isNew ? 'text-accent' : 'text-fg-faint'}`}
-          style={{ fontVariant: ['tabular-nums'] }}
-        >
+        <Text style={{ width: 28, fontFamily: fonts.poster, fontSize: 20, lineHeight: 24, color: entry.isNew ? tone : c.fgFaint }}>
           {entry.ordinal}
         </Text>
-        <Text
-          className={`min-w-0 flex-1 text-[15px] ${
-            entry.isNew ? 'font-medium text-fg' : 'text-fg-2'
-          }`}
-          numberOfLines={1}
-        >
+        <Text numberOfLines={1} style={{ flex: 1, color: entry.isNew ? c.fg : c.fg2, fontFamily: entry.isNew ? fonts.uiSemibold : fonts.ui, fontSize: 15 }}>
           {entry.trail.name}
         </Text>
-        <Text
-          className="text-right text-[15px] text-fg"
-          style={{ fontVariant: ['tabular-nums'] }}
-        >
-          {placementScoreLabel(entry.ranking.bucket, count, entry.score)}
-        </Text>
+        {count >= SCORE_FROM ? (
+          <Text style={{ color: entry.isNew ? tone : c.fgMuted, fontSize: 14, ...numericStyle('semibold') }}>{formatRankScore(entry.score)}</Text>
+        ) : null}
       </View>
     </Animated.View>
   );
 }
 
+/** The score inside a ring in the bucket's color, which draws itself in as the number counts up. */
+function ScoreDisc({ score, count, bucket, tone }: { score: number; count: number; bucket: Bucket; tone: string }) {
+  const c = useColors();
+  const reduceMotion = useReducedMotion();
+  const size = 168;
+  const stroke = 10;
+  const r = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * r;
+  const fraction = Math.max(0.04, Math.min(1, score / 10));
+  const pop = useSharedValue(reduceMotion ? 1 : 0.86);
+  useEffect(() => {
+    if (reduceMotion) return;
+    pop.value = withSequence(withTiming(1.04, { duration: 380, easing: Easing.out(Easing.cubic) }), withSpring(1, SPRING));
+  }, [pop, reduceMotion]);
+  const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
+  const showScore = count >= SCORE_FROM;
+
+  return (
+    <Animated.View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, popStyle]}>
+      <Svg width={size} height={size} style={{ position: 'absolute' }}>
+        <Circle cx={size / 2} cy={size / 2} r={r} stroke={withAlpha(tone, 0.18)} strokeWidth={stroke} fill={withAlpha(tone, 0.07)} />
+        <Circle
+          cx={size / 2}
+          cy={size / 2}
+          r={r}
+          stroke={tone}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          fill="none"
+          strokeDasharray={`${circumference} ${circumference}`}
+          strokeDashoffset={circumference * (1 - (showScore ? fraction : 1))}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+      </Svg>
+      {showScore ? (
+        <CountUp value={score} format={(n) => formatRankScore(n)} duration={900} style={{ color: c.fg, fontSize: 48, lineHeight: 54, ...numericStyle('semibold') }} />
+      ) : (
+        <Text style={{ color: tone, fontFamily: fonts.displayExtraBold, fontSize: 26, lineHeight: 30 }}>{BUCKET_BANDS[bucket].label}</Text>
+      )}
+    </Animated.View>
+  );
+}
+
+/**
+ * Where a hike landed: its score drawn into a ring, its place in the bucket,
+ * and the list around it with the new hike sliding into place. Done saves.
+ * The first hike in a bucket gets its own moment instead of a one-row list.
+ */
 export function LeaderboardReveal({
   entries,
   ordinalRank,
   score,
   bucket,
   count,
-  onUndo,
-  onPlace,
+  trailName,
+  onBack,
+  onDone,
+  difficulty,
+  onDifficulty,
 }: LeaderboardRevealProps) {
+  const c = useColors();
+  const insets = useSafeAreaInsets();
+  const tone = c[bucket];
+  const label = BUCKET_BANDS[bucket].label;
+  const first = count === 1;
+
   useEffect(() => {
     haptics.success();
   }, []);
 
-  const label = BUCKET_BANDS[bucket].label;
-
   return (
-    <View className="flex-1">
-      <Text
-        className="text-center text-[34px] text-fg"
-        style={{ fontVariant: ['tabular-nums'] }}
+    <View style={{ flex: 1 }}>
+      {/* Always a way out: closing here keeps the ranking, like Done. */}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close and save"
+        onPress={onDone}
+        hitSlop={8}
+        style={{
+          width: 40,
+          height: 40,
+          borderRadius: 14,
+          backgroundColor: c.surface,
+          borderWidth: 1,
+          borderColor: c.raised,
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
       >
-        {placementScoreLabel(bucket, count, score)}
-      </Text>
-      <Text className="mt-1 text-center text-[15px] text-fg-2">
-        #{ordinalRank} in {label}
-      </Text>
-
-      <View className="mt-6 overflow-hidden rounded-xl border border-raised bg-surface px-3">
-        {entries.map((entry, index) => (
-          <Row key={entry.trail.id} entry={entry} index={index} count={count} />
-        ))}
+        <X size={18} strokeWidth={1.75} color={c.fgMuted} />
+      </Pressable>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
+      <View style={{ alignItems: 'center', paddingTop: 4 }}>
+        <ScoreDisc score={score} count={count} bucket={bucket} tone={tone} />
+        <Animated.Text
+          entering={FadeIn.delay(200).duration(300)}
+          numberOfLines={2}
+          style={{ marginTop: 18, color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, lineHeight: 30, textAlign: 'center', paddingHorizontal: 12 }}
+        >
+          {trailName}
+        </Animated.Text>
+        <Animated.View entering={FadeIn.delay(280).duration(300)} style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: withAlpha(tone, 0.14) }}>
+          <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: tone }} />
+          <Text style={{ color: tone, fontFamily: fonts.uiSemibold, fontSize: 14 }}>
+            {first ? `Your first ${label} hike` : `#${ordinalRank} of ${count} ${label}`}
+          </Text>
+        </Animated.View>
       </View>
 
-      <View className="mt-8 flex-row gap-2">
-        <Pressable
-          onPress={onUndo}
-          className="flex-1 items-center border border-raised py-3 active:bg-surface"
-          style={{ borderRadius: 12 }}
+      {first ? (
+        <Animated.View
+          entering={FadeInDown.delay(380).duration(360)}
+          style={{ marginTop: 26, borderRadius: 18, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, padding: 16 }}
         >
-          <Text className="text-[15px] text-fg-2">Undo</Text>
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            haptics.select();
-            onPlace();
-          }}
-          className="flex-1 items-center border border-accent bg-accent/15 py-3 active:bg-accent/25"
-          style={{ borderRadius: 12 }}
-        >
-          <Text className="text-[15px] text-accent">Place</Text>
-        </Pressable>
+          <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Your list grows from here</Text>
+          <Text style={{ marginTop: 6, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>
+            Next time you rate a hike {label}, Apex asks which was better and slots it in. Scores show once you have three.
+          </Text>
+        </Animated.View>
+      ) : (
+        <View style={{ marginTop: 22, borderRadius: 18, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, padding: 6 }}>
+          {entries.map((entry, index) => (
+            <Row key={entry.trail.id} entry={entry} index={index} count={count} tone={tone} />
+          ))}
+        </View>
+      )}
+
+      </ScrollView>
+      {/* Pinned, so Done never scrolls off however long the list is. */}
+      <View style={{ paddingTop: 12, paddingBottom: Math.max(4, insets.bottom > 0 ? 0 : 8), borderTopWidth: 1, borderTopColor: c.raised }}>
+        <DifficultyBar value={difficulty} onChange={onDifficulty} tone={tone} />
       </View>
+      <PressScale
+        to={0.97}
+        haptic={false}
+        accessibilityRole="button"
+        accessibilityLabel="Done"
+        onPress={() => {
+          haptics.success();
+          onDone();
+        }}
+        style={{ marginTop: 14, backgroundColor: c.accent, borderRadius: 18, minHeight: 54, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Done</Text>
+      </PressScale>
+      <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8} style={{ alignSelf: 'center', marginTop: 12, minHeight: 36, justifyContent: 'center' }}>
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>{first ? 'Change rating' : 'Undo last pick'}</Text>
+      </Pressable>
     </View>
   );
 }

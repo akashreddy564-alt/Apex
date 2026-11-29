@@ -1,9 +1,12 @@
-import { Undo2, X } from 'lucide-react-native';
+import { Check, Undo2, X } from 'lucide-react-native';
+import { scheduleOnRN } from 'react-native-worklets';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ContourLoader, haptics } from '@/components/motion';
+import { ContourLoader, haptics, PressScale } from '@/components/motion';
+import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { withAlpha } from '@/theme/color';
 import { useColors } from '@/hooks/useColors';
 import { LeaderboardReveal } from '@/components/ranking/LeaderboardReveal';
 import { ElevationStrip, RouteThumb } from '@/components/ranking/RouteFigure';
@@ -17,9 +20,8 @@ import {
   toFeet,
   toMiles,
 } from '@/lib/format';
-import { BUCKET_BANDS, BUCKETS, DEFAULT_HIKE_TYPE } from '@/lib/ranking';
+import { BUCKET_BANDS, BUCKETS, type Bucket } from '@/lib/ranking';
 import { yourTrailStats } from '@/lib/yourTrailStats';
-import { DIFFICULTY_LABELS } from '@/lib/difficulty';
 import { resolveRoute, routeSourceLabel } from '@/lib/routeSource';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts, numericStyle, type Palette } from '@/theme/tokens';
@@ -195,6 +197,7 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
   const insets = useSafeAreaInsets();
   const {
     phase,
+    trailId,
     bucket,
     round,
     preview,
@@ -242,11 +245,12 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
     choose(choice);
   };
 
-  const typeName = DEFAULT_HIKE_TYPE === 'hike' ? 'Hike' : DEFAULT_HIKE_TYPE;
-  const chip = bucket ? `${typeName} · ${BUCKET_BANDS[bucket].label}` : 'Compare';
+  const trailName = useTrailCache((s) => s.trails.find((t) => t.id === trailId)?.name ?? 'this hike');
+  // Leaving the result screen keeps the ranking; anywhere earlier, nothing is saved.
+  const close = phase === 'preview' && preview ? confirmPlace : discard;
 
   return (
-    <Modal visible={visible} animationType="fade" transparent onRequestClose={discard}>
+    <Modal visible={visible} animationType="fade" transparent onRequestClose={close}>
       <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 6 }}>
         {phase === 'preview' && preview ? (
           <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
@@ -256,8 +260,11 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
               score={preview.score}
               count={preview.count}
               bucket={preview.bucket}
-              onUndo={undo}
-              onPlace={confirmPlace}
+              trailName={trailName}
+              onBack={undo}
+              onDone={confirmPlace}
+              difficulty={difficulty}
+              onDifficulty={setDifficulty}
             />
           </View>
         ) : phase === 'bucket' ? (
@@ -280,82 +287,19 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
                 <X size={18} strokeWidth={1.75} color={c.fgMuted} />
               </Pressable>
             </View>
-            <Text
-              style={{
-                color: c.fg,
-                fontFamily: fonts.displayExtraBold,
-                fontWeight: 'normal',
-                fontSize: 30,
-                lineHeight: 32,
-              }}
+            <Animated.Text
+              entering={FadeIn.duration(260)}
+              accessibilityRole="header"
+              style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontWeight: 'normal', fontSize: 30, lineHeight: 34 }}
             >
-              How was it?
-            </Text>
-            <Text style={{ marginTop: 18, color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>
-              HOW HARD WAS IT? (OPTIONAL)
-            </Text>
-            <View style={{ marginTop: 8, flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {DIFFICULTY_LABELS.map((label, index) => {
-                const value = index + 1;
-                const on = difficulty === value;
-                return (
-                  <Pressable
-                    key={label}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected: on }}
-                    accessibilityLabel={`Difficulty: ${label}`}
-                    onPress={() => {
-                      haptics.select();
-                      setDifficulty(on ? null : value);
-                    }}
-                  >
-                    <View
-                      style={{
-                        borderRadius: 999,
-                        borderWidth: 1,
-                        borderColor: on ? c.fg : c.raised,
-                        backgroundColor: on ? c.fg : c.surface,
-                        paddingHorizontal: 12,
-                        paddingVertical: 7,
-                      }}
-                    >
-                      <Text style={{ color: on ? c.bg : c.fg2, fontFamily: fonts.uiMedium, fontSize: 13 }}>{label}</Text>
-                    </View>
-                  </Pressable>
-                );
-              })}
-            </View>
-            <View style={{ marginTop: 18, gap: 10 }}>
-              {BUCKETS.map((item) => (
-                <Pressable
-                  key={item}
-                  onPress={() => {
-                    haptics.select();
-                    pickBucket(item);
-                  }}
-                  style={{
-                    borderRadius: 18,
-                    borderWidth: 1,
-                    borderColor: c.raised,
-                    backgroundColor: c.surface,
-                    paddingHorizontal: 16,
-                    paddingVertical: 16,
-                  }}
-                >
-                  <Text
-                    style={{
-                      fontSize: 17,
-                      color: c.fg,
-                      fontFamily: fonts.uiSemibold,
-                      fontWeight: 'normal',
-                    }}
-                  >
-                    {BUCKET_BANDS[item].label}
-                  </Text>
-                  <Text style={{ marginTop: 4, fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }}>
-                    {BUCKET_BANDS[item].lo.toFixed(1)}–{BUCKET_BANDS[item].hi.toFixed(1)}
-                  </Text>
-                </Pressable>
+              How was {trailName}?
+            </Animated.Text>
+            <Text style={{ marginTop: 8, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15 }}>Pick one. You can compare it next.</Text>
+            <View style={{ marginTop: 22, gap: 12 }}>
+              {BUCKETS.map((item, index) => (
+                <Animated.View key={item} entering={FadeInDown.delay(40 + index * 50).duration(300)}>
+                  <BucketChoice bucket={item} onPick={() => pickBucket(item)} />
+                </Animated.View>
               ))}
             </View>
           </View>
@@ -378,31 +322,27 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
               >
                 <X size={18} strokeWidth={1.75} color={c.fgMuted} />
               </Pressable>
-              <View
+              <Progress step={progress?.step ?? 1} estimate={progress?.estimate ?? 1} tone={bucket ? c[bucket] : c.fg} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Undo last pick"
+                onPress={undo}
+                disabled={!canUndo}
+                hitSlop={6}
                 style={{
-                  height: 30,
-                  paddingHorizontal: 12,
-                  borderRadius: 15,
+                  width: 40,
+                  height: 40,
+                  borderRadius: 14,
                   backgroundColor: c.surface,
                   borderWidth: 1,
-                  borderColor: c.border,
+                  borderColor: c.raised,
                   alignItems: 'center',
                   justifyContent: 'center',
+                  opacity: canUndo ? 1 : 0.4,
                 }}
               >
-                <Text style={{ fontSize: 13, color: c.fg2, fontFamily: fonts.ui }}>{chip}</Text>
-              </View>
-              <Text
-                style={{
-                  width: 56,
-                  textAlign: 'right',
-                  fontSize: 13,
-                  color: c.fgMuted,
-                  ...numericStyle(),
-                }}
-              >
-                {progress ? `${progress.step} of ~${progress.estimate}` : ''}
-              </Text>
+                <Undo2 size={17} strokeWidth={2} color={c.fgMuted} />
+              </Pressable>
             </View>
             <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
               <Text
@@ -418,41 +358,23 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
               >
                 Which hike was better?
               </Text>
-              <View style={{ marginTop: 16, gap: 12 }}>
+              <Animated.View key={round.opponent.id} entering={FadeIn.duration(220)} style={{ marginTop: 16 }}>
                 <HikePanel trail={round.challenger} onPress={() => pick('challenger')} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8, paddingHorizontal: 8 }}>
+                  <View style={{ flex: 1, height: 1, backgroundColor: c.raised }} />
+                  <Text style={{ color: c.fgFaint, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2 }}>OR</Text>
+                  <View style={{ flex: 1, height: 1, backgroundColor: c.raised }} />
+                </View>
                 <HikePanel trail={round.opponent} onPress={() => pick('opponent')} />
-              </View>
-              <View style={{ marginTop: 16, flexDirection: 'row', gap: 8 }}>
-                <Pressable
-                  onPress={undo}
-                  disabled={!canUndo}
-                  style={actionStyle(c)}
-                >
-                  <Undo2 size={16} strokeWidth={2} color={canUndo ? c.fgMuted : c.fgFaint} />
-                  <Text style={{ fontSize: 14, color: canUndo ? c.fg2 : c.fgFaint, fontFamily: fonts.uiMedium }}>
-                    Undo
-                  </Text>
+              </Animated.View>
+              <View style={{ marginTop: 18, flexDirection: 'row', justifyContent: 'center', gap: 28 }}>
+                <Pressable accessibilityRole="button" onPress={() => pick('too_close')} hitSlop={8} style={{ minHeight: 40, justifyContent: 'center' }}>
+                  <Text style={{ fontSize: 14, color: c.fgMuted, fontFamily: fonts.uiMedium }}>Too close to call</Text>
                 </Pressable>
-                <Pressable onPress={() => pick('too_close')} style={[actionStyle(c), { flex: 1.6 }]}>
-                  <Text style={{ fontSize: 14, color: c.fg2, fontFamily: fonts.uiMedium }}>
-                    Too close to call
-                  </Text>
-                </Pressable>
-                <Pressable onPress={() => pick('skip')} style={actionStyle(c)}>
-                  <Text style={{ fontSize: 14, color: c.fg2, fontFamily: fonts.uiMedium }}>Skip</Text>
+                <Pressable accessibilityRole="button" onPress={() => pick('skip')} hitSlop={8} style={{ minHeight: 40, justifyContent: 'center' }}>
+                  <Text style={{ fontSize: 14, color: c.fgMuted, fontFamily: fonts.uiMedium }}>Skip</Text>
                 </Pressable>
               </View>
-              <Text
-                style={{
-                  marginTop: 14,
-                  textAlign: 'center',
-                  fontSize: 13,
-                  color: c.fgMuted,
-                  fontFamily: fonts.ui,
-                }}
-              >
-                Tap the better hike
-              </Text>
             </ScrollView>
           </View>
         ) : (
@@ -474,6 +396,96 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
 }
 
 export const LOADER_TIMEOUT_MS = 3000;
+
+/**
+ * One rating: a calm row with a ring in its color. Tapping fills the row
+ * with that color from the left, checks the ring and ticks, then moves on,
+ * so the choice is felt before the next screen arrives.
+ */
+function BucketChoice({ bucket, onPick }: { bucket: Bucket; onPick: () => void }) {
+  const c = useColors();
+  const tone = c[bucket];
+  const fill = useSharedValue(0);
+  const [picked, setPicked] = useState(false);
+  const band = BUCKET_BANDS[bucket];
+  const fillStyle = useAnimatedStyle(() => ({ transform: [{ scaleX: fill.value }] }));
+  return (
+    <PressScale
+      to={0.98}
+      haptic={false}
+      disabled={picked}
+      accessibilityRole="button"
+      accessibilityLabel={`${band.label}, scores ${band.lo.toFixed(0)} to ${Math.round(band.hi)}`}
+      onPress={() => {
+        setPicked(true);
+        haptics.tapMedium();
+        fill.value = withTiming(1, { duration: 260 }, (finished) => {
+          if (finished) scheduleOnRN(onPick);
+        });
+      }}
+      style={{
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 16,
+        minHeight: 72,
+        paddingHorizontal: 18,
+        borderRadius: 18,
+        borderWidth: 1,
+        borderColor: picked ? tone : c.raised,
+        backgroundColor: c.surface,
+        overflow: 'hidden',
+      }}
+    >
+      <Animated.View
+        pointerEvents="none"
+        style={[{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, backgroundColor: withAlpha(tone, 0.16), transformOrigin: 'left' }, fillStyle]}
+      />
+      <View
+        style={{
+          width: 26,
+          height: 26,
+          borderRadius: 13,
+          borderWidth: 2.5,
+          borderColor: tone,
+          backgroundColor: picked ? tone : 'transparent',
+          alignItems: 'center',
+          justifyContent: 'center',
+        }}
+      >
+        {picked ? <Check size={15} strokeWidth={3} color={c.surface} /> : null}
+      </View>
+      <Text style={{ flex: 1, fontSize: 19, color: c.fg, fontFamily: fonts.uiSemibold }}>{band.label}</Text>
+      <Text style={{ fontSize: 13, color: c.fgMuted, ...numericStyle('medium') }}>
+        {band.lo.toFixed(0)}–{Math.round(band.hi)}
+      </Text>
+    </PressScale>
+  );
+}
+
+/** How far through the picks you are: one segment per expected pick, filled up to this one. */
+function Progress({ step, estimate, tone }: { step: number; estimate: number; tone: string }) {
+  const c = useColors();
+  const total = Math.max(1, Math.min(8, estimate));
+  return (
+    <View
+      accessibilityLabel={`Pick ${step} of about ${estimate}`}
+      style={{ flex: 1, flexDirection: 'row', gap: 4, marginHorizontal: 14 }}
+    >
+      {Array.from({ length: total }, (_, i) => (
+        <Segment key={i} on={i < step} tone={tone} track={c.raised} />
+      ))}
+    </View>
+  );
+}
+
+function Segment({ on, tone, track }: { on: boolean; tone: string; track: string }) {
+  const fill = useAnimatedStyle(() => ({ transform: [{ scaleX: withTiming(on ? 1 : 0, { duration: 320 }) }] }));
+  return (
+    <View style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: track, overflow: 'hidden' }}>
+      <Animated.View style={[{ height: 4, borderRadius: 2, backgroundColor: tone, transformOrigin: 'left' }, fill]} />
+    </View>
+  );
+}
 
 const actionStyle = (c: Palette) => ({
   flex: 1,

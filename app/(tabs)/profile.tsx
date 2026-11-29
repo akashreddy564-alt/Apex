@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PressScale } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
+import { WeekHero } from '@/components/home/WeekHero';
 import { SignInGate } from '@/components/social/SignInGate';
 import { WeekCard } from '@/components/social/WeekCard';
 import { useColors } from '@/hooks/useColors';
@@ -39,12 +40,13 @@ export default function ProfileScreen() {
           accessibilityLabel="Settings"
           onPress={() => router.push('/account')}
           hitSlop={8}
-          className="items-center justify-center rounded-full bg-surface"
-          style={{ width: 44, height: 44, borderWidth: 1, borderColor: c.raised }}
+          style={{ alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: c.surface, width: 44, height: 44, borderWidth: 1, borderColor: c.raised }}
         >
           <Settings size={20} strokeWidth={1.7} color={c.fg2} />
         </PressScale>
       </View>
+      {/* Your week first: it's yours whether or not you're signed in. */}
+      <WeekHero />
       <SignInGate why="keep a profile friends can see" title="Sign in to make your profile">
         {(profile) => (
           <View>

@@ -1,12 +1,11 @@
 import { Check, Mountain } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
   FadeInRight,
   FadeOut,
-  FadeOutLeft,
   useAnimatedStyle,
   useReducedMotion,
   withTiming,
@@ -31,18 +30,22 @@ import {
 } from '@/lib/onboarding';
 import { GOAL_PRESETS, toStored, type GoalMetric } from '@/lib/weeklyGoal';
 import { useGoal } from '@/stores/goalStore';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useOnboarding } from '@/stores/onboardingStore';
 import { withAlpha } from '@/theme/color';
 import { displayXL, fonts, numericStyle } from '@/theme/tokens';
 
 const HEADER_H = 220;
 
+/** Without an account server (a local-only copy of Apex) there's nothing to sign up for, so that step is left out. */
+const STEPS = isSupabaseConfigured ? ONBOARDING_STEPS : ONBOARDING_STEPS.filter((s) => s !== 'account');
+
 /** One thin bar per step; the current one fills as you arrive. */
 function Progress({ index }: { index: number }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', gap: 6, flex: 1 }} accessibilityLabel={`Step ${index + 1} of ${ONBOARDING_STEPS.length}`}>
-      {ONBOARDING_STEPS.map((step, i) => (
+    <View style={{ flexDirection: 'row', gap: 6, flex: 1 }} accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`}>
+      {STEPS.map((step, i) => (
         <Segment key={step} done={i <= index} color={c.fg} track={c.raised} />
       ))}
     </View>
@@ -184,6 +187,8 @@ function GoalStep({ choice }: { choice: { current: GoalChoice | null } }) {
   const choose = (next: number) => setDisplay(next);
 
   const max = presets[presets.length - 1];
+  // Smaller ring on short phones (SE, mini) so the chips fit above the button.
+  const ringSize = useWindowDimensions().height < 740 ? 116 : 150;
   return (
     <View style={{ gap: 24 }}>
       <Title eyebrow="WEEKLY GOAL" title="Set a goal for the week" body="A ring on Home fills as you hike. Change it any time." />
@@ -199,10 +204,10 @@ function GoalStep({ choice }: { choice: { current: GoalChoice | null } }) {
           setDisplay(suggestedGoal(band, next));
         }}
       />
-      <View style={{ alignItems: 'center', justifyContent: 'center', height: 150 }}>
-        <Ring fraction={Math.max(0.12, display / max)} size={150} stroke={12} complete={false} color={metric === 'distance' ? c.distance : c.climb} />
+      <View style={{ alignItems: 'center', justifyContent: 'center', height: ringSize }}>
+        <Ring fraction={Math.max(0.12, display / max)} size={ringSize} stroke={ringSize < 150 ? 10 : 12} complete={false} color={metric === 'distance' ? c.distance : c.climb} />
         <View style={{ position: 'absolute', alignItems: 'center' }}>
-          <Text style={{ color: c.fg, fontSize: 34, lineHeight: 38, ...numericStyle('semibold') }}>{display.toLocaleString('en-US')}</Text>
+          <Text style={{ color: c.fg, fontSize: ringSize < 150 ? 28 : 34, lineHeight: ringSize < 150 ? 32 : 38, ...numericStyle('semibold') }}>{display.toLocaleString('en-US')}</Text>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{unit} a week</Text>
         </View>
       </View>
@@ -257,7 +262,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const interests = useOnboarding((s) => s.interests);
   const markSeen = useOnboarding((s) => s.markSeen);
   const { session } = useMyProfile();
-  const step = ONBOARDING_STEPS[index];
+  const step = STEPS[index]!;
   const scroll = useRef<ScrollView>(null);
   const finished = useRef(false);
   const goalChoice = useRef<GoalChoice | null>(null);
@@ -290,7 +295,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       useGoal.getState().setMetric(metric);
       useGoal.getState().setTarget(toStored(metric, display));
     }
-    if (index < ONBOARDING_STEPS.length - 1) {
+    if (index < STEPS.length - 1) {
       setIndex(index + 1);
       scroll.current?.scrollTo({ y: 0, animated: false });
     } else finish();
@@ -299,10 +304,11 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   const canContinue = step !== 'distance' || band !== null;
   const entering = reduceMotion ? FadeIn.duration(1) : FadeInRight.duration(340).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateX: 28 }] });
-  const exiting = reduceMotion ? FadeOut.duration(1) : FadeOutLeft.duration(200);
 
   return (
     <Animated.View
+      // Screen readers stay inside onboarding, not on the app underneath (iOS).
+      accessibilityViewIsModal
       // Fades away to the splash-colored first frame of the Apex intro underneath.
       exiting={reduceMotion ? undefined : FadeOut.duration(320)}
       style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, zIndex: 50 }}
@@ -329,8 +335,17 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           <PressScale
             to={0.9}
             accessibilityRole="button"
-            accessibilityLabel="Skip to sign in"
-            onPress={() => setIndex(ONBOARDING_STEPS.length - 1)}
+            accessibilityLabel="Skip this question"
+            // One question at a time: a stray tap can't skip the whole setup.
+            onPress={() => {
+              haptics.select();
+              if (index >= STEPS.length - 1) {
+                finish();
+                return;
+              }
+              setIndex(index + 1);
+              scroll.current?.scrollTo({ y: 0, animated: false });
+            }}
             hitSlop={10}
             style={{ minWidth: 44, minHeight: 44, alignItems: 'flex-end', justifyContent: 'center' }}
           >
@@ -347,7 +362,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
-        <Animated.View key={step} entering={entering} exiting={exiting}>
+        {/* Entering only: an exit animation inside a ScrollView can leave the old step's chips drawn over the button on iOS. */}
+        <Animated.View key={step} entering={entering}>
           {step === 'distance' ? <DistanceStep /> : null}
           {step === 'goal' ? <GoalStep choice={goalChoice} /> : null}
           {step === 'interests' ? <InterestsStep /> : null}
@@ -355,7 +371,19 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         </Animated.View>
       </ScrollView>
 
-      <View style={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: insets.bottom + 16 }}>
+      {/* Solid and on top, so content scrolled beneath never shows through the button. */}
+      <View
+        style={{
+          paddingHorizontal: 20,
+          paddingTop: 12,
+          paddingBottom: insets.bottom + 16,
+          backgroundColor: c.bg,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: c.raised,
+          zIndex: 2,
+          elevation: 2,
+        }}
+      >
         {step === 'account' ? (
           <SecondaryButton label="Not now" onPress={finish} />
         ) : (

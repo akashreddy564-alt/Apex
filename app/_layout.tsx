@@ -159,6 +159,8 @@ export default function RootLayout() {
         >
           <BottomSheetModalProvider>
             <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
+            {/* While onboarding covers the app, screen readers skip what's underneath (Android). */}
+            <View style={{ flex: 1 }} importantForAccessibility={onboarding ? 'no-hide-descendants' : 'auto'}>
             <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: c.bg },
@@ -204,6 +206,7 @@ export default function RootLayout() {
               <Stack.Screen name="blocked" options={{ title: 'Blocked people', headerBackTitle: 'Settings' }} />
               <Stack.Screen name="goal" options={{ title: 'Weekly goal', headerBackTitle: 'Back' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="summit" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen
                 name="flyover/[logId]"
                 options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
@@ -220,6 +223,7 @@ export default function RootLayout() {
                 }}
               />
             </Stack>
+            </View>
             <NudgeKeeper />
             {opening.status === 'show' && !openingDone ? (
               <OpeningScreen

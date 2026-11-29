@@ -27,8 +27,7 @@ export function PrimaryButton({ label, onPress, disabled, busy, a11y, compact }:
       accessibilityState={{ disabled: Boolean(off), busy: Boolean(busy) }}
       disabled={off}
       onPress={onPress}
-      className="items-center justify-center rounded-2xl"
-      style={{
+      style={{ alignItems: 'center', justifyContent: 'center', borderRadius: 16,
         backgroundColor: c.accent,
         opacity: off ? 0.5 : 1,
         paddingVertical: compact ? 9 : 14,
@@ -59,8 +58,7 @@ export function SecondaryButton({ label, onPress, disabled, busy, a11y, compact 
       accessibilityState={{ disabled: Boolean(off), busy: Boolean(busy) }}
       disabled={off}
       onPress={onPress}
-      className="items-center justify-center rounded-2xl bg-surface"
-      style={{
+      style={{ alignItems: 'center', justifyContent: 'center', borderRadius: 16, backgroundColor: c.surface,
         borderWidth: 1,
         borderColor: c.raised,
         opacity: off ? 0.5 : 1,

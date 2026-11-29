@@ -184,8 +184,7 @@ export default function UsernameScreen() {
               accessibilityRole="button"
               accessibilityLabel={birthYear ? `Birth year ${birthYear}. Change` : 'Choose your birth year'}
               onPress={() => ageSheet.current?.present()}
-              className="mt-2 flex-row items-center justify-between rounded-xl border border-raised bg-surface px-3"
-              style={{ minHeight: 48 }}
+              style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, paddingHorizontal: 12, minHeight: 48 }}
             >
               <Text style={{ color: birthYear ? c.fg : c.fgFaint, fontFamily: fonts.ui, fontSize: 16 }}>
                 {birthYear ?? 'Choose'}

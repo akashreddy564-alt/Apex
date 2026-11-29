@@ -6,7 +6,7 @@ import Svg, { Path } from 'react-native-svg';
 import { useColors } from '@/hooks/useColors';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { CATALOG_TRAILS } from '@/lib/catalog';
-import { catalogNear, knownPosition } from '@/lib/catalogRemote';
+import { catalogNear, knownPosition, popularNear } from '@/lib/catalogRemote';
 import { formatOptionalDistance } from '@/lib/format';
 import { fonts } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
@@ -42,21 +42,30 @@ function miniRoute(trail: Trail, width: number, height: number, pad = 10): strin
 }
 
 /**
- * A swipeable row of small route cards. With location already allowed (never
- * asked here): catalog trails within 5 km, else the bundled trails nearest
- * the hiker. Without location: the bundled trails.
+ * "Popular trails near you": a swipeable row of small route cards. With
+ * location already allowed (never asked here): catalog trails within about
+ * 25 miles, most hiked by Apex hikers first; else trails within 5 km, else
+ * the bundled trails nearest the hiker. Without location: the bundled trails.
  */
 export function NearbyTrails() {
   const c = useColors();
   const router = useRouter();
   const yours = useYourStatsByTrail();
   const [trails, setTrails] = useState<Trail[]>(() => CATALOG_TRAILS.slice(0, COUNT));
+  const [hikers, setHikers] = useState<Map<string, number>>(() => new Map());
 
   useEffect(() => {
     let live = true;
     void (async () => {
       const here = await knownPosition();
       if (!here || !live) return;
+      const popular = await popularNear(here[0], here[1]);
+      if (!live) return;
+      if (popular.length > 0) {
+        setTrails(popular.map((p) => p.trail).slice(0, COUNT));
+        setHikers(new Map(popular.map((p) => [p.trail.id, p.hikers])));
+        return;
+      }
       const near = await catalogNear(here[0], here[1], RADIUS_M);
       if (!live) return;
       if (near.length > 0) {
@@ -76,9 +85,9 @@ export function NearbyTrails() {
   const routes = useMemo(() => new Map(trails.map((t) => [t.id, miniRoute(t, CARD_W, MAP_H)])), [trails]);
 
   return (
-    <View style={{ marginTop: 18 }}>
+    <View style={{ marginTop: 16 }}>
       <Text style={{ marginHorizontal: 16, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }} accessibilityRole="header">
-        Trails near you
+        Popular trails near you
       </Text>
       <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 8 }}>
         {trails.map((trail) => (
@@ -105,8 +114,10 @@ export function NearbyTrails() {
                   {trail.region.split(',')[0]} ·{' '}
                   {yours.get(trail.id) ? (
                     <Text style={{ color: c.distance }}>{formatOptionalDistance(yours.get(trail.id)!.distanceKm)}</Text>
+                  ) : (hikers.get(trail.id) ?? 0) > 0 ? (
+                    `${hikers.get(trail.id)} ${hikers.get(trail.id) === 1 ? 'hiker' : 'hikers'}`
                   ) : (
-                    'Not hiked yet'
+                    formatOptionalDistance(trail.distance_km)
                   )}
                 </Text>
               </View>
