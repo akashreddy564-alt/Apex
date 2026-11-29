@@ -33,34 +33,34 @@ Phones counts are how many of the 20 testers hit it.
 
 | # | Bug | Phones | Where | Notes |
 |---|---|---|---|---|
-| B1 | Location explainer (before the first recording): text overlaps, title missing, Continue / Not now hidden behind the tab bar, no scroll | 5 | Log → Slide to start | Needs a scroll view and bottom padding by `useTabBarInset` |
-| B2 | Log tab: Slide-to-start bar covers the heatmap and the Summit Register card; content runs under the tab bar | 10 | Log | Bottom padding should cover slider + gap + tab bar on every platform; check Android |
+| ~~B1~~ ✅ a12bf19 | Location explainer (before the first recording): text overlaps, title missing, Continue / Not now hidden behind the tab bar, no scroll | 5 | Log → Slide to start | Needs a scroll view and bottom padding by `useTabBarInset` |
+| ~~B2~~ ✅ a12bf19 | Log tab: Slide-to-start bar covers the heatmap and the Summit Register card; content runs under the tab bar | 10 | Log | Bottom padding should cover slider + gap + tab bar on every platform; check Android |
 | B3 | Slide to start does nothing and gives no message | 2 | Log | Likely location denied or unavailable on emulators; should explain why |
-| B4 | Recording screen: GPS pill truncated, stats hidden behind the buttons, buttons over the Android nav bar, Elevation row cut off | 4 | Recording | Needs to fit small phones and large text |
-| B5 | Status chip says "Paused" while "Which trail was this?" is open after Finish, and the clock keeps running | 3 | Finish hike | Confusing state; show "Finishing" |
-| B6 | Finish sheet: "Keep recording" cut off by the Android nav bar | 1 | Recording | Bottom safe-area padding |
-| B7 | Onboarding at the largest accessibility text sizes: headline wraps one word per line, about 5 scrolls to reach choices, top bar overlaps content | 3 | Onboarding | Scale the headline down at large Dynamic Type, keep the header compact |
-| B8 | Onboarding at 1.3× font (small Android): choices clipped, header overlaps | 1 | Onboarding | Same area as B7 |
-| B9 | Home "Start a hike" sub-line truncated; splash / peak-intro stats truncated ("WHITN…", "THOR…", "FITZ…") | 5 | Home, opening screen | Allow two lines or shrink at large text |
+| ~~B4~~ ✅ a12bf19 | Recording screen: GPS pill truncated, stats hidden behind the buttons, buttons over the Android nav bar, Elevation row cut off | 4 | Recording | Needs to fit small phones and large text |
+| ~~B5~~ ✅ a12bf19 | Status chip says "Paused" while "Which trail was this?" is open after Finish, and the clock keeps running | 3 | Finish hike | Confusing state; show "Finishing" |
+| ~~B6~~ ✅ a12bf19 | Finish sheet: "Keep recording" cut off by the Android nav bar | 1 | Recording | Bottom safe-area padding |
+| ~~B7~~ ✅ b374d8c | Onboarding at the largest accessibility text sizes: headline wraps one word per line, about 5 scrolls to reach choices, top bar overlaps content | 3 | Onboarding | Scale the headline down at large Dynamic Type, keep the header compact |
+| ~~B8~~ ✅ b374d8c | Onboarding at 1.3× font (small Android): choices clipped, header overlaps | 1 | Onboarding | Same area as B7 |
+| ~~B9~~ ✅ b374d8c | Home "Start a hike" sub-line truncated; splash / peak-intro stats truncated ("WHITN…", "THOR…", "FITZ…") | 5 | Home, opening screen | Allow two lines or shrink at large text |
 | B10 | A 1,500 ft climb is saved and shown as 1,499 ft (goal remaining 1,501) | 1 | Log past hike, Profile | `hike_logs.elevation_gain_m` is an integer; store a decimal or round displayed feet to 5 or 10 |
 | B11 | Weekly climb stays 0 ft after logging a hike with no climb entered | 2 | Log | Probably right (no climb given), but say so: "Add climb to count it" |
-| B12 | Opening photo (cover) screen: no visible close, Back on Android exits the app, shows at every launch | 3 | Opening screen | Add a tap-to-continue hint; make Back dismiss it |
+| ~~B12~~ ✅ b374d8c | Opening photo (cover) screen: no visible close, Back on Android exits the app, shows at every launch | 3 | Opening screen | Add a tap-to-continue hint; make Back dismiss it |
 
 ### Minor
 
 | # | Bug | Phones | Where |
 |---|---|---|---|
-| B13 | Touch targets under 44 pt / 48 dp: Search and Notifications (32×44), onboarding Skip (~30×18) and Back, "Not now", Settings gear, challenges row (32 high), difficulty bar segments (10 tall), Close | 18 | Everywhere; biggest wins are Home header icons, onboarding Skip/Back and the difficulty bar |
-| B14 | Translucent bottom tab bar lets content show through its labels (Android / JS tab bar) | 3 | Home, Log |
-| B15 | Settings: last row (Terms) sits under the home indicator / nav bar | 2 | Settings |
+| ~~B13~~ ✅ a12bf19 (main targets) | Touch targets under 44 pt / 48 dp: Search and Notifications (32×44), onboarding Skip (~30×18) and Back, "Not now", Settings gear, challenges row (32 high), difficulty bar segments (10 tall), Close | 18 | Everywhere; biggest wins are Home header icons, onboarding Skip/Back and the difficulty bar |
+| ~~B14~~ ✅ b374d8c | Translucent bottom tab bar lets content show through its labels (Android / JS tab bar) | 3 | Home, Log |
+| ~~B15~~ ✅ b374d8c | Settings: last row (Terms) sits under the home indicator / nav bar | 2 | Settings |
 | B16 | Settings: score-style previews overlap | 1 | Settings |
 | B17 | Privacy, Terms and Support open Chrome's first-run screen instead of an in-app page (Android) | 1 | Settings |
 | B18 | Slide-to-start bar on the trail page sits on the home indicator and covers text | 1 | Trail detail |
 | B19 | "Not now" on the account step needs two taps | 1 | Onboarding |
 | B20 | Home tour swallows the first tap | 1 | Home tour |
-| B21 | Peak card on the opening screen says "PEAK PEAK" | 1 | Opening screen |
-| B22 | Tab icons are read out as SF Symbol names ("figure.hiking") to screen readers | 2 | Tab bar |
-| B23 | Turkish locale uppercases English labels with dotted İ ("TRAİLS", "THİS WEEK") | 1 | Eyebrow labels | Use `toLocaleUpperCase('en-US')` or uppercase in the source text |
+| ~~B21~~ ✅ b374d8c | Peak card on the opening screen says "PEAK PEAK" | 1 | Opening screen |
+| ~~B22~~ ✅ b374d8c | Tab icons are read out as SF Symbol names ("figure.hiking") to screen readers | 2 | Tab bar |
+| ~~B23~~ ✅ b374d8c (Eyebrow labels) | Turkish locale uppercases English labels with dotted İ ("TRAİLS", "THİS WEEK") | 1 | Eyebrow labels | Use `toLocaleUpperCase('en-US')` or uppercase in the source text |
 | B24 | Low-contrast small text on the opening photo screen | 1 | Opening screen |
 
 ### Not Apex
@@ -82,6 +82,25 @@ Phones counts are how many of the 20 testers hit it.
 | C5 | Android tablet: phone-width column with black bars | 1 | Same as C4 for Android |
 
 ---
+
+## Still to fix (as of b374d8c)
+
+Everything not ticked above. In short:
+
+1. **Confirm the A fixes on a device.** Rerun 4 phones (about $1.20): `gh workflow run agent-testers.yml -R akashreddy564-alt/apex-testers -f source_repo=akashreddy564-alt/Apex -f ref=feat/feedback-3 -f app_dir=. -f app_id=com.apex.trails -f framework=expo -f android_personas=malik,anna -f ios_personas=amira,clara`, then `bash scripts/collect.sh <run id>` in `~/apex-testers`.
+2. **B3** Slide to start does nothing with no message (likely no location on emulators): show why.
+3. **B10** 1,500 ft saved as 1,499 ft: `hike_logs.elevation_gain_m` is an integer. Either a migration to `numeric`, or round displayed climb to 5 or 10 ft.
+4. **B11** Climb stays 0 ft when a past hike has no climb: say "Add climb to count it".
+5. **B13 (rest)** Remaining small targets: onboarding Back/Skip text hit areas look small to testers even at 44 pt; Light/Dark choice rows; close buttons.
+6. **B16** Settings score-style previews overlap.
+7. **B17** Privacy / Terms / Support open Chrome's first-run screen on Android: open in an in-app browser (`expo-web-browser`).
+8. **B18** Slide-to-start on the trail page sits on the home indicator.
+9. **B19** "Not now" on the account step needs two taps.
+10. **B20** Home tour swallows the first tap.
+11. **B23 (rest)** Other `textTransform: 'uppercase'` places on Android (RankingsList headers are done; GoalDial, SummitRegister, TrailHero, WeekendPick still use it).
+12. **B24** Low-contrast small text on the opening photo.
+13. **Global:** many texts set a fixed `lineHeight`, which makes lines overlap at very large system text sizes. A shared Text wrapper that scales lineHeight with the font scale would fix it everywhere.
+14. **C1–C5** product decisions: localization, System dark mode, iPad/tablet layouts.
 
 ## Suggested order
 
