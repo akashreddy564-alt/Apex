@@ -1,6 +1,6 @@
 import { Pause, Play, Square, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Pressable, Text, View, useWindowDimensions } from 'react-native';
+import { AccessibilityInfo, Pressable, Text, View, useWindowDimensions, ScrollView } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Circle, Rect, Svg } from 'react-native-svg';
 
@@ -395,7 +395,7 @@ export function RecordSession({
               fontWeight: 'normal',
             }}
           >
-            {paused ? 'Paused' : 'Recording'}
+            {paused ? (finishSheetOpen ? 'Finishing' : 'Paused') : 'Recording'}
           </Text>
         </View>
         <View
@@ -414,7 +414,7 @@ export function RecordSession({
           }}
         >
           <SignalBars />
-          <Text style={{ fontSize: 13, color: c.fg2, fontFamily: fonts.ui }} numberOfLines={1}>
+          <Text style={{ fontSize: 13, color: c.fg2, fontFamily: fonts.ui }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
             {gps}
             <Text style={{ color: c.borderStrong }}> · </Text>
             {savedLabel(savedAt, now)}
@@ -422,7 +422,8 @@ export function RecordSession({
         </View>
       </View>
 
-      <View style={{ flex: 1, paddingHorizontal: 20, paddingTop: 18 }}>
+      {/* Scrolls on small phones and at large text, so the stats never hide behind the buttons. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Text style={{ fontSize: 15, color: c.fgMuted, fontFamily: fonts.ui }}>Moving time</Text>
           <Text style={{ fontSize: 15, color: c.fgMuted, fontFamily: fonts.ui }}>
@@ -494,7 +495,7 @@ export function RecordSession({
             {notificationNote}
           </Text>
         ) : null}
-      </View>
+      </ScrollView>
 
       <View style={{ flexDirection: 'row', gap: 12, paddingHorizontal: 16, paddingBottom: 12 }}>
         {paused ? (

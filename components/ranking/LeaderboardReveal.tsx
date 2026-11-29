@@ -58,7 +58,7 @@ function DifficultyBar({ value, onChange, tone }: { value: number | null; onChan
           {value ? DIFFICULTY_LABELS[value - 1] : 'Optional'}
         </Text>
       </View>
-      <View accessibilityRole="adjustable" accessibilityLabel="Difficulty" style={{ flexDirection: 'row', gap: 5, marginTop: 10 }}>
+      <View accessibilityRole="adjustable" accessibilityLabel="Difficulty" style={{ flexDirection: 'row', gap: 5, marginTop: 0 }}>
         {DIFFICULTY_LABELS.map((label, i) => {
           const step = i + 1;
           const on = value != null && step <= value;
@@ -72,9 +72,11 @@ function DifficultyBar({ value, onChange, tone }: { value: number | null; onChan
                 haptics.select();
                 onChange(value === step ? null : step);
               }}
-              hitSlop={{ top: 12, bottom: 12 }}
-              style={{ flex: 1, height: 10, borderRadius: 5, backgroundColor: on ? tone : c.raised }}
-            />
+              // A 44 pt tall target around a thin bar.
+              style={{ flex: 1, height: 44, justifyContent: 'center' }}
+            >
+              <View style={{ height: 10, borderRadius: 5, backgroundColor: on ? tone : c.raised }} />
+            </Pressable>
           );
         })}
       </View>

@@ -415,7 +415,8 @@ export default function LogScreen() {
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
               padding: 20,
-              paddingBottom: 28,
+              // Clear of the home indicator and Android's navigation buttons.
+              paddingBottom: insets.bottom + 20,
               gap: 16,
             }}
           >
@@ -691,6 +692,13 @@ export default function LogScreen() {
         )}
       </ScrollView>
 
+      {showSlider ? (
+        // A band in the page color behind the slider, so cards scrolling under it fade out instead of colliding with it.
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: tabInset + SLIDER_GAP + SLIDER_H + 14, backgroundColor: withAlpha(c.bg, 0.94) }}
+        />
+      ) : null}
       {showSlider ? (
         <View {...sliderTarget} style={{ position: 'absolute', left: 16, right: 16, bottom: tabInset + SLIDER_GAP }}>
           <SlideToStart
