@@ -99,6 +99,32 @@ Everything not ticked above. In short:
 13. **Global:** many texts set a fixed `lineHeight`, which makes lines overlap at very large system text sizes. A shared Text wrapper that scales lineHeight with the font scale would fix it everywhere.
 14. **C1–C5** product decisions: localization, System dark mode, iPad/tablet layouts.
 
+## 4-phone check (run 46231748488, after b374d8c)
+
+Malik (Pixel 7), Anna (small Android, 1.3x text), Amira (iPhone 16 Pro, Arabic), Clara (iPhone SE, French). Average score 3.6 → 5.0; $1.38.
+
+**Confirmed fixed on device:** invisible Continue / Done / Next, blank rating rows, shapeless chips, Summit card overlapping the trail cards (A1–A5). None of the four reported them, and the screenshots show the cards, checkmarks and buttons drawn.
+
+**New or still open:**
+
+| # | Bug | Who | Notes |
+|---|---|---|---|
+| D1 | Finishing a hike: dismissing "Which trail was this?" cancels the finish; the hike goes back to Paused and Finish must be confirmed twice, with no Skip | Malik | Add "Save without a trail" and keep the finish on dismiss |
+| D2 | Keyboard covers the whole "Which trail was this?" sheet on Android (field and Add hidden) | Malik | TrailAssignSheet has a KeyboardAvoidingView; on Android use `behavior="height"` or `softwareKeyboardLayoutMode` |
+| D3 | Search doesn't find "Tour du Mont Blanc", which the opening screen features | Clara | Curated hero places aren't catalog trails |
+| D4 | Log: on iPhone SE the list doesn't scroll far enough; hikes hidden behind the slider and tab bar | Clara | Check the ScrollView's bottom padding on short screens |
+| D5 | Rating result: "Your list grows from here" card clipped | Clara | Small screens: the result scroll needs more bottom room |
+| D6 | Weekly goal defaults to Climb (ft) after answering a distance question | Anna | Default the goal metric to distance in onboarding |
+| D7 | Location primer: third item clipped, copy repeated, says "Record" but the app says "Slide" | Malik | Copy fix; the scroll from B1 helps |
+| D8 | Status bar unreadable over bright opening photos | Malik, Amira | Light status bar on the opening screen |
+| D9 | Opening trail card: "KALALAU" clipped and stats overlap at 1.3x text | Anna | Poster title should shrink to fit |
+| D10 | Home tour jumps to the Log tab mid-animation; highlight a little offset | Anna, Clara | Wait for the tab switch before moving the spotlight |
+| D11 | "Start a hike" on Home only opens Log; a second step is needed | Malik | Consider starting the slider flow directly |
+| D12 | Recording: "Waiting for GPS fix" shown alongside "GPS ±16 ft"; Hold to stop wraps | Malik, Amira | Copy and layout |
+| B16 | Settings score styles still overlap; Credits row under the nav bar on Android | Anna | Still open |
+
+The account findings (no way to sign up) are expected here: these builds have no account server.
+
 ## Suggested order
 
 1. Confirm A1–A10 on a device (one quick rerun or your phone).
