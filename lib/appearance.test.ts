@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { parseSettings } from './appearance.ts';
+import { applyNativeScheme, parseSettings, resolveAppearance } from './appearance.ts';
 
 describe('parseSettings', () => {
-  it('defaults to light and number', () => {
-    assert.deepEqual(parseSettings(undefined), { appearance: 'light', scoreStyle: 'number' });
+  it('defaults to system and number', () => {
+    assert.deepEqual(parseSettings(undefined), { appearance: 'system', scoreStyle: 'number' });
   });
 
   it('keeps valid values', () => {
@@ -13,18 +13,31 @@ describe('parseSettings', () => {
       appearance: 'light',
       scoreStyle: 'blaze',
     });
+    assert.deepEqual(parseSettings({ appearance: 'system', scoreStyle: 'peak' }), {
+      appearance: 'system',
+      scoreStyle: 'peak',
+    });
   });
 
   it('drops unknown values field by field', () => {
-    assert.deepEqual(parseSettings({ appearance: 'system', scoreStyle: 'peak' }), {
-      appearance: 'light',
+    assert.deepEqual(parseSettings({ appearance: 'neon', scoreStyle: 'peak' }), {
+      appearance: 'system',
       scoreStyle: 'peak',
     });
   });
 
   it('survives garbage', () => {
-    assert.deepEqual(parseSettings('{oops'), { appearance: 'light', scoreStyle: 'number' });
-    assert.deepEqual(parseSettings(null), { appearance: 'light', scoreStyle: 'number' });
+    assert.deepEqual(parseSettings('{oops'), { appearance: 'system', scoreStyle: 'number' });
+    assert.deepEqual(parseSettings(null), { appearance: 'system', scoreStyle: 'number' });
+  });
+});
+
+describe('resolveAppearance', () => {
+  it('follows the OS scheme when set to system', () => {
+    assert.equal(resolveAppearance('system', 'dark'), 'dark');
+    assert.equal(resolveAppearance('system', 'light'), 'light');
+    assert.equal(resolveAppearance('system', null), 'light');
+    assert.equal(resolveAppearance('dark', 'light'), 'dark');
   });
 });
 
@@ -39,13 +52,12 @@ describe('cssVars', () => {
   });
 });
 
-import { applyNativeScheme } from './appearance.ts';
-
 describe('applyNativeScheme', () => {
   it('sets the native scheme where the platform supports it', () => {
-    const calls: string[] = [];
-    applyNativeScheme('light', { setColorScheme: (s: string) => calls.push(s) });
-    assert.deepEqual(calls, ['light']);
+    const calls: (string | undefined)[] = [];
+    applyNativeScheme('light', { setColorScheme: (s) => calls.push(s) });
+    applyNativeScheme('system', { setColorScheme: (s) => calls.push(s) });
+    assert.deepEqual(calls, ['light', 'unspecified']);
   });
 
   it('does nothing on web, where setColorScheme does not exist', () => {

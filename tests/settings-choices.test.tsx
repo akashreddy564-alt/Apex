@@ -39,6 +39,11 @@ it('switches appearance and score style from Settings', () => {
   expect(useSettings.getState().appearance).toBe('light');
 
   act(() => {
+    radio(tree, 'System').props.onPress();
+  });
+  expect(useSettings.getState().appearance).toBe('system');
+
+  act(() => {
     radio(tree, 'Blaze').props.onPress();
   });
   expect(useSettings.getState().scoreStyle).toBe('blaze');

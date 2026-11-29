@@ -2,7 +2,7 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'ex
 import { useEffect, useState } from 'react';
 import { AccessibilityInfo, Platform, StyleSheet } from 'react-native';
 
-import { useSettings } from '@/stores/settingsStore';
+import { useResolvedAppearance } from '@/hooks/useColors';
 
 import { Glass } from './Glass';
 
@@ -16,7 +16,7 @@ const liquid = Platform.OS === 'ios' && isGlassEffectAPIAvailable() && isLiquidG
  * or a parent `opacity: 0`: the glass stops drawing.
  */
 export function TabBarGlass() {
-  const appearance = useSettings((s) => s.appearance);
+  const appearance = useResolvedAppearance();
   const [reduceTransparency, setReduceTransparency] = useState(false);
 
   useEffect(() => {

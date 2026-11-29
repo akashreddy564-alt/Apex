@@ -15,7 +15,7 @@ import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { formatDistance, formatDuration, formatElevation } from '@/lib/format';
 import type { RegisterRank, RegisterReasons } from '@/lib/logRegister';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useSettings } from '@/stores/settingsStore';
 import { displayLineHeight } from '@/lib/posterFit';
 import { fonts, ink, minTypeSize, paper, stamp as STAMP } from '@/theme/tokens';
@@ -168,7 +168,7 @@ export function SummitRegister({
 }) {
   const c = useColors();
   // On a white page the paper needs an edge and a lift; on dark it stands on its own.
-  const light = useSettings((s) => s.appearance) === 'light';
+  const light = useResolvedAppearance() === 'light';
   const outline = light ? c.raised : undefined;
   const reduceMotion = useReducedMotion();
   const base = `register-${useId().replace(/:/g, '')}`;

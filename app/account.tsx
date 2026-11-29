@@ -12,7 +12,7 @@ import { ChoiceRow } from '@/components/settings/ChoiceRow';
 import { Avatar } from '@/components/social/Avatar';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { useMyProfile } from '@/hooks/useProfile';
-import { cardStyle, fonts } from '@/theme/tokens';
+import { cardStyle, fonts, tabletColumn } from '@/theme/tokens';
 import type { Appearance, ScoreStyle } from '@/lib/appearance';
 import { pullRemote } from '@/lib/remoteSync';
 import { supabase } from '@/lib/supabase';
@@ -58,6 +58,7 @@ function DisplaySettings() {
       <Eyebrow>Appearance</Eyebrow>
       <ChoiceRow<Appearance>
         options={[
+          { value: 'system', label: 'System' },
           { value: 'light', label: 'Light' },
           { value: 'dark', label: 'Dark' },
         ]}
@@ -90,7 +91,7 @@ export default function AccountScreen() {
 
   if (!configured || !supabase) {
     return (
-      <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
+      <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
         <DisplaySettings />
         <Section eyebrow="Account" title="On this phone">
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
@@ -115,7 +116,7 @@ export default function AccountScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
+    <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
       <DisplaySettings />
       <Section eyebrow="Account" title={session ? 'Signed in' : 'Sign in'}>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 4 }}>

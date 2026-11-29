@@ -27,7 +27,7 @@ import { useMyRankedTrails } from '@/hooks/useMyRankedTrails';
 import { useUnreadCount } from '@/hooks/useNotifications';
 import { useMyProfile } from '@/hooks/useProfile';
 import { caughtUpIndex, fetchComments, type FeedPost } from '@/lib/feed';
-import { fonts } from '@/theme/tokens';
+import { fonts, tabletColumn } from '@/theme/tokens';
 import { ContourTexture, riseIn, Skeleton } from '@/components/motion';
 import { withAlpha } from '@/theme/color';
 
@@ -266,7 +266,7 @@ function Feed() {
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={() => void refetch()} tintColor={c.fgMuted} />
       }
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }}
+      contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     />
   );
 }
@@ -298,7 +298,7 @@ export default function HomeScreen() {
   if (session && profile) return <Feed />;
 
   return (
-    <ScrollView ref={scroll} className="flex-1 bg-bg" contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }}>
+    <ScrollView ref={scroll} className="flex-1 bg-bg" contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}>
       <HeaderContours />
       <Header />
       <WeekHero tourTarget />

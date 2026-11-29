@@ -8,7 +8,7 @@
     "scheme": "apex",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "supportsTablet": false,
+      "supportsTablet": true,
       "bundleIdentifier": "com.apex.trails",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false

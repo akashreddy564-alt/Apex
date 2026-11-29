@@ -282,6 +282,13 @@ export function cardStyle(palette: Palette) {
   } as const;
 }
 
+/** Keeps readable content columns centered on iPad while leaving backgrounds full-bleed. */
+export const tabletColumn = {
+  width: '100%' as const,
+  maxWidth: 640,
+  alignSelf: 'center' as const,
+};
+
 /**
  * The tab bar's own height above the home indicator: 1 hairline + 7 + the 54 pt tab item
  * (5 pt padding, 28 pt icon box, 16 pt label line, 5 pt padding) + 6.

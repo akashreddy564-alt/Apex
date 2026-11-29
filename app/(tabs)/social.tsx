@@ -13,7 +13,7 @@ import { SignInGate } from '@/components/social/SignInGate';
 import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { useFriendships } from '@/hooks/useFriends';
-import { displayXL, fonts } from '@/theme/tokens';
+import { displayXL, fonts, tabletColumn } from '@/theme/tokens';
 
 const TILE = 64;
 
@@ -119,7 +119,7 @@ export default function SocialScreen() {
     <ScrollView
       ref={scroll}
       className="flex-1 bg-bg"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }}
+      contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
       <Text className="px-4" maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>
         Social

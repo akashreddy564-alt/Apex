@@ -1,10 +1,9 @@
 import { Text, View } from 'react-native';
 
 import { Eyebrow, ReasonLine } from '@/components/motion';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { difficultyReasons } from '@/lib/reasons';
 import { difficultyRating } from '@/lib/trailDifficulty';
-import { useSettings } from '@/stores/settingsStore';
 import { cardStyle, difficultyRamp, fonts, numericStyle } from '@/theme/tokens';
 import type { ElevationSample } from '@/types/trail';
 
@@ -27,7 +26,7 @@ export function DifficultyCard({
   };
 }) {
   const c = useColors();
-  const appearance = useSettings((st) => st.appearance);
+  const appearance = useResolvedAppearance();
   const rating = difficultyRating(trail.distance_km, trail.elevation_gain_m);
   if (!rating) return null;
   const reasons = difficultyReasons(trail);

@@ -33,7 +33,7 @@ import { useGoal } from '@/stores/goalStore';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useOnboarding } from '@/stores/onboardingStore';
 import { withAlpha } from '@/theme/color';
-import { displayXL, fonts, numericStyle } from '@/theme/tokens';
+import { displayXL, fonts, numericStyle, tabletColumn } from '@/theme/tokens';
 
 const HEADER_H = 220;
 
@@ -362,7 +362,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       <ScrollView
         ref={scroll}
         style={{ flex: 1 }}
-        contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 36, paddingBottom: 24 }}
+        contentContainerStyle={[tabletColumn, { paddingHorizontal: 20, paddingTop: 36, paddingBottom: 24 }]}
         keyboardShouldPersistTaps="handled"
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}

@@ -14,7 +14,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { indexAt } from '@/lib/age';
 import { useSettings } from '@/stores/settingsStore';
 import { withAlpha } from '@/theme/color';
@@ -113,7 +113,7 @@ export function Wheel({
   rim?: string;
 }) {
   const c = useColors();
-  const appearance = useSettings((s) => s.appearance);
+  const appearance = useResolvedAppearance();
   const reduceMotion = useReducedMotion();
   const scroll = useAnimatedRef<Animated.ScrollView>();
   const startIndex = Math.max(0, values.indexOf(value));

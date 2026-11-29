@@ -2,7 +2,7 @@ import { BlurView } from 'expo-blur';
 import type { ReactNode } from 'react';
 import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useSettings } from '@/stores/settingsStore';
 import { withAlpha } from '@/theme/color';
 
@@ -30,7 +30,7 @@ export function Glass({
   wash?: number;
 }) {
   const c = useColors();
-  const appearance = useSettings((s) => s.appearance);
+  const appearance = useResolvedAppearance();
   const color = c[fill];
   if (Platform.OS === 'android') {
     // Nearly solid: without a real blur, page text showed through the labels at 85%.

@@ -1,7 +1,7 @@
 import DateTimePicker from '@expo/ui/community/datetime-picker';
 import { View } from 'react-native';
 
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useSettings } from '@/stores/settingsStore';
 
 interface HikeDateFieldProps {
@@ -13,7 +13,7 @@ interface HikeDateFieldProps {
 /** Native system date picker. Web uses HikeDateField.web.tsx. */
 export function HikeDateField({ value, maximumDate, onChange }: HikeDateFieldProps) {
   const c = useColors();
-  const appearance = useSettings((s) => s.appearance);
+  const appearance = useResolvedAppearance();
   return (
     <View
       className="overflow-hidden border border-raised bg-surface"

@@ -11,7 +11,7 @@ import { SignInGate } from '@/components/social/SignInGate';
 import { WeekCard } from '@/components/social/WeekCard';
 import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
-import { displayXL } from '@/theme/tokens';
+import { displayXL, tabletColumn } from '@/theme/tokens';
 
 import { PersonPage } from '../friend/[id]';
 
@@ -29,7 +29,7 @@ export default function ProfileScreen() {
     <ScrollView
       ref={scroll}
       className="flex-1 bg-bg"
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }}
+      contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
       <View className="flex-row items-center justify-between px-4">
         <Text maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>Profile</Text>

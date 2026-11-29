@@ -6,7 +6,7 @@ import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
 import { ContourLoader, haptics, PressScale } from '@/components/motion';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { METHOD_LABEL, maskEmail, type SignInMethod } from '@/lib/signInMemory';
 import { appleAvailable, signInWithApple, signInWithGoogle, type SocialResult } from '@/lib/socialAuth';
 import { useSettings } from '@/stores/settingsStore';
@@ -58,7 +58,7 @@ function GoogleButton({ busy, onPress, last }: { busy: boolean; onPress: () => v
 }
 
 function AppleButton({ onPress, last }: { onPress: () => void; last: boolean }) {
-  const dark = useSettings((s) => s.appearance) === 'dark';
+  const dark = useResolvedAppearance() === 'dark';
   return (
     <View>
       <AppleAuthentication.AppleAuthenticationButton

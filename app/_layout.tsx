@@ -25,7 +25,7 @@ import { Onboarding } from '@/components/opening/Onboarding';
 import { OpeningScreen } from '@/components/opening/OpeningScreen';
 import { PeakIntro } from '@/components/opening/PeakIntro';
 import { useAuthLinks } from '@/hooks/useAuthLinks';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useHomeTour } from '@/hooks/useHomeTour';
 import { HomeTour } from '@/components/tour/HomeTour';
 import { useOpeningPlace } from '@/hooks/useOpeningPlace';
@@ -94,6 +94,7 @@ export default function RootLayout() {
   useRemoteSync();
   useAuthLinks();
   const appearance = useSettings((s) => s.appearance);
+  const resolved = useResolvedAppearance();
   const c = useColors();
 
   useEffect(() => {
@@ -162,7 +163,7 @@ export default function RootLayout() {
           onSuccess={() => void queryClient.resumePausedMutations()}
         >
           <BottomSheetModalProvider>
-            <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
+            <StatusBar style={resolved === 'dark' ? 'light' : 'dark'} />
             {/* While onboarding covers the app, screen readers skip what's underneath (Android). */}
             <View style={{ flex: 1 }} importantForAccessibility={onboarding ? 'no-hide-descendants' : 'auto'}>
             <Stack

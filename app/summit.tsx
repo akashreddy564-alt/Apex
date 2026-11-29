@@ -19,7 +19,7 @@ import { haptics, PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
 import { HERO_PHOTOS } from '@/data/heroPhotos';
 import { HERO_PLACES } from '@/data/heroPlaces';
-import { useColors } from '@/hooks/useColors';
+import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useMyProfile } from '@/hooks/useProfile';
 import { SUMMIT_PLACES, summitDayKey, useSummitDay, useTodaySummit } from '@/hooks/useSummit';
 import { shareSummit } from '@/lib/dailyRemote';
@@ -38,7 +38,7 @@ import {
 import { useSettings } from '@/stores/settingsStore';
 import { useSummit } from '@/stores/summitStore';
 import { withAlpha } from '@/theme/color';
-import { cardStyle, fonts, numericStyle } from '@/theme/tokens';
+import { cardStyle, fonts, numericStyle, tabletColumn } from '@/theme/tokens';
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 const ARROW_DEG: Record<CompassPoint, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
@@ -142,13 +142,13 @@ export default function SummitScreen() {
   const [query, setQuery] = useState('');
   const [sharing, setSharing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const dark = useSettings((s) => s.appearance) === 'dark';
+  const dark = useResolvedAppearance() === 'dark';
 
   const finished = state !== 'playing';
   const wrong = guesses.filter((g) => g !== answer.id).length;
   const { scale, blur } = reveal(wrong, finished);
   const place = HERO_PLACES.find((p) => p.id === answer.id)!;
-  const photoW = width - 32;
+  const photoW = Math.min(width, 640) - 32;
   const photoH = Math.round(photoW * 0.78);
 
   // The photo eases out to the next reveal; a wrong guess gives it a little shake.
@@ -207,7 +207,7 @@ export default function SummitScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerStyle={{ padding: 16, paddingBottom: 48 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
+    <ScrollView className="flex-1 bg-bg" contentContainerStyle={[tabletColumn, { padding: 16, paddingBottom: 48 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>DAILY · #{puzzleNumber(today)}</Text>

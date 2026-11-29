@@ -55,7 +55,7 @@ No competitor names (guideline 2.3.7).
 
 ## Screenshots
 
-iPhone only (`supportsTablet` is off), so only the 6.9" set is required: **1320 × 2868** portrait, 3 to 10 images. Suggested order:
+iPhone and iPad (`supportsTablet` is on): provide **1320 × 2868** (6.9" iPhone) and **2064 × 2752** (13" iPad) portrait screenshots, 3 to 10 images each. Suggested order:
 1. Recording a hike (Log, mid-recording)
 2. Ranking sheet ("Better than Lake Serene?")
 3. Flyover
