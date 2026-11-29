@@ -2,8 +2,9 @@
 --
 -- Catalog trails within a radius, most hiked first: how many different Apex
 -- hikers have logged or ranked each one. Only the count leaves the database,
--- never who. Ties (and a new area with no hikes yet) fall back to nearest
--- first, so the row is useful from day one.
+-- never who, and only once at least 3 people have been there: a count of 1
+-- or 2 could give away one person's private hike. Below that a trail counts
+-- as 0 and sorts by distance, so the row is useful from day one.
 
 create or replace function public.popular_near(
   lon double precision,
@@ -49,10 +50,11 @@ as $$
     ) as hikers
     from near n
   )
-  select v.id, v.name, v.region, v.distance_km, v.elevation_gain_m, v.path, v.trailhead, c.hikers
+  select v.id, v.name, v.region, v.distance_km, v.elevation_gain_m, v.path, v.trailhead,
+    case when c.hikers >= 3 then c.hikers else 0 end as hikers
   from counted c
   join public.trails_api v on v.id = c.id
-  order by c.hikers desc, c.away asc
+  order by (case when c.hikers >= 3 then c.hikers else 0 end) desc, c.away asc
   limit least(greatest(coalesce(lim, 12), 1), 30);
 $$;
 
