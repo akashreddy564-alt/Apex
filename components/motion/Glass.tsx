@@ -33,7 +33,8 @@ export function Glass({
   const appearance = useSettings((s) => s.appearance);
   const color = c[fill];
   if (Platform.OS === 'android') {
-    return <View style={[styles.fill, { backgroundColor: withAlpha(color, Math.max(0.85, wash)) }, style]}>{children}</View>;
+    // Nearly solid: without a real blur, page text showed through the labels at 85%.
+    return <View style={[styles.fill, { backgroundColor: withAlpha(color, Math.max(0.96, wash)) }, style]}>{children}</View>;
   }
   return (
     <BlurView intensity={intensity} tint={appearance === 'dark' ? 'dark' : 'light'} style={[styles.fill, styles.clip, style]}>

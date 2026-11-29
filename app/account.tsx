@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRight } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
@@ -80,6 +81,8 @@ function DisplaySettings() {
 
 export default function AccountScreen() {
   const c = useColors();
+  // Keeps the last rows (Terms) clear of the home indicator.
+  const insets = useSafeAreaInsets();
   const router = useRouter();
   const { configured, email, session, profile, loading: profileLoading } = useMyProfile();
   const [status, setStatus] = useState<string | null>(null);
@@ -87,7 +90,7 @@ export default function AccountScreen() {
 
   if (!configured || !supabase) {
     return (
-      <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6 pb-10">
+      <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
         <DisplaySettings />
         <Section eyebrow="Account" title="On this phone">
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
@@ -112,7 +115,7 @@ export default function AccountScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6 pb-10">
+    <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}>
       <DisplaySettings />
       <Section eyebrow="Account" title={session ? 'Signed in' : 'Sign in'}>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 4 }}>

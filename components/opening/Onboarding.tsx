@@ -69,10 +69,11 @@ function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body:
   return (
     <View>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>{eyebrow}</Text>
-      <Text accessibilityRole="header" style={{ ...displayXL, color: c.fg, marginTop: 10 }}>
+      {/* Display type grows with the system text size only so far: at the largest sizes it wrapped a word per line. */}
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...displayXL, lineHeight: undefined, color: c.fg, marginTop: 10 }}>
         {title}
       </Text>
-      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, lineHeight: 23, marginTop: 10 }}>{body}</Text>
+      <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text>
     </View>
   );
 }

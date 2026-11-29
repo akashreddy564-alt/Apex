@@ -274,8 +274,8 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
               {firstOfBucket ? (
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingTop: index === 0 ? 4 : 14, paddingBottom: 4 }}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c[p.section.bucket] }} />
-                  <Text style={{ color: c[p.section.bucket], fontFamily: fonts.uiSemibold, fontSize: 12, letterSpacing: 0.9, textTransform: 'uppercase' }}>
-                    {SHORT_LABELS[p.section.bucket]}
+                  <Text style={{ color: c[p.section.bucket], fontFamily: fonts.uiSemibold, fontSize: 12, letterSpacing: 0.9 }}>
+                    {SHORT_LABELS[p.section.bucket].toLocaleUpperCase('en-US')}
                   </Text>
                   <View style={{ flex: 1, height: 1, backgroundColor: withAlpha(c[p.section.bucket], 0.25) }} />
                 </View>
