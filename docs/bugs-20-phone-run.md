@@ -43,7 +43,7 @@ Phones counts are how many of the 20 testers hit it.
 | ~~B8~~ ✅ b374d8c | Onboarding at 1.3× font (small Android): choices clipped, header overlaps | 1 | Onboarding | Same area as B7 |
 | ~~B9~~ ✅ b374d8c | Home "Start a hike" sub-line truncated; splash / peak-intro stats truncated ("WHITN…", "THOR…", "FITZ…") | 5 | Home, opening screen | Allow two lines or shrink at large text |
 | B10 | A 1,500 ft climb is saved and shown as 1,499 ft (goal remaining 1,501) | 1 | Log past hike, Profile | `hike_logs.elevation_gain_m` is an integer; store a decimal or round displayed feet to 5 or 10 |
-| B11 | Weekly climb stays 0 ft after logging a hike with no climb entered | 2 | Log | Probably right (no climb given), but say so: "Add climb to count it" |
+| ~~B11~~ ✅ | Weekly climb stays 0 ft after logging a hike with no climb entered | 2 | Log | Probably right (no climb given), but say so: "Add climb to count it" |
 | ~~B12~~ ✅ b374d8c | Opening photo (cover) screen: no visible close, Back on Android exits the app, shows at every launch | 3 | Opening screen | Add a tap-to-continue hint; make Back dismiss it |
 
 ### Minor
@@ -54,8 +54,8 @@ Phones counts are how many of the 20 testers hit it.
 | ~~B14~~ ✅ b374d8c | Translucent bottom tab bar lets content show through its labels (Android / JS tab bar) | 3 | Home, Log |
 | ~~B15~~ ✅ b374d8c | Settings: last row (Terms) sits under the home indicator / nav bar | 2 | Settings |
 | B16 | Settings: score-style previews overlap | 1 | Settings |
-| B17 | Privacy, Terms and Support open Chrome's first-run screen instead of an in-app page (Android) | 1 | Settings |
-| B18 | Slide-to-start bar on the trail page sits on the home indicator and covers text | 1 | Trail detail |
+| ~~B17~~ n/a: links already open in an in-app browser tab; Chrome's first-run screen only appears on a fresh emulator | Privacy, Terms and Support open Chrome's first-run screen instead of an in-app page (Android) | 1 | Settings |
+| ~~B18~~ ✅ | Slide-to-start bar on the trail page sits on the home indicator and covers text | 1 | Trail detail |
 | B19 | "Not now" on the account step needs two taps | 1 | Onboarding |
 | B20 | Home tour swallows the first tap | 1 | Home tour |
 | ~~B21~~ ✅ b374d8c | Peak card on the opening screen says "PEAK PEAK" | 1 | Opening screen |
@@ -90,11 +90,8 @@ Everything not ticked above. In short:
 1. **Confirm the A fixes on a device.** Rerun 4 phones (about $1.20): `gh workflow run agent-testers.yml -R akashreddy564-alt/apex-testers -f source_repo=akashreddy564-alt/Apex -f ref=feat/feedback-3 -f app_dir=. -f app_id=com.apex.trails -f framework=expo -f android_personas=malik,anna -f ios_personas=amira,clara`, then `bash scripts/collect.sh <run id>` in `~/apex-testers`.
 2. **B3** Slide to start does nothing with no message (likely no location on emulators): show why.
 3. **B10** 1,500 ft saved as 1,499 ft: `hike_logs.elevation_gain_m` is an integer. Either a migration to `numeric`, or round displayed climb to 5 or 10 ft.
-4. **B11** Climb stays 0 ft when a past hike has no climb: say "Add climb to count it".
 5. **B13 (rest)** Remaining small targets: onboarding Back/Skip text hit areas look small to testers even at 44 pt; Light/Dark choice rows; close buttons.
 6. **B16** Settings score-style previews overlap.
-7. **B17** Privacy / Terms / Support open Chrome's first-run screen on Android: open in an in-app browser (`expo-web-browser`).
-8. **B18** Slide-to-start on the trail page sits on the home indicator.
 9. **B19** "Not now" on the account step needs two taps.
 10. **B20** Home tour swallows the first tap.
 11. **B23 (rest)** Other `textTransform: 'uppercase'` places on Android (RankingsList headers are done; GoalDial, SummitRegister, TrailHero, WeekendPick still use it).

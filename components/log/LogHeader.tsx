@@ -82,6 +82,10 @@ export function LogHeader({ view, onView, onStart, onLogPast, onProfile, onGoal 
               {progress.hikes > 0 ? `${unit.verb} ${hikes}. ` : 'No hikes yet this week. '}
               <Text style={{ color: c.fg }}>{left}</Text>
               {' to your weekly goal.'}
+              {/* Hikes logged without a climb (or distance) count toward nothing: say so, not just "0 ft". */}
+              {progress.hikes > 0 && progress.done === 0
+                ? ` Add ${goal.metric === 'elevation' ? 'climb' : 'distance'} to a hike to count it.`
+                : ''}
             </>
           )}
         </Text>
