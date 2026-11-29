@@ -137,3 +137,27 @@ it('drops an arrival the current list is not showing', () => {
   expect(tree.root.findByProps({ accessibilityLabel: 'Fine, 1' }).props.accessibilityState.selected).toBe(true);
   expect(tree.root.findAll((node) => node.props.accessibilityLabel === `Number 1, ${trails[0]!.name}`)).toHaveLength(0);
 });
+
+it('does not rise in or layout-animate a row under Reduce Motion', () => {
+  const trails = useTrailCache.getState().trails.slice(0, 3);
+  act(() => {
+    useRankingStore.getState().setRankings([
+      ranking(trails[0]!.id, 'loved', 'a0'),
+      ranking(trails[1]!.id, 'loved', 'a1'),
+      ranking(trails[2]!.id, 'fine', 'a0'),
+    ]);
+  });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <RankingsList onOpenTrail={() => {}} />
+      </QueryClientProvider>,
+    );
+  });
+  for (const trail of trails) {
+    const row = tree.root.findByProps({ accessibilityLabel: `Number ${trails.indexOf(trail) + 1}, ${trail.name}` });
+    expect(row.parent?.props.entering).toBeUndefined();
+    expect(row.parent?.props.layout).toBeUndefined();
+  }
+});

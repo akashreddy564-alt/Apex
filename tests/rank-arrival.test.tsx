@@ -1,6 +1,8 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import Svg from 'react-native-svg';
+import * as Haptics from 'expo-haptics';
 
 import { LeaderboardReveal } from '@/components/ranking/LeaderboardReveal';
 import { clearRankArrival } from '@/components/ranking/rankArrival';
@@ -95,4 +97,53 @@ it('shows the final score and keeps Done and Undo tappable under Reduce Motion',
   act(() => {
     tree.unmount();
   });
+});
+
+function flatStyle(style: unknown): Record<string, unknown> {
+  const flat = [style].flat(8).filter((item) => item && typeof item === 'object') as Record<string, unknown>[];
+  return Object.assign({}, ...flat);
+}
+
+it('keeps the rank hidden until the peak has faded out', () => {
+  (globalThis as { __APEX_REDUCE_MOTION__?: boolean }).__APEX_REDUCE_MOTION__ = false;
+  jest.useFakeTimers();
+  (Haptics.impactAsync as jest.Mock).mockClear();
+  const tree = renderReveal(jest.fn(), jest.fn());
+  const name = useTrailCache.getState().trails[1]!.name;
+  const row = () => tree.root.findByProps({ accessibilityLabel: `${name}, rank 2, 8.50` });
+  const rankOpacity = () => {
+    const text = row()
+      .findAllByType(Text)
+      .find((node) => flatStyle(node.props.style).width === 28);
+    return flatStyle(text?.props.style).opacity;
+  };
+  const peakUp = () => row().findAllByType(Svg).length > 0;
+
+  let sawPeak = false;
+  let sawRank = false;
+  let overlap = false;
+  for (let step = 0; step < 120; step++) {
+    act(() => {
+      jest.advanceTimersByTime(20);
+    });
+    const peak = peakUp();
+    const rank = rankOpacity() === 1;
+    if (peak && rank) overlap = true;
+    if (peak) sawPeak = true;
+    if (rank) sawRank = true;
+  }
+
+  expect(sawPeak).toBe(true);
+  expect(sawRank).toBe(true);
+  expect(overlap).toBe(false);
+  expect(peakUp()).toBe(false);
+  expect(rankOpacity()).toBe(1);
+  // The light tap is the moment the rank takes the peak's place, not earlier.
+  expect(Haptics.impactAsync).toHaveBeenCalledTimes(1);
+
+  act(() => {
+    tree.unmount();
+  });
+  jest.useRealTimers();
+  (globalThis as { __APEX_REDUCE_MOTION__?: boolean }).__APEX_REDUCE_MOTION__ = true;
 });

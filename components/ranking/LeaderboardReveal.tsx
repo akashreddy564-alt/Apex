@@ -32,8 +32,12 @@ const SCORE_FROM = 3;
 const ROW_BASE_MS = 380;
 const ROW_STAGGER_MS = 45;
 const ROW_LAND_MS = 420;
-/** Peak stroke plus a beat, then the rank number and the haptic. */
-const PEAK_MS = 700;
+/**
+ * PeakMark starts fading 720ms after it mounts and the fade lasts 220ms.
+ * The rank and the haptic wait until that fade is finished, so the numeral
+ * never shares the slot with the peak.
+ */
+const PEAK_GONE_MS = 720 + 220;
 
 function rowLandDelay(index: number): number {
   return Math.max(ROW_LAND_MS, ROW_BASE_MS + index * ROW_STAGGER_MS);
@@ -114,7 +118,7 @@ function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: nu
       setOpen(true);
       scale.value = withSpring(1, SPRING);
     }, land);
-    const rankTimer = setTimeout(() => setRankOn(true), land + PEAK_MS);
+    const rankTimer = setTimeout(() => setRankOn(true), land + PEAK_GONE_MS);
     return () => {
       clearTimeout(openTimer);
       clearTimeout(rankTimer);
@@ -123,6 +127,8 @@ function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: nu
 
   const sprung = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const scoreLabel = formatRankScore(entry.score);
+  // Same rule as the rankings list: the peak is up only while the rank is off.
+  const showPeak = entry.isNew && open && !reduceMotion && !rankOn;
 
   return (
     <Animated.View
@@ -168,7 +174,7 @@ function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: nu
           {count >= SCORE_FROM ? (
             <Text style={{ color: entry.isNew ? tone : c.fgMuted, fontSize: 14, ...numericStyle('semibold') }}>{scoreLabel}</Text>
           ) : null}
-          {entry.isNew && open ? <PeakMark height={22} style={{ left: 12, top: 12 }} /> : null}
+          {showPeak ? <PeakMark height={22} style={{ left: 12, top: 12 }} /> : null}
         </View>
       </Animated.View>
     </Animated.View>
@@ -251,8 +257,8 @@ export function LeaderboardReveal({
   const newIndex = Math.max(0, entries.findIndex((entry) => entry.isNew));
 
   useEffect(() => {
-    // A light tap when the new row has landed, not on every frame. Undo unmounts this and cancels it.
-    const delay = reduceMotion ? 0 : rowLandDelay(newIndex) + PEAK_MS;
+    // A light tap when the rank takes the peak's place, not on every frame. Undo unmounts this and cancels it.
+    const delay = reduceMotion ? 0 : rowLandDelay(newIndex) + PEAK_GONE_MS;
     const timer = setTimeout(() => haptics.tapLight(), delay);
     return () => clearTimeout(timer);
   }, [newIndex, reduceMotion]);

@@ -162,8 +162,12 @@ function RankRow({
   const tone = c[section.bucket];
   const shape = useRouteShape(entry.trail);
   const { rankOn, showPeak } = useRankReveal(arriving);
+  const reduceMotion = useReducedMotion();
   return (
-    <Animated.View entering={riseIn(index)} layout={LinearTransition.duration(220)}>
+    <Animated.View
+      entering={reduceMotion ? undefined : riseIn(index)}
+      layout={reduceMotion ? undefined : LinearTransition.duration(220)}
+    >
       <PressScale
         to={0.985}
         accessibilityRole="button"
