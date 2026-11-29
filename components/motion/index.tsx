@@ -6,8 +6,6 @@
  *
  * Motion is for feedback, arrival and a few quiet loops. Only loaders, skeleton shimmer and the start slider's sheen loop, and all of them stop under Reduce Motion.
  */
-import { cssInterop } from 'nativewind';
-
 import { haptics } from './haptics';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, type PressableProps, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
@@ -25,8 +23,8 @@ import Animated, {
 const PRESS = { damping: 18, stiffness: 420, mass: 0.6 };
 
 type PressScaleProps = Omit<PressableProps, 'style'> & {
+  /** Plain styles only: no className. NativeWind's wrapper dropped this style on device builds. */
   style?: StyleProp<ViewStyle>;
-  className?: string;
   /** How far it sinks while held. Cards 0.985, buttons 0.96. */
   to?: number;
   /** A light tap under the finger on press-in. On by default; off for things that fire their own cue. */
@@ -34,9 +32,10 @@ type PressScaleProps = Omit<PressableProps, 'style'> & {
   children: ReactNode;
 };
 
+// A plain Reanimated Pressable. It used to be wrapped with NativeWind's
+// cssInterop for className support, but on device builds that wrapper threw
+// away the `style` prop (fill, border, layout), so buttons drew blank.
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
-// Let NativeWind classes (className) style it like a plain Pressable.
-cssInterop(AnimatedPressable, { className: 'style' });
 
 /** A Pressable that sinks a little under the finger and springs back. */
 export function PressScale({ to = 0.97, haptic = true, style, onPressIn, onPressOut, children, ...rest }: PressScaleProps) {

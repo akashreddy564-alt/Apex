@@ -7,6 +7,8 @@ import {
   Text,
   TextInput,
   View,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Path, Svg } from 'react-native-svg';
@@ -151,11 +153,15 @@ export function PastHikeSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}>
+      {/* Lifts the sheet above the keyboard, so the trail name and notes fields stay visible while typing. */}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end' }}
+      >
         <Glass
           intensity={60}
           fill="bg"
-          wash={0.82}
+          wash={0.95}
           style={{
             flex: 1,
             marginTop: insets.top + 8,
@@ -609,7 +615,7 @@ export function PastHikeSheet({
             </Pressable>
           </Glass>
         </Glass>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

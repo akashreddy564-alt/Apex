@@ -44,8 +44,7 @@ function ActionButton({
       onPress={onPress}
       hitSlop={6}
       to={0.86}
-      className="flex-row items-center gap-1.5"
-      style={{ minHeight: 44, minWidth: 44, paddingRight: 6 }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, paddingRight: 6 }}
     >
       {children}
       {count ? (

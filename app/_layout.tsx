@@ -159,6 +159,8 @@ export default function RootLayout() {
         >
           <BottomSheetModalProvider>
             <StatusBar style={appearance === 'dark' ? 'light' : 'dark'} />
+            {/* While onboarding covers the app, screen readers skip what's underneath (Android). */}
+            <View style={{ flex: 1 }} importantForAccessibility={onboarding ? 'no-hide-descendants' : 'auto'}>
             <Stack
               screenOptions={{
                 headerStyle: { backgroundColor: c.bg },
@@ -221,6 +223,7 @@ export default function RootLayout() {
                 }}
               />
             </Stack>
+            </View>
             <NudgeKeeper />
             {opening.status === 'show' && !openingDone ? (
               <OpeningScreen

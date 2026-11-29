@@ -40,8 +40,7 @@ export default function ProfileScreen() {
           accessibilityLabel="Settings"
           onPress={() => router.push('/account')}
           hitSlop={8}
-          className="items-center justify-center rounded-full bg-surface"
-          style={{ width: 44, height: 44, borderWidth: 1, borderColor: c.raised }}
+          style={{ alignItems: 'center', justifyContent: 'center', borderRadius: 999, backgroundColor: c.surface, width: 44, height: 44, borderWidth: 1, borderColor: c.raised }}
         >
           <Settings size={20} strokeWidth={1.7} color={c.fg2} />
         </PressScale>

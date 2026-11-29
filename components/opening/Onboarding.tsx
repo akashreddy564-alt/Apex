@@ -30,18 +30,22 @@ import {
 } from '@/lib/onboarding';
 import { GOAL_PRESETS, toStored, type GoalMetric } from '@/lib/weeklyGoal';
 import { useGoal } from '@/stores/goalStore';
+import { isSupabaseConfigured } from '@/lib/supabase';
 import { useOnboarding } from '@/stores/onboardingStore';
 import { withAlpha } from '@/theme/color';
 import { displayXL, fonts, numericStyle } from '@/theme/tokens';
 
 const HEADER_H = 220;
 
+/** Without an account server (a local-only copy of Apex) there's nothing to sign up for, so that step is left out. */
+const STEPS = isSupabaseConfigured ? ONBOARDING_STEPS : ONBOARDING_STEPS.filter((s) => s !== 'account');
+
 /** One thin bar per step; the current one fills as you arrive. */
 function Progress({ index }: { index: number }) {
   const c = useColors();
   return (
-    <View style={{ flexDirection: 'row', gap: 6, flex: 1 }} accessibilityLabel={`Step ${index + 1} of ${ONBOARDING_STEPS.length}`}>
-      {ONBOARDING_STEPS.map((step, i) => (
+    <View style={{ flexDirection: 'row', gap: 6, flex: 1 }} accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`}>
+      {STEPS.map((step, i) => (
         <Segment key={step} done={i <= index} color={c.fg} track={c.raised} />
       ))}
     </View>
@@ -258,7 +262,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const interests = useOnboarding((s) => s.interests);
   const markSeen = useOnboarding((s) => s.markSeen);
   const { session } = useMyProfile();
-  const step = ONBOARDING_STEPS[index];
+  const step = STEPS[index]!;
   const scroll = useRef<ScrollView>(null);
   const finished = useRef(false);
   const goalChoice = useRef<GoalChoice | null>(null);
@@ -291,7 +295,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       useGoal.getState().setMetric(metric);
       useGoal.getState().setTarget(toStored(metric, display));
     }
-    if (index < ONBOARDING_STEPS.length - 1) {
+    if (index < STEPS.length - 1) {
       setIndex(index + 1);
       scroll.current?.scrollTo({ y: 0, animated: false });
     } else finish();
@@ -303,6 +307,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   return (
     <Animated.View
+      // Screen readers stay inside onboarding, not on the app underneath (iOS).
+      accessibilityViewIsModal
       // Fades away to the splash-colored first frame of the Apex intro underneath.
       exiting={reduceMotion ? undefined : FadeOut.duration(320)}
       style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, zIndex: 50 }}
@@ -333,6 +339,10 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             // One question at a time: a stray tap can't skip the whole setup.
             onPress={() => {
               haptics.select();
+              if (index >= STEPS.length - 1) {
+                finish();
+                return;
+              }
               setIndex(index + 1);
               scroll.current?.scrollTo({ y: 0, animated: false });
             }}
