@@ -75,7 +75,7 @@ export default function TrailsScreen() {
     <View className="flex-1 bg-bg" style={{ paddingBottom: insets.bottom }}>
       <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
         <View className="border-b border-raised px-4 pb-4 pt-2">
-          <Text style={{ ...displayXL, color: c.fg }}>Trails</Text>
+          <Text maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>Trails</Text>
         </View>
 
         <View style={{ paddingHorizontal: 14, paddingTop: 12 }}>

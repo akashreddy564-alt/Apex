@@ -1,6 +1,7 @@
 import { Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { useColors } from '@/hooks/useColors';
 import type { ScoreStyle } from '@/lib/appearance';
 import type { Bucket } from '@/lib/ranking';
@@ -52,11 +53,11 @@ export function ScoreBadge({ bucket, count, score, size = 'lg', style }: ScoreBa
               fontFamily: fonts.uiSemibold,
               fontSize: minTypeSize,
               letterSpacing: 0.8,
-              textTransform: 'uppercase',
+              textTransform: upperTransform,
               marginTop: 2,
             }}
           >
-            {label}
+            {upperText(label)}
           </Text>
         ) : null}
       </View>

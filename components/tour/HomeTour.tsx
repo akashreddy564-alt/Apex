@@ -76,6 +76,7 @@ function Tour({ onDone }: { onDone: () => void }) {
   const reduceMotion = useReducedMotion();
   const [index, setIndex] = useState(0);
   const [timedOut, setTimedOut] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [cardH, setCardH] = useState(180);
   const step = STEPS[index];
   const target = useTour((s) => s.rects[step.key]);
@@ -144,6 +145,7 @@ function Tour({ onDone }: { onDone: () => void }) {
 
   const last = index === STEPS.length - 1;
   const finish = () => {
+    setClosing(true);
     router.navigate('/');
     onDone();
   };
@@ -157,8 +159,9 @@ function Tour({ onDone }: { onDone: () => void }) {
     <Animated.View
       entering={FadeIn.duration(260)}
       exiting={FadeOut.duration(220)}
-      // Catches every touch, so the slider or a tab can't fire under the tour.
-      onStartShouldSetResponder={() => true}
+      pointerEvents={closing ? 'none' : 'auto'}
+      // Catches every touch while open, so the slider or a tab can't fire under the tour.
+      onStartShouldSetResponder={() => ready && !closing}
       style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 40 }}
       accessibilityViewIsModal
     >

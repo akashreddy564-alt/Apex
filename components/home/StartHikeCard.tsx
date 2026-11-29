@@ -38,7 +38,7 @@ export function StartHikeCard() {
       >
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 17 }}>Start a hike</Text>
-          <Text style={{ color: c.onAccent, opacity: 0.75, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
+          <Text style={{ color: c.onAccent, opacity: 0.75, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }} numberOfLines={2}>
             {subtitle}
           </Text>
         </View>

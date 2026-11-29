@@ -65,7 +65,7 @@ export function ChallengesCard() {
           setOpen((o) => !o);
         }}
         hitSlop={6}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 32 }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 }}
       >
         <View style={{ flex: 1 }}>
           <Text style={label}>{challenges[0]!.month.toUpperCase()} CHALLENGES</Text>

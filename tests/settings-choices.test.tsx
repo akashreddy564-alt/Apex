@@ -7,6 +7,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
 jest.mock('lucide-react-native', () => ({ ChevronRight: () => null }));
 jest.mock('@/hooks/useProfile', () => ({

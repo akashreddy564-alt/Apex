@@ -2,6 +2,7 @@ import { Linking, Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useColors } from '@/hooks/useColors';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { fonts } from '@/theme/tokens';
 
 interface LocationDeniedProps {
@@ -14,9 +15,11 @@ interface LocationDeniedProps {
 export function LocationDenied({ onTimeOnly, onDismiss }: LocationDeniedProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  // Shown over the Log tab: stay above the floating tab bar.
+  const tabInset = useTabBarInset();
   return (
     <View className="flex-1 justify-end bg-black/60">
-      <View className="rounded-t-3xl bg-bg px-5 pt-5" style={{ paddingBottom: insets.bottom + 16 }}>
+      <View className="rounded-t-3xl bg-bg px-5 pt-5" style={{ paddingBottom: Math.max(insets.bottom, tabInset) + 16 }}>
         <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, lineHeight: 30 }}>
           Location is off for Apex
         </Text>

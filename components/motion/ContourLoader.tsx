@@ -11,6 +11,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { upperText, upperTransform } from './Eyebrow';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/theme/tokens';
 
@@ -90,8 +91,8 @@ export function ContourLoader({
     >
       {rings}
       {label ? (
-        <Text style={{ fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.6, textTransform: 'uppercase', color: c.fgMuted }}>
-          {label}
+        <Text style={{ fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.6, textTransform: upperTransform, color: c.fgMuted }}>
+          {upperText(label)}
         </Text>
       ) : null}
     </View>

@@ -32,6 +32,9 @@ export function SymbolIcon({
       tintColor={color}
       weight={focused ? 'semibold' : 'regular'}
       size={size}
+      // Icons are decoration: screen readers read the button's label, not "figure.hiking".
+      accessibilityElementsHidden
+      importantForAccessibility="no"
       style={{ width: size, height: size }}
       fallback={<Fallback size={size} strokeWidth={1.6} color={color as string} />}
     />

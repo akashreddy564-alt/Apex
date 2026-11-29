@@ -1,6 +1,6 @@
 import { Circle, Shield, Square } from 'lucide-react-native';
 import { type ReactNode } from 'react';
-import { Platform, Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle as SvgCircle, Path } from 'react-native-svg';
 
@@ -9,6 +9,7 @@ import {
   RECORDING_NOTIFICATION_COPY,
 } from '@/lib/notificationPermission';
 import { useColors } from '@/hooks/useColors';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { fonts } from '@/theme/tokens';
 
 function Row({
@@ -49,11 +50,14 @@ interface LocationExplainerProps {
 export function LocationExplainer({ onContinue, onDismiss }: LocationExplainerProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  // Shown over the Log tab: keep the buttons above the floating tab bar.
+  const tabInset = useTabBarInset();
   const android = Platform.OS === 'android';
 
   return (
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + 8 }}>
-      <View className="flex-1 px-6">
+      {/* Scrolls, so nothing overlaps or gets cut off on small phones or at large text sizes. */}
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 24, paddingBottom: 16 }}>
         <View className="mt-2 h-28 w-36 items-center justify-center self-center rounded-3xl border border-raised bg-bg">
           <Svg width={118} height={80} viewBox="0 0 118 80">
             <Path
@@ -72,24 +76,23 @@ export function LocationExplainer({ onContinue, onDismiss }: LocationExplainerPr
             color: c.fg,
             fontFamily: fonts.displayExtraBold,
             fontSize: 30,
-            lineHeight: 34,
             marginTop: 18,
           }}
         >
           Record your route with the screen off
         </Text>
-        <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, lineHeight: 22, marginTop: 12 }}>
+        <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, marginTop: 12 }}>
           To draw your track and count distance and elevation, Apex needs your location while you
           record, including when your phone is locked in a pocket.
         </Text>
         {android ? (
-          <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, lineHeight: 22, marginTop: 8 }}>
+          <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, marginTop: 8 }}>
             While recording, Android shows a notification, Apex is recording your hike, with Pause
             and Finish. It disappears when the hike ends.
           </Text>
         ) : null}
         {notificationPermissionRequired(Platform.OS, Platform.Version) ? (
-          <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, lineHeight: 22, marginTop: 8 }}>
+          <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, marginTop: 8 }}>
             {RECORDING_NOTIFICATION_COPY}
           </Text>
         ) : null}
@@ -112,15 +115,14 @@ export function LocationExplainer({ onContinue, onDismiss }: LocationExplainerPr
             />
           </View>
         </View>
-      </View>
-      <View className="px-4" style={{ paddingBottom: insets.bottom + 12 }}>
+      </ScrollView>
+      <View className="px-4" style={{ paddingBottom: Math.max(insets.bottom, tabInset) + 12, paddingTop: 8 }}>
         <Text
           style={{
             color: c.fgMuted,
             fontFamily: fonts.ui,
             fontSize: 13,
             textAlign: 'center',
-            lineHeight: 18,
             marginBottom: 12,
           }}
         >
@@ -138,7 +140,7 @@ export function LocationExplainer({ onContinue, onDismiss }: LocationExplainerPr
             Continue
           </Text>
         </Pressable>
-        <Pressable accessibilityLabel="Not now" onPress={onDismiss} className="items-center py-3">
+        <Pressable accessibilityLabel="Not now" onPress={onDismiss} className="items-center py-3" style={{ minHeight: 48, justifyContent: 'center' }}>
           <Text style={{ color: c.fg2, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
             Not now
           </Text>

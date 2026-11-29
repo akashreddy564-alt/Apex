@@ -82,6 +82,10 @@ export function LogHeader({ view, onView, onStart, onLogPast, onProfile, onGoal 
               {progress.hikes > 0 ? `${unit.verb} ${hikes}. ` : 'No hikes yet this week. '}
               <Text style={{ color: c.fg }}>{left}</Text>
               {' to your weekly goal.'}
+              {/* Hikes logged without a climb (or distance) count toward nothing: say so, not just "0 ft". */}
+              {progress.hikes > 0 && progress.done === 0
+                ? ` Add ${goal.metric === 'elevation' ? 'climb' : 'distance'} to a hike to count it.`
+                : ''}
             </>
           )}
         </Text>
@@ -97,7 +101,8 @@ export function LogHeader({ view, onView, onStart, onLogPast, onProfile, onGoal 
         <View className="h-3 w-3 rounded-full bg-fg-muted" />
       </Pressable>
 
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 16, marginTop: 14 }}>
+      {/* Wraps at large text sizes instead of running off the right edge. */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 16, rowGap: 6, marginTop: 14 }}>
         <Pressable
           accessibilityRole="button"
           onPress={onLogPast}
@@ -109,11 +114,12 @@ export function LogHeader({ view, onView, onStart, onLogPast, onProfile, onGoal 
             borderRadius: 14,
             paddingVertical: 10,
             paddingHorizontal: 16,
+            minHeight: 44,
           }}
         >
           <Text style={{ color: c.fg2, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Log past hike</Text>
         </Pressable>
-        <Pressable accessibilityRole="button" onPress={onStart} hitSlop={8} className="active:opacity-70">
+        <Pressable accessibilityRole="button" onPress={onStart} hitSlop={8} className="active:opacity-70" style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text
             style={{
               color: c.fgMuted,

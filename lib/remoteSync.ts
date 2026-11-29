@@ -327,7 +327,7 @@ async function sendTrail(trail: Trail): Promise<boolean> {
     name: trail.name,
     region: trail.region,
     distance_km: trail.distance_km,
-    elevation_gain_m: trail.elevation_gain_m,
+    elevation_gain_m: trail.elevation_gain_m == null ? null : Math.round(trail.elevation_gain_m),
     peak_elevation_m: trail.peak_elevation_m,
     path: trail.path.coordinates.length >= 2 ? lineStringToEwkt(trail.path) : null,
     elevation_profile: trail.elevation_profile,
@@ -367,7 +367,7 @@ async function sendLog(log: HikeLog): Promise<boolean> {
     companions: (log.companions ?? []).filter(isUuid),
     difficulty: log.difficulty ?? null,
     hike_type: log.hike_type ?? null,
-    elevation_gain_m: log.elevation_gain_m ?? null,
+    elevation_gain_m: log.elevation_gain_m == null ? null : Math.round(log.elevation_gain_m),
   };
   let { error } = await supabase.from('hike_logs').upsert(row);
   if (error && /elevation_gain_m/.test(error.message)) {

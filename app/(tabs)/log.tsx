@@ -120,6 +120,7 @@ export default function LogScreen() {
   }, [params.view]);
   const [explainer, setExplainer] = useState(false);
   const [locationDenied, setLocationDenied] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
   const comparison = useTrailComparison();
   const [modalOpen, setModalOpen] = useState(false);
   // A recorded hike gets a details step (terrain, who with, gear) once ranking closes.
@@ -162,9 +163,15 @@ export default function LogScreen() {
   // The trail the location explainer starts once accepted.
   const pendingTrailId = useRef(FREEFORM);
   const acceptLocation = async () => {
-    await AsyncStorage.setItem(LOCATION_EXPLAINER_KEY, '1');
-    const permission = await Location.requestForegroundPermissionsAsync();
+    setStartError(null);
+    await AsyncStorage.setItem(LOCATION_EXPLAINER_KEY, '1').catch(() => {});
+    const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
     setExplainer(false);
+    if (!permission) {
+      setStartError('Location isn’t available on this device. You can still record time-only or log a past hike.');
+      setLocationDenied(true);
+      return;
+    }
     if (!permission.granted) {
       setLocationDenied(true);
       return;
@@ -182,20 +189,51 @@ export default function LogScreen() {
   /** Explainer check, then start recording on `trailId` (FREEFORM for none). */
   const beginTracking = useCallback(
     (trailId: string) => {
+      setStartError(null);
       pendingTrailId.current = trailId;
-      void AsyncStorage.getItem(LOCATION_EXPLAINER_KEY).then(async (seen) => {
-        if (seen !== '1') {
-          setExplainer(true);
-          return;
-        }
-        // Seen the explainer before: ask again if iOS still can, else offer Settings.
-        let permission = await Location.getForegroundPermissionsAsync().catch(() => null);
-        if (permission && !permission.granted && permission.canAskAgain) {
-          permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
-        }
-        if (permission && !permission.granted) setLocationDenied(true);
-        else tracker.start(trailId);
-      });
+      void AsyncStorage.getItem(LOCATION_EXPLAINER_KEY)
+        .catch(() => null)
+        .then(async (seen) => {
+          if (seen !== '1') {
+            setExplainer(true);
+            return;
+          }
+          const enabled =
+            typeof Location.hasServicesEnabledAsync === 'function'
+              ? await Location.hasServicesEnabledAsync().catch(() => true)
+              : true;
+          if (enabled === false) {
+            setStartError('Location services are turned off. Turn them on in Settings or record time-only.');
+            setLocationDenied(true);
+            return;
+          }
+          // Seen the explainer before: ask again if iOS still can, else offer Settings.
+          let permissionFailed = false;
+          let permission = await Location.getForegroundPermissionsAsync().catch(() => {
+            permissionFailed = true;
+            return null;
+          });
+          if (permission && !permission.granted && permission.canAskAgain) {
+            permission = await Location.requestForegroundPermissionsAsync().catch(() => {
+              permissionFailed = true;
+              return null;
+            });
+          }
+          if (permissionFailed) {
+            setStartError('Location isn’t available on this device. You can still record time-only or log a past hike.');
+            setLocationDenied(true);
+            return;
+          }
+          if (permission && !permission.granted) {
+            setStartError('Location permission is off. Turn it on in Settings or record time-only.');
+            setLocationDenied(true);
+          } else {
+            tracker.start(trailId);
+          }
+        })
+        .catch(() => {
+          setStartError('Couldn’t start GPS tracking. Try recording time-only or logging a past hike.');
+        });
     },
     [tracker.start],
   );
@@ -415,7 +453,8 @@ export default function LogScreen() {
               borderTopLeftRadius: 24,
               borderTopRightRadius: 24,
               padding: 20,
-              paddingBottom: 28,
+              // Clear of the home indicator and Android's navigation buttons.
+              paddingBottom: insets.bottom + 20,
               gap: 16,
             }}
           >
@@ -692,7 +731,19 @@ export default function LogScreen() {
       </ScrollView>
 
       {showSlider ? (
+        // A band in the page color behind the slider, so cards scrolling under it fade out instead of colliding with it.
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: tabInset + SLIDER_GAP + SLIDER_H + 14, backgroundColor: withAlpha(c.bg, 0.94) }}
+        />
+      ) : null}
+      {showSlider ? (
         <View {...sliderTarget} style={{ position: 'absolute', left: 16, right: 16, bottom: tabInset + SLIDER_GAP }}>
+          {startError ? (
+            <View style={{ marginBottom: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.disliked }}>
+              <Text style={{ color: c.disliked, fontFamily: fonts.uiMedium, fontSize: 13 }}>{startError}</Text>
+            </View>
+          ) : null}
           <SlideToStart
             label="Slide to start a hike"
             a11yLabel="Start a hike"

@@ -22,6 +22,7 @@ import { TrailHero, heroHeight } from '@/components/trail/TrailHero';
 import { TrailMap } from '@/components/trail/TrailMap';
 import { trailNotes } from '@/data/trailNotes';
 import { useColors } from '@/hooks/useColors';
+import { withAlpha } from '@/theme/color';
 import { useTrailOwnerLabels } from '@/hooks/useTrailOwnerLabel';
 import { useYourTrailStats } from '@/hooks/useYourTrailStats';
 import { useTrailTracker } from '@/hooks/useTrailTracker';
@@ -128,7 +129,8 @@ export default function TrailDetailScreen() {
     width: Math.min(640, Math.round(width)),
     height: Math.min(640, heroHeight(windowHeight)),
   });
-  const sliderBottom = insets.bottom + SLIDER_GAP;
+  // A little more air above the home indicator than the bare inset.
+  const sliderBottom = Math.max(insets.bottom, 12) + SLIDER_GAP;
   const showSlider = tracker.hydrated && !tracker.isTracking;
   const routeHeading = yours?.distanceKm != null ? `${formatDistance(yours.distanceKm)} on your last hike` : 'Not hiked yet';
   const hasRoute = (trail.path?.coordinates?.length ?? 0) >= 2;
@@ -276,6 +278,13 @@ export default function TrailDetailScreen() {
         </Animated.View>
       </Animated.ScrollView>
 
+      {showSlider ? (
+        // A band in the page color behind the slider: text scrolling under it fades instead of colliding.
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: sliderBottom + SLIDER_H + 14, backgroundColor: withAlpha(c.bg, 0.94) }}
+        />
+      ) : null}
       {showSlider ? (
         <View style={{ position: 'absolute', left: 16, right: 16, bottom: sliderBottom }}>
           <SlideToStart

@@ -64,7 +64,7 @@ function Header() {
         onPress={() => router.push({ pathname: '/trails', params: { focus: 'search' } })}
         hitSlop={8}
         className="ml-auto items-center justify-center active:opacity-70"
-        style={{ minHeight: 44, minWidth: 32 }}
+        style={{ minHeight: 48, minWidth: 48 }}
       >
         <SymbolIcon name="magnifyingglass" fallback={Search} size={21} color={c.fg2} />
       </Pressable>
@@ -73,8 +73,8 @@ function Header() {
         accessibilityLabel={unread > 0 ? `Notifications, ${unread} new` : 'Notifications'}
         onPress={() => router.push('/notifications')}
         hitSlop={8}
-        className="ml-4 items-center justify-center active:opacity-70"
-        style={{ minHeight: 44, minWidth: 32 }}
+        className="ml-1 items-center justify-center active:opacity-70"
+        style={{ minHeight: 48, minWidth: 48 }}
       >
         <SymbolIcon name="bell" fallback={Bell} size={21} color={c.fg2} />
         {unread > 0 ? (
@@ -90,8 +90,8 @@ function Header() {
           accessibilityLabel="Your profile and ranked list"
           onPress={() => router.push({ pathname: '/friend/[id]', params: { id: profile.id } })}
           hitSlop={8}
-          className="ml-4 items-center justify-center active:opacity-70"
-          style={{ minHeight: 44 }}
+          className="ml-1 items-center justify-center active:opacity-70"
+          style={{ minHeight: 48, minWidth: 48 }}
         >
           <Avatar name={profile.display_name} size={30} />
         </Pressable>

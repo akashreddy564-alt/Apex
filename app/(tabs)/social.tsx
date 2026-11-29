@@ -121,7 +121,7 @@ export default function SocialScreen() {
       className="flex-1 bg-bg"
       contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }}
     >
-      <Text className="px-4" style={{ ...displayXL, color: c.fg }}>
+      <Text className="px-4" maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>
         Social
       </Text>
       <SignInGate why="add friends and join groups">

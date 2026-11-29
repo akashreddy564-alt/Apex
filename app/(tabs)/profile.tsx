@@ -32,7 +32,7 @@ export default function ProfileScreen() {
       contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }}
     >
       <View className="flex-row items-center justify-between px-4">
-        <Text style={{ ...displayXL, color: c.fg }}>Profile</Text>
+        <Text maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>Profile</Text>
         {/* 44 pt target in the corner the thumb reaches for "more". */}
         <PressScale
           to={0.9}

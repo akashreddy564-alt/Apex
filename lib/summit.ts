@@ -5,6 +5,8 @@
  * reveals more of the photo. Six guesses. Pure.
  */
 
+import { encodePolyline } from './trailCover.ts';
+
 export const MAX_GUESSES = 6;
 
 export interface SummitPlace {
@@ -36,6 +38,11 @@ export const ANSWER_IDS = [
   'torres-del-paine',
   'cerro-torre',
   'longs-peak',
+  'angels-landing',
+  'kalalau-trail',
+  'huayna-picchu',
+  'trolltunga',
+  'tour-du-mont-blanc',
 ] as const;
 
 /** Names as people say them in a guess (the photo set names a few by their famous face). */
@@ -232,6 +239,140 @@ export function shareLine(day: string, guesses: readonly string[], answerId: str
   const state = stateOf(guesses, answerId);
   const score = state === 'won' ? String(guesses.indexOf(answerId) + 1) : 'X';
   return `Summit #${puzzleNumber(day)} · ${score}/${MAX_GUESSES}`;
+}
+
+/** Distance/country radar tone for a wrong guess: 'hot' (<150 mi), 'warm' (<800 mi or same country), or 'cold'. */
+export function proximityTone(hint: GuessHint): 'hot' | 'warm' | 'cold' {
+  if (hint.correct || hint.miles < 150) return 'hot';
+  if (hint.miles < 800 || hint.sameCountry) return 'warm';
+  return 'cold';
+}
+
+/** Spoiler-free emoji trail + URL for texting or sharing to group chats. */
+export function shareGridText(
+  day: string,
+  guesses: readonly string[],
+  answer: SummitPlace,
+  places: readonly SummitPlace[],
+): string {
+  const squares = guesses
+    .map((id) => {
+      if (id === answer.id) return '🟩';
+      const g = places.find((p) => p.id === id);
+      if (!g) return '⬜';
+      const tone = proximityTone(hintFor(g, answer));
+      return tone === 'hot' ? '🟩' : tone === 'warm' ? '🟨' : '⬜';
+    })
+    .join('');
+  return `Apex ${shareLine(day, guesses, answer.id)}\n${squares}\nhttps://hikeapex.com`;
+}
+
+export interface SummitClue {
+  label: string;
+  value: string;
+}
+
+/** Progressive clues unlocked after each wrong guess (or all when finished). */
+export function cluesFor(
+  answer: SummitPlace,
+  wrong: number,
+  finished: boolean,
+  fact?: string,
+): SummitClue[] {
+  const clues: SummitClue[] = [];
+  if (finished || wrong >= 1) {
+    clues.push({ label: 'LOCATION', value: `${answer.region}, ${answer.country}` });
+  }
+  if (finished || wrong >= 2) {
+    const ft = Math.round(answer.elevationM * FEET_PER_M).toLocaleString('en-US');
+    clues.push({ label: 'ELEVATION', value: `${ft} ft` });
+  }
+  if ((finished || wrong >= 3) && fact) {
+    const escaped = answer.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const redacted = fact.replace(new RegExp(escaped, 'gi'), 'this peak');
+    clues.push({ label: 'CLUE', value: redacted });
+  }
+  return clues;
+}
+
+export interface RegionWindow {
+  centerLat: number;
+  centerLon: number;
+  radiusMiles: number;
+  zoom: number;
+  label: string;
+}
+
+const REGION_STEPS = [
+  { radiusMiles: 1600, zoom: 1.9 },
+  { radiusMiles: 800, zoom: 3.1 },
+  { radiusMiles: 350, zoom: 4.5 },
+  { radiusMiles: 140, zoom: 5.9 },
+  { radiusMiles: 50, zoom: 7.3 },
+  { radiusMiles: 15, zoom: 8.8 },
+] as const;
+
+/**
+ * Search region for the current miss count. Offset deterministically per day
+ * so the answer isn't dead-center until the game ends.
+ */
+export function regionWindow(
+  day: string,
+  answerId: string,
+  wrong: number,
+  finished: boolean,
+): RegionWindow | null {
+  const coords = PLACE_COORDS[answerId];
+  if (!coords) return null;
+  const [lat, lon] = coords;
+  if (finished) {
+    return { centerLat: lat, centerLon: lon, radiusMiles: 0, zoom: 10, label: 'Exact summit' };
+  }
+  const step = REGION_STEPS[Math.min(wrong, REGION_STEPS.length - 1)]!;
+  const rand = mulberry32(dayNumber(day) * 7919 + wrong * 131 + 7);
+  const angle = rand() * Math.PI * 2;
+  const offsetMiles = step.radiusMiles * (0.2 + rand() * 0.35);
+  const dLat = (offsetMiles * Math.sin(angle)) / 69;
+  const cosLat = Math.max(0.25, Math.cos((lat * Math.PI) / 180));
+  const dLon = (offsetMiles * Math.cos(angle)) / (69 * cosLat);
+  const centerLat = Math.max(-72, Math.min(72, lat + dLat));
+  const centerLon = ((((lon + dLon) + 180) % 360) + 360) % 360 - 180;
+  return {
+    centerLat,
+    centerLon,
+    radiusMiles: step.radiusMiles,
+    zoom: step.zoom,
+    label: `Within ${step.radiusMiles.toLocaleString('en-US')} mi`,
+  };
+}
+
+/** Mapbox Static URL with a shrinking search ring (or exact pin when finished). */
+export function regionMapUrl(
+  win: RegionWindow,
+  token: string | undefined,
+  dark: boolean,
+  width = 600,
+  height = 240,
+): string | null {
+  if (!token) return null;
+  const style = dark ? 'mapbox/dark-v11' : 'mapbox/outdoors-v12';
+  const stroke = dark ? 'D4A373' : '8B5E34';
+  if (win.radiusMiles <= 0) {
+    const pin = `pin-s+${stroke}(${win.centerLon.toFixed(4)},${win.centerLat.toFixed(4)})`;
+    return `https://api.mapbox.com/styles/v1/${style}/static/${pin}/${win.centerLon.toFixed(4)},${win.centerLat.toFixed(4)},${win.zoom}/${width}x${height}@2x?access_token=${token}`;
+  }
+  const latDeg = win.radiusMiles / 69;
+  const lonDeg = win.radiusMiles / (69 * Math.max(0.25, Math.cos((win.centerLat * Math.PI) / 180)));
+  const ring: [number, number][] = [];
+  for (let i = 0; i <= 36; i++) {
+    const t = (i / 36) * Math.PI * 2;
+    const pLat = Math.max(-85, Math.min(85, win.centerLat + latDeg * Math.sin(t)));
+    const pLon = win.centerLon + lonDeg * Math.cos(t);
+    ring.push([pLon, pLat]);
+  }
+  const encoded = encodeURIComponent(encodePolyline(ring));
+  const overlay = `path-3+${stroke}-0.9+${stroke}-0.14(${encoded})`;
+  return `https://api.mapbox.com/styles/v1/${style}/static/${overlay}/${win.centerLon.toFixed(4)},${win.centerLat.toFixed(4)},${win.zoom}/${width}x${height}@2x?access_token=${token}`;
 }
 
 export interface DailyStreak {
