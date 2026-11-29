@@ -1,10 +1,12 @@
 import { useRouter } from 'expo-router';
 import { Mountain, Trophy } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
-import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { haptics, PressScale, riseIn } from '@/components/motion';
+import { PeakMark } from '@/components/ranking/PeakMark';
+import { clearRankArrival, useRankArrival } from '@/components/ranking/rankArrival';
 import { RouteThumb } from '@/components/ranking/RouteFigure';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { useColors } from '@/hooks/useColors';
@@ -69,7 +71,7 @@ function Meta({ trail }: { trail: Trail }) {
 }
 
 /** One podium step: #1 stands taller in the middle, #2 and #3 either side. */
-function PodiumCard({ placed, onPress }: { placed: Placed; onPress: () => void }) {
+function PodiumCard({ placed, arriving, onPress }: { placed: Placed; arriving: boolean; onPress: () => void }) {
   const c = useColors();
   const { entry, section, rank } = placed;
   const tone = c[section.bucket];
@@ -113,11 +115,24 @@ function PodiumCard({ placed, onPress }: { placed: Placed; onPress: () => void }
       <View style={{ marginTop: 6 }}>
         <ScoreBadge bucket={section.bucket} count={section.count} score={entry.score} size="sm" />
       </View>
+      {arriving ? <PeakMark height={26} style={{ top: 40, left: 18 }} /> : null}
     </PressScale>
   );
 }
 
-function RankRow({ placed, reason, index, onPress }: { placed: Placed; reason: string | null; index: number; onPress: () => void }) {
+function RankRow({
+  placed,
+  reason,
+  index,
+  arriving,
+  onPress,
+}: {
+  placed: Placed;
+  reason: string | null;
+  index: number;
+  arriving: boolean;
+  onPress: () => void;
+}) {
   const c = useColors();
   const { entry, section, rank } = placed;
   const tone = c[section.bucket];
@@ -129,7 +144,14 @@ function RankRow({ placed, reason, index, onPress }: { placed: Placed; reason: s
         accessibilityRole="button"
         accessibilityLabel={`Number ${rank}, ${entry.trail.name}`}
         onPress={onPress}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12 }}
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
+          backgroundColor: arriving ? withAlpha(tone, 0.16) : 'transparent',
+        }}
       >
         <Text
           style={{ width: 34, textAlign: 'center', fontFamily: fonts.poster, fontSize: rank < 10 ? 26 : 21, lineHeight: 30, color: tone }}
@@ -151,6 +173,7 @@ function RankRow({ placed, reason, index, onPress }: { placed: Placed; reason: s
           ) : null}
         </View>
         <ScoreBadge bucket={section.bucket} count={section.count} score={entry.score} size="sm" />
+        {arriving ? <PeakMark height={22} style={{ left: 16, top: 14 }} /> : null}
       </PressScale>
     </Animated.View>
   );
@@ -196,6 +219,8 @@ function FilterChip({ label, count, tone, on, onPress }: { label: string; count?
 export function RankingsList({ onOpenTrail }: RankingsListProps) {
   const c = useColors();
   const router = useRouter();
+  const reduceMotion = useReducedMotion();
+  const arrivedId = useRankArrival();
   const { sections } = useRankings();
   const [filter, setFilter] = useState<Filter>('all');
 
@@ -213,6 +238,16 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
     () => new Map(placed.map((p, i) => [p.entry.trail.id, rankReason(placed[i + 1]?.entry.trail.name ?? null, placed[i - 1]?.entry.trail.name ?? null)])),
     [placed],
   );
+
+  useEffect(() => {
+    if (!arrivedId || !placed.some((p) => p.entry.trail.id === arrivedId)) return;
+    const delay = reduceMotion ? 0 : 920;
+    const timer = setTimeout(() => {
+      haptics.tapLight();
+      clearRankArrival(arrivedId);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [arrivedId, placed, reduceMotion]);
 
   if (placed.length === 0) {
     return (
@@ -261,7 +296,7 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
       {showPodium ? (
         <Animated.View entering={FadeIn.duration(260)} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 16, marginTop: 18 }}>
           {[podium[1], podium[0], podium[2]].map((p) => (
-            <PodiumCard key={p.entry.trail.id} placed={p} onPress={() => onOpenTrail(p.entry.trail.id)} />
+            <PodiumCard key={p.entry.trail.id} placed={p} arriving={p.entry.trail.id === arrivedId} onPress={() => onOpenTrail(p.entry.trail.id)} />
           ))}
         </Animated.View>
       ) : null}
@@ -280,7 +315,13 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
                   <View style={{ flex: 1, height: 1, backgroundColor: withAlpha(c[p.section.bucket], 0.25) }} />
                 </View>
               ) : null}
-              <RankRow placed={p} reason={reasons.get(p.entry.trail.id) ?? null} index={index} onPress={() => onOpenTrail(p.entry.trail.id)} />
+              <RankRow
+                placed={p}
+                reason={reasons.get(p.entry.trail.id) ?? null}
+                index={index}
+                arriving={p.entry.trail.id === arrivedId}
+                onPress={() => onOpenTrail(p.entry.trail.id)}
+              />
             </View>
           );
         })}

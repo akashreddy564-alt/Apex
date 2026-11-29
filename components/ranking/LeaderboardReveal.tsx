@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,17 +6,18 @@ import Animated, {
   Easing,
   FadeIn,
   FadeInDown,
+  LinearTransition,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
-  withDelay,
   withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
-import { CountUp, haptics, PressScale } from '@/components/motion';
+import { haptics, Odometer, PressScale } from '@/components/motion';
+import { PeakMark } from '@/components/ranking/PeakMark';
 import { useColors } from '@/hooks/useColors';
 import { DIFFICULTY_LABELS } from '@/lib/difficulty';
 import { BUCKET_BANDS, formatRankScore, type Bucket } from '@/lib/ranking';
@@ -27,6 +28,16 @@ import type { LeaderboardEntry } from '@/types/trail';
 const SPRING = { damping: 18, stiffness: 260, mass: 0.7 };
 /** Scores show from the third hike in a bucket; before that a place in it means more than a number. */
 const SCORE_FROM = 3;
+/** The list's existing stagger. The new row lands on this clock; it is not shortened. */
+const ROW_BASE_MS = 380;
+const ROW_STAGGER_MS = 45;
+const ROW_LAND_MS = 420;
+/** Peak stroke plus a beat, then the rank number and the haptic. */
+const PEAK_MS = 700;
+
+function rowLandDelay(index: number): number {
+  return Math.max(ROW_LAND_MS, ROW_BASE_MS + index * ROW_STAGGER_MS);
+}
 
 interface LeaderboardRevealProps {
   entries: LeaderboardEntry[];
@@ -90,37 +101,76 @@ function DifficultyBar({ value, onChange, tone }: { value: number | null; onChan
 
 function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: number; count: number; tone: string }) {
   const c = useColors();
-  const scale = useSharedValue(entry.isNew ? 0.94 : 1);
+  const reduceMotion = useReducedMotion();
+  const scale = useSharedValue(entry.isNew && !reduceMotion ? 0.94 : 1);
+  // Closed until its stagger slot, so the rows around it are already in and slide apart.
+  const [open, setOpen] = useState(!entry.isNew || reduceMotion);
+  const [rankOn, setRankOn] = useState(!entry.isNew || reduceMotion);
+
   useEffect(() => {
-    if (entry.isNew) scale.value = withDelay(420, withSpring(1, SPRING));
-  }, [entry.isNew, scale]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+    if (!entry.isNew || reduceMotion) return;
+    const land = rowLandDelay(index);
+    const openTimer = setTimeout(() => {
+      setOpen(true);
+      scale.value = withSpring(1, SPRING);
+    }, land);
+    const rankTimer = setTimeout(() => setRankOn(true), land + PEAK_MS);
+    return () => {
+      clearTimeout(openTimer);
+      clearTimeout(rankTimer);
+    };
+  }, [entry.isNew, index, reduceMotion, scale]);
+
+  const sprung = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const scoreLabel = formatRankScore(entry.score);
 
   return (
-    <Animated.View entering={FadeInDown.delay(380 + index * 45).springify().damping(20)} style={style}>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 14,
-          paddingVertical: 11,
-          borderRadius: 14,
-          backgroundColor: entry.isNew ? withAlpha(tone, 0.16) : 'transparent',
-          borderWidth: entry.isNew ? 1 : 0,
-          borderColor: withAlpha(tone, 0.5),
-        }}
-      >
-        <Text style={{ width: 28, fontFamily: fonts.poster, fontSize: 20, lineHeight: 24, color: entry.isNew ? tone : c.fgFaint }}>
-          {entry.ordinal}
-        </Text>
-        <Text numberOfLines={1} style={{ flex: 1, color: entry.isNew ? c.fg : c.fg2, fontFamily: entry.isNew ? fonts.uiSemibold : fonts.ui, fontSize: 15 }}>
-          {entry.trail.name}
-        </Text>
-        {count >= SCORE_FROM ? (
-          <Text style={{ color: entry.isNew ? tone : c.fgMuted, fontSize: 14, ...numericStyle('semibold') }}>{formatRankScore(entry.score)}</Text>
-        ) : null}
-      </View>
+    <Animated.View
+      layout={reduceMotion ? undefined : LinearTransition.springify().damping(20).stiffness(210)}
+      style={open ? { overflow: 'hidden' } : { height: 0, overflow: 'hidden' }}
+    >
+      <Animated.View entering={entry.isNew ? undefined : FadeInDown.delay(ROW_BASE_MS + index * ROW_STAGGER_MS).springify().damping(20)} style={sprung}>
+        {/* Layout stays on this plain View. The animated wrappers only move it. */}
+        <View
+          {...(entry.isNew
+            ? {
+                accessible: true,
+                accessibilityLabel: `${entry.trail.name}, rank ${entry.ordinal}${count >= SCORE_FROM ? `, ${scoreLabel}` : ''}`,
+              }
+            : null)}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 12,
+            paddingHorizontal: 14,
+            paddingVertical: 11,
+            borderRadius: 14,
+            backgroundColor: entry.isNew ? withAlpha(tone, 0.16) : 'transparent',
+            borderWidth: entry.isNew ? 1 : 0,
+            borderColor: withAlpha(tone, 0.5),
+          }}
+        >
+          <Text
+            style={{
+              width: 28,
+              fontFamily: fonts.poster,
+              fontSize: 20,
+              lineHeight: 24,
+              color: entry.isNew ? tone : c.fgFaint,
+              opacity: rankOn ? 1 : 0,
+            }}
+          >
+            {entry.ordinal}
+          </Text>
+          <Text numberOfLines={1} style={{ flex: 1, color: entry.isNew ? c.fg : c.fg2, fontFamily: entry.isNew ? fonts.uiSemibold : fonts.ui, fontSize: 15 }}>
+            {entry.trail.name}
+          </Text>
+          {count >= SCORE_FROM ? (
+            <Text style={{ color: entry.isNew ? tone : c.fgMuted, fontSize: 14, ...numericStyle('semibold') }}>{scoreLabel}</Text>
+          ) : null}
+          {entry.isNew && open ? <PeakMark height={22} style={{ left: 12, top: 12 }} /> : null}
+        </View>
+      </Animated.View>
     </Animated.View>
   );
 }
@@ -160,7 +210,7 @@ function ScoreDisc({ score, count, bucket, tone }: { score: number; count: numbe
         />
       </Svg>
       {showScore ? (
-        <CountUp value={score} format={(n) => formatRankScore(n)} duration={900} style={{ color: c.fg, fontSize: 48, lineHeight: 54, ...numericStyle('semibold') }} />
+        <Odometer value={score} format={formatRankScore} size={30} color={c.fg} />
       ) : (
         <Text style={{ color: tone, fontFamily: fonts.displayExtraBold, fontSize: 26, lineHeight: 30 }}>{BUCKET_BANDS[bucket].label}</Text>
       )}
@@ -169,9 +219,14 @@ function ScoreDisc({ score, count, bucket, tone }: { score: number; count: numbe
 }
 
 /**
- * Where a hike landed: its score drawn into a ring, its place in the bucket,
- * and the list around it with the new hike sliding into place. Done saves.
- * The first hike in a bucket gets its own moment instead of a one-row list.
+ * Where a hike landed: its score rolls on the odometer inside the ring, the
+ * launch-intro peak draws in on the new row, and that row opens so the ones
+ * around it move aside. Done saves. The first hike in a bucket gets its own
+ * moment instead of a one-row list.
+ *
+ * The peak geometry is lib/peakIntro.ts. DrawIn, Odometer and haptics are the
+ * in-repo motion kit. The slot-in uses Reanimated's LinearTransition (MIT,
+ * Software Mansion). Nothing is copied from LottieFiles or Shadertoy.
  */
 export function LeaderboardReveal({
   entries,
@@ -187,13 +242,18 @@ export function LeaderboardReveal({
 }: LeaderboardRevealProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const tone = c[bucket];
   const label = BUCKET_BANDS[bucket].label;
   const first = count === 1;
+  const newIndex = Math.max(0, entries.findIndex((entry) => entry.isNew));
 
   useEffect(() => {
-    haptics.success();
-  }, []);
+    // A light tap when the new row has landed, not on every frame. Undo unmounts this and cancels it.
+    const delay = reduceMotion ? 0 : rowLandDelay(newIndex) + PEAK_MS;
+    const timer = setTimeout(() => haptics.tapLight(), delay);
+    return () => clearTimeout(timer);
+  }, [newIndex, reduceMotion]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -239,6 +299,7 @@ export function LeaderboardReveal({
           entering={FadeInDown.delay(380).duration(360)}
           style={{ marginTop: 26, borderRadius: 18, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, padding: 16 }}
         >
+          <PeakMark height={28} delay={380} style={{ right: 12, top: 12 }} />
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Your list grows from here</Text>
           <Text style={{ marginTop: 6, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>
             Next time you rate a hike {label}, Apex asks which was better and slots it in. Scores show once you have three.

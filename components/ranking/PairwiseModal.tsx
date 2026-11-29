@@ -9,6 +9,7 @@ import Animated, { FadeIn, FadeInDown, useAnimatedStyle, useSharedValue, withTim
 import { withAlpha } from '@/theme/color';
 import { useColors } from '@/hooks/useColors';
 import { LeaderboardReveal } from '@/components/ranking/LeaderboardReveal';
+import { markRankArrival } from '@/components/ranking/rankArrival';
 import { ElevationStrip, RouteThumb } from '@/components/ranking/RouteFigure';
 import type { UseTrailComparisonResult } from '@/hooks/useTrailComparison';
 import {
@@ -235,7 +236,9 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
 
   const confirmPlace = () => {
     // The difficulty travels in the ranking's own save (no second request to race it).
+    const arrived = trailId;
     place(difficulty);
+    if (arrived) markRankArrival(arrived);
     reset();
     onClose();
   };
