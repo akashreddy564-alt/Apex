@@ -222,6 +222,10 @@ export function FirstAscentBadge({ userId, size = 'sm', style }: FirstAscentBadg
     return () => clearTimeout(timer);
   }, [finish, phase, reduceMotion]);
 
-  if (n == null || phase === 'wait') return null;
-  return <BadgeChrome n={n} size={size} style={style} draw={phase === 'play' && !reduceMotion} revealText={phase === 'play' && !reduceMotion} />;
+  // While the read is in flight, keep the settled badge on screen. A missing
+  // number is the only reason to render nothing. A storage error leaves `seen`
+  // true, so the draw never starts.
+  if (n == null) return null;
+  const playing = phase === 'play' && !reduceMotion;
+  return <BadgeChrome n={n} size={size} style={style} draw={playing} revealText={playing} />;
 }
