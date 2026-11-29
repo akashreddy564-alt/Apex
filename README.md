@@ -1,15 +1,21 @@
+<div align="center">
+
 # Apex
 
 **Record your hikes, rank them against each other, and climb with your friends.**
 
+[![Website](https://img.shields.io/badge/web-hikeapex.com-8B5E34?style=flat-square)](https://hikeapex.com)
+[![Expo](https://img.shields.io/badge/Expo-SDK%2057-0C0E0D?style=flat-square)](https://docs.expo.dev/versions/v57.0.0/)
+[![Supabase](https://img.shields.io/badge/Supabase-PostGIS%20%2B%20Auth-3ECF8E?style=flat-square)](https://supabase.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-6B7280?style=flat-square)](./LICENSE)
+
 Apex tracks a hike's route, distance, and climb with the screen off and no signal, then asks a few quick this-or-that questions to slot it into your personal ranking (no star ratings). Finish a hike to watch a 3D flyover of your route over real terrain, share your week, play the daily **Summit** mountain guess, and compete with friends or verified school and company boards.
 
-<p align="center">
-  <img src="docs/screens/03-log-light.png" width="210" alt="Apex Log tab with contour lines, weekly climb odometer, and summit register" />
-  <img src="docs/screens/22-trail-angels-landing-dark.png" width="210" alt="Angels Landing trail page with interactive elevation profile and route map" />
-  <img src="docs/screens/04-trails-light.png" width="210" alt="Apex curated trail catalog" />
-  <img src="docs/screens/06-goal-dark.png" width="210" alt="Weekly climbing goal and streak" />
-</p>
+</div>
+
+| Log & Summit Register | Trail Detail & Elevation | Curated Trail Catalog | Weekly Goal & Streak |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screens/03-log-light.png" width="190" alt="Apex Log tab with contour lines, weekly climb odometer, and summit register" /> | <img src="docs/screens/22-trail-angels-landing-dark.png" width="190" alt="Angels Landing trail page with interactive elevation profile and route map" /> | <img src="docs/screens/04-trails-light.png" width="190" alt="Apex curated trail catalog" /> | <img src="docs/screens/06-goal-dark.png" width="190" alt="Weekly climbing goal and streak" /> |
 
 > All 46 dark & light route captures at `390×844` live in [`docs/screens/`](docs/screens/index.html). Landing site is live at **[hikeapex.com](https://hikeapex.com)**.
 
