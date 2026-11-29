@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Circle } from 'react-native-svg';
 
-import { haptics, Odometer, PressScale } from '@/components/motion';
+import { CountUp, haptics, PressScale } from '@/components/motion';
 import { PeakMark } from '@/components/ranking/PeakMark';
 import { useColors } from '@/hooks/useColors';
 import { DIFFICULTY_LABELS } from '@/lib/difficulty';
@@ -210,7 +210,7 @@ function ScoreDisc({ score, count, bucket, tone }: { score: number; count: numbe
         />
       </Svg>
       {showScore ? (
-        <Odometer value={score} format={formatRankScore} size={30} color={c.fg} />
+        <CountUp value={score} format={(n) => formatRankScore(n)} duration={900} style={{ color: c.fg, fontSize: 48, lineHeight: 54, ...numericStyle('semibold') }} />
       ) : (
         <Text style={{ color: tone, fontFamily: fonts.displayExtraBold, fontSize: 26, lineHeight: 30 }}>{BUCKET_BANDS[bucket].label}</Text>
       )}
@@ -219,14 +219,16 @@ function ScoreDisc({ score, count, bucket, tone }: { score: number; count: numbe
 }
 
 /**
- * Where a hike landed: its score rolls on the odometer inside the ring, the
+ * Where a hike landed: the score still counts up inside the ring, the
  * launch-intro peak draws in on the new row, and that row opens so the ones
  * around it move aside. Done saves. The first hike in a bucket gets its own
  * moment instead of a one-row list.
  *
- * The peak geometry is lib/peakIntro.ts. DrawIn, Odometer and haptics are the
+ * The peak geometry is lib/peakIntro.ts. DrawIn, CountUp and haptics are the
  * in-repo motion kit. The slot-in uses Reanimated's LinearTransition (MIT,
  * Software Mansion). Nothing is copied from LottieFiles or Shadertoy.
+ * The ring keeps CountUp (900ms). Split-flap tiles read as a different
+ * component inside the disc, so the odometer stays off this moment.
  */
 export function LeaderboardReveal({
   entries,
