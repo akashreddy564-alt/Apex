@@ -4,6 +4,7 @@ import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { Eyebrow, haptics, PressScale, ReasonLine } from '@/components/motion';
+import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { useColors } from '@/hooks/useColors';
 import { useWeekendPick } from '@/hooks/useWeekendPick';
 import { formatOptionalDistance, formatOptionalElevation } from '@/lib/format';
@@ -34,13 +35,13 @@ export function WeekendPick() {
             color: c.fg,
             fontFamily: fonts.displayExtraBold,
             fontSize: 26,
-            lineHeight: 26 * 0.88 + 4,
-            textTransform: 'uppercase',
+            lineHeight: 30,
+            textTransform: upperTransform,
             marginTop: 8,
           }}
           numberOfLines={2}
         >
-          {trail.name}
+          {upperText(trail.name)}
         </Text>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 4 }} numberOfLines={1}>
           {trail.region}

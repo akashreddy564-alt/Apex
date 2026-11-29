@@ -135,10 +135,10 @@ export function OpeningScreen({ place, photo, onReady, onDone, held = false }: O
         <Svg style={StyleSheet.absoluteFill} width="100%" height="100%" pointerEvents="none">
           <Defs>
             <LinearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
-              <Stop offset="0" stopColor={dark.bg} stopOpacity={0.3} />
+              <Stop offset="0" stopColor={dark.bg} stopOpacity={0.35} />
               <Stop offset="0.28" stopColor={dark.bg} stopOpacity={0} />
-              <Stop offset="0.52" stopColor={dark.bg} stopOpacity={0} />
-              <Stop offset="1" stopColor={dark.bg} stopOpacity={0.78} />
+              <Stop offset="0.48" stopColor={dark.bg} stopOpacity={0} />
+              <Stop offset="1" stopColor={dark.bg} stopOpacity={0.88} />
             </LinearGradient>
           </Defs>
           <Rect width="100%" height="100%" fill="url(#shade)" />
@@ -226,15 +226,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  side: { flex: 1, opacity: 0.75 },
+  side: { flex: 1, opacity: 0.92 },
   sideLeft: { alignItems: 'flex-end' },
   sideRight: { alignItems: 'flex-start' },
   hint: {
     marginTop: 14,
-    color: 'rgba(244,241,234,0.7)',
+    color: 'rgba(244,241,234,0.88)',
     fontSize: 12,
     letterSpacing: 1.2,
     textAlign: 'center',
+    ...TEXT_SHADOW,
   },
   sideText: {
     color: dark.fg,

@@ -7,7 +7,9 @@ import { fonts } from '@/theme/tokens';
  * Android uppercases with the phone's language, so on a Turkish phone "this"
  * became "THİS". There it's uppercased in English; iOS keeps the style.
  */
-const UPPER_IN_JS = Platform.OS === 'android';
+export const UPPER_IN_JS = Platform.OS === 'android';
+export const upperTransform = UPPER_IN_JS ? ('none' as const) : ('uppercase' as const);
+export const upperText = (s: string): string => (UPPER_IN_JS ? s.toLocaleUpperCase('en-US') : s);
 
 /** A small mono label above a heading or number. */
 export function Eyebrow({ children }: { children: string }) {
@@ -18,13 +20,13 @@ export function Eyebrow({ children }: { children: string }) {
         fontFamily: fonts.mono,
         fontSize: 10,
         letterSpacing: 1.6,
-        textTransform: UPPER_IN_JS ? 'none' : 'uppercase',
+        textTransform: upperTransform,
         color: c.fgMuted,
       }}
       accessibilityLabel={children}
       maxFontSizeMultiplier={1.6}
     >
-      {UPPER_IN_JS ? children.toLocaleUpperCase('en-US') : children}
+      {upperText(children)}
     </Text>
   );
 }

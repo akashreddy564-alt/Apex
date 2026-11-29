@@ -1,6 +1,6 @@
 import { Check, Mountain } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
@@ -266,11 +266,14 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const step = STEPS[index]!;
   const scroll = useRef<ScrollView>(null);
   const finished = useRef(false);
+  const [exiting, setExiting] = useState(false);
   const goalChoice = useRef<GoalChoice | null>(null);
 
   const finish = () => {
     if (finished.current) return;
     finished.current = true;
+    setExiting(true);
+    Keyboard.dismiss();
     markSeen();
     onDone();
   };
@@ -308,6 +311,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   return (
     <Animated.View
+      pointerEvents={exiting ? 'none' : 'auto'}
       // Screen readers stay inside onboarding, not on the app underneath (iOS).
       accessibilityViewIsModal
       // Fades away to the splash-colored first frame of the Apex intro underneath.

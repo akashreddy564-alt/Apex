@@ -72,11 +72,10 @@ export default function GoalScreen() {
             fontSize: TITLE,
             lineHeight: displayLineHeight(TITLE),
             letterSpacing: -0.025 * TITLE,
-            textTransform: 'uppercase',
             paddingTop: 4,
           }}
         >
-          {metric === 'elevation' ? 'Set your climb\nfor the week' : 'Set your miles\nfor the week'}
+          {(metric === 'elevation' ? 'Set your climb\nfor the week' : 'Set your miles\nfor the week').toLocaleUpperCase('en-US')}
         </Text>
         <View style={{ marginTop: 16 }}>
           <ChoiceRow<GoalMetric> options={METRICS} value={metric} onChange={setMetric} />

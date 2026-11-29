@@ -147,7 +147,7 @@ export function PastHikeSheet({
 
   // The fields are in miles and feet; storage stays in kilometres and metres.
   const distanceKm = distanceText.trim() === '' ? null : milesToKm(Number(distanceText));
-  const climbM = climbText.trim() === '' ? null : Math.round(Number(climbText) / 3.28084);
+  const climbM = climbText.trim() === '' ? null : Number(climbText) / 3.28084;
   const { terrain, conditions } = splitChips(details.chips);
 
 

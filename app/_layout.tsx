@@ -13,7 +13,11 @@ import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Appearance, View } from 'react-native';
+import { Appearance, Text, View } from 'react-native';
+
+// Prevent fixed-lineHeight labels from colliding at extreme Dynamic Type / Android font scales.
+const TextWithDefaults = Text as unknown as { defaultProps?: { maxFontSizeMultiplier?: number } };
+TextWithDefaults.defaultProps = { ...TextWithDefaults.defaultProps, maxFontSizeMultiplier: 1.5 };
 import { vars } from 'nativewind';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 

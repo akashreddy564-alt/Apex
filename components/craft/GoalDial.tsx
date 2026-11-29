@@ -6,6 +6,7 @@ import Svg, { Circle, Defs, Line, Path, RadialGradient, Stop, Text as SvgText } 
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Eyebrow, haptics } from '@/components/motion';
+import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { webNoScrollStyle } from '@/components/motion/webDrag';
 import { useColors } from '@/hooks/useColors';
 import { angleToDisplay, DIAL_RANGE, DIAL_START_DEG, DIAL_SWEEP_DEG, displayToFraction } from '@/lib/goalDial';
@@ -300,12 +301,12 @@ export function GoalDial({
                 fontSize: DISPLAY_SIZE,
                 lineHeight: displayLineHeight(DISPLAY_SIZE) + 4,
                 letterSpacing: -0.025 * DISPLAY_SIZE,
-                textTransform: 'uppercase',
+                textTransform: upperTransform,
                 fontVariant: ['tabular-nums'],
                 marginTop: 6,
               }}
             >
-              {formatDisplay(metric, shown)}
+              {upperText(formatDisplay(metric, shown))}
             </Text>
             <Text
               style={{

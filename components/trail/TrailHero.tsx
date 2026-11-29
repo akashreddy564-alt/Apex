@@ -16,6 +16,7 @@ import Animated, {
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { ContourTexture } from '@/components/motion';
+import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { useColors } from '@/hooks/useColors';
 import type { TrailCover } from '@/lib/trailCover';
 import { displayLineHeight } from '@/lib/posterFit';
@@ -151,7 +152,7 @@ export function TrailHero({
       <Animated.View style={[styles.text, textStyle]}>
         {/* Eyebrow type in fg2 with the halo: Eyebrow's muted color is lost over a photo. */}
         <Text style={styles.eyebrow} numberOfLines={1}>
-          {heroEyebrow(region, shape)}
+          {upperText(heroEyebrow(region, shape))}
         </Text>
         <Text
           accessibilityRole="header"
@@ -160,7 +161,7 @@ export function TrailHero({
             { fontSize: size, lineHeight: displayLineHeight(size), letterSpacing: -0.025 * size },
           ]}
         >
-          {name}
+          {upperText(name)}
         </Text>
         <View style={styles.chips}>
           {flags.map((flag) => (
@@ -197,7 +198,7 @@ const makeStyles = (c: Palette) =>
       fontFamily: fonts.mono,
       fontSize: 10,
       letterSpacing: 1.6,
-      textTransform: 'uppercase',
+      textTransform: upperTransform,
       // A tighter, solid halo than the name's: mono 10 px needs more separation.
       textShadowColor: c.bg,
       textShadowOffset: { width: 0, height: 0 },
@@ -208,7 +209,7 @@ const makeStyles = (c: Palette) =>
       color: c.fg,
       fontFamily: fonts.displayExtraBold,
       fontWeight: 'normal',
-      textTransform: 'uppercase',
+      textTransform: upperTransform,
       ...textShadow(c),
     },
     chips: { marginTop: 12, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },

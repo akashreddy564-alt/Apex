@@ -11,6 +11,7 @@ import Animated, {
 import Svg, { Circle, Defs, Line, Mask, Path, Rect } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { formatDistance, formatDuration, formatElevation } from '@/lib/format';
 import type { RegisterRank, RegisterReasons } from '@/lib/logRegister';
@@ -213,9 +214,9 @@ export function SummitRegister({
   const body = log ? (
     <>
       <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-        <Text style={{ ...mono, fontSize: 10, letterSpacing: 1.2, color: MUTED, textTransform: 'uppercase' }}>
+        <Text style={{ ...mono, fontSize: 10, letterSpacing: 1.2, color: MUTED, textTransform: upperTransform }}>
           {'APEX · '}
-          <Text>{`No. ${String(number).padStart(4, '0')}`}</Text>
+          <Text>{upperText(`No. ${String(number).padStart(4, '0')}`)}</Text>
         </Text>
         {date ? <Text style={{ ...mono, fontSize: 10, letterSpacing: 1.2, color: MUTED }}>{date}</Text> : null}
       </View>
@@ -230,12 +231,12 @@ export function SummitRegister({
             fontSize: 26,
             lineHeight: displayLineHeight(26),
             letterSpacing: -0.025 * 26,
-            textTransform: 'uppercase',
+            textTransform: upperTransform,
             color: ink,
             paddingTop: 2,
           }}
         >
-          {trail?.name ?? 'Hike'}
+          {upperText(trail?.name ?? 'Hike')}
         </Text>
         {trail?.region ? (
           <Text style={{ ...mono, fontSize: 10, letterSpacing: 1.2, color: MUTED, marginTop: 4 }}>
@@ -311,8 +312,8 @@ export function SummitRegister({
               <ScoreBadge bucket={rank.bucket} count={rank.count} score={rank.score} size="sm" />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={{ ...mono, fontSize: minTypeSize, lineHeight: 16, textTransform: 'uppercase' }}>
-                {`Ranked #${rank.ordinal} of ${rank.total}`}
+              <Text style={{ ...mono, fontSize: minTypeSize, lineHeight: 16, textTransform: upperTransform }}>
+                {upperText(`Ranked #${rank.ordinal} of ${rank.total}`)}
               </Text>
               {rank.reason ? (
                 <Text style={{ ...mono, fontSize: minTypeSize, lineHeight: 16, color: WHY }}>{rank.reason}</Text>
@@ -332,13 +333,13 @@ export function SummitRegister({
           fontSize: 26,
           lineHeight: displayLineHeight(26),
           letterSpacing: -0.025 * 26,
-          textTransform: 'uppercase',
+          textTransform: upperTransform,
           color: ink,
           marginTop: 10,
           paddingTop: 2,
         }}
       >
-        Your first hike prints here
+        {upperText('Your first hike prints here')}
       </Text>
       <Rule />
       <RegisterLine label="Distance" value={null} />

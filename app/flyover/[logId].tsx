@@ -204,9 +204,9 @@ export default function FlyoverScreen() {
               <Text
                 accessibilityRole="header"
                 numberOfLines={2}
-                style={{ color: WHITE, fontFamily: fonts.displayExtraBold, fontSize: 40, lineHeight: 40 * 0.9 + 4, textTransform: 'uppercase', textAlign: 'center' }}
+                style={{ color: WHITE, fontFamily: fonts.displayExtraBold, fontSize: 40, lineHeight: 44, textAlign: 'center' }}
               >
-                {stats.name}
+                {stats.name.toLocaleUpperCase('en-US')}
               </Text>
             </Animated.View>
           ) : null}
