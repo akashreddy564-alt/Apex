@@ -5,13 +5,18 @@ import {
   ANSWER_IDS,
   DECOYS,
   bearing,
+  cluesFor,
   compassPoint,
   dayNumber,
   hintFor,
   milesBetween,
   PLACE_COORDS,
   placeFor,
+  proximityTone,
+  regionMapUrl,
+  regionWindow,
   reveal,
+  shareGridText,
   shareLine,
   stateOf,
   streakFrom,
@@ -92,4 +97,37 @@ test('streak counts back from today or yesterday', () => {
   assert.deepEqual(streakFrom(['2026-11-25', '2026-11-26', '2026-11-27'], '2026-11-27'), { current: 3, best: 3 });
   assert.deepEqual(streakFrom(['2026-11-25', '2026-11-26'], '2026-11-27'), { current: 2, best: 2 });
   assert.deepEqual(streakFrom(['2026-11-20', '2026-11-21', '2026-11-22'], '2026-11-28'), { current: 0, best: 3 });
+});
+
+test('cluesFor unlocks location, elevation, and redacted fact progressively', () => {
+  const peak: SummitPlace = { id: 'mount-rainier', name: 'Mount Rainier', elevationM: 4392, region: 'Cascades', country: 'USA' };
+  assert.equal(cluesFor(peak, 0, false, 'Mount Rainier is icy.').length, 0);
+  assert.equal(cluesFor(peak, 1, false, 'Mount Rainier is icy.').length, 1);
+  assert.equal(cluesFor(peak, 2, false, 'Mount Rainier is icy.').length, 2);
+  const full = cluesFor(peak, 3, false, 'Mount Rainier is icy.');
+  assert.equal(full.length, 3);
+  assert.equal(full[2]!.value, 'this peak is icy.');
+});
+
+test('regionWindow shrinks with each miss and builds a Mapbox URL when token is present', () => {
+  const w0 = regionWindow('2026-11-28', 'mount-rainier', 0, false)!;
+  const w3 = regionWindow('2026-11-28', 'mount-rainier', 3, false)!;
+  const wDone = regionWindow('2026-11-28', 'mount-rainier', 3, true)!;
+  assert.ok(w0.radiusMiles > w3.radiusMiles);
+  assert.ok(w3.zoom > w0.zoom);
+  assert.equal(wDone.radiusMiles, 0);
+  assert.equal(regionMapUrl(w0, undefined, true), null);
+  const url = regionMapUrl(w0, 'pk.test', false)!;
+  assert.ok(url.includes('api.mapbox.com') && url.includes('outdoors-v12'));
+});
+
+test('proximityTone and shareGridText build spoiler-free emoji results', () => {
+  const rainier: SummitPlace = { id: 'mount-rainier', name: 'Mount Rainier', elevationM: 4392, region: 'Cascades', country: 'USA' };
+  const hood: SummitPlace = { id: 'mount-hood', name: 'Mount Hood', elevationM: 3429, region: 'Cascades', country: 'USA' };
+  const fuji: SummitPlace = { id: 'mount-fuji', name: 'Mount Fuji', elevationM: 3776, region: 'Honshu', country: 'Japan' };
+  assert.equal(proximityTone(hintFor(hood, rainier)), 'hot');
+  assert.equal(proximityTone(hintFor(fuji, rainier)), 'cold');
+  const text = shareGridText('2026-01-03', ['mount-fuji', 'mount-hood', 'mount-rainier'], rainier, [rainier, hood, fuji]);
+  assert.ok(text.includes('Apex Summit #3 · 3/6'));
+  assert.ok(text.includes('⬜🟩🟩'));
 });

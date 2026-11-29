@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
-import { ArrowDown, ArrowUp, Check, Flame, Share2 } from 'lucide-react-native';
+import { ArrowDown, ArrowUp, Check, Flame, MapPin, Share2 } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View, useWindowDimensions } from 'react-native';
+import { Pressable, ScrollView, Share, Text, TextInput, View, useWindowDimensions } from 'react-native';
 import Animated, {
   FadeIn,
   FadeInDown,
@@ -23,11 +23,24 @@ import { useColors } from '@/hooks/useColors';
 import { useMyProfile } from '@/hooks/useProfile';
 import { SUMMIT_PLACES, summitDayKey, useSummitDay, useTodaySummit } from '@/hooks/useSummit';
 import { shareSummit } from '@/lib/dailyRemote';
-import { hintFor, MAX_GUESSES, puzzleNumber, reveal, type CompassPoint } from '@/lib/summit';
+import {
+  cluesFor,
+  hintFor,
+  MAX_GUESSES,
+  proximityTone,
+  puzzleNumber,
+  regionMapUrl,
+  regionWindow,
+  reveal,
+  shareGridText,
+  type CompassPoint,
+} from '@/lib/summit';
+import { useSettings } from '@/stores/settingsStore';
 import { useSummit } from '@/stores/summitStore';
 import { withAlpha } from '@/theme/color';
 import { cardStyle, fonts, numericStyle } from '@/theme/tokens';
 
+const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 const ARROW_DEG: Record<CompassPoint, number> = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SW: 225, W: 270, NW: 315 };
 
 function GuessRow({ placeId, answerId, index }: { placeId: string; answerId: string; index: number }) {
@@ -36,7 +49,10 @@ function GuessRow({ placeId, answerId, index }: { placeId: string; answerId: str
   const answer = SUMMIT_PLACES.find((p) => p.id === answerId);
   if (!guess || !answer) return null;
   const h = hintFor(guess, answer);
-  const tone = h.correct ? c.streak : c.fg2;
+  const prox = proximityTone(h);
+  const tone = h.correct || prox === 'hot' ? c.streak : prox === 'warm' ? c.climb : c.fg2;
+  const borderColor = h.correct ? c.streak : prox === 'hot' ? withAlpha(c.streak, 0.55) : prox === 'warm' ? withAlpha(c.climb, 0.45) : c.raised;
+  const bgColor = h.correct ? withAlpha(c.streak, 0.12) : prox === 'hot' ? withAlpha(c.streak, 0.06) : c.surface;
   return (
     <Animated.View
       entering={FadeInDown.duration(280)}
@@ -46,21 +62,29 @@ function GuessRow({ placeId, answerId, index }: { placeId: string; answerId: str
         alignItems: 'center',
         gap: 10,
         paddingHorizontal: 12,
+        paddingVertical: 8,
         minHeight: 50,
         borderRadius: 14,
         borderWidth: 1,
-        borderColor: h.correct ? c.streak : c.raised,
-        backgroundColor: h.correct ? withAlpha(c.streak, 0.12) : c.surface,
+        borderColor,
+        backgroundColor: bgColor,
       }}
       accessibilityLabel={
         h.correct
           ? `Guess ${index + 1}, ${guess.name}, correct`
-          : `Guess ${index + 1}, ${guess.name}. ${Math.abs(h.elevationFt).toLocaleString('en-US')} feet ${h.elevationFt >= 0 ? 'higher' : 'lower'}, ${h.miles.toLocaleString('en-US')} miles ${h.direction}`
+          : `Guess ${index + 1}, ${guess.name}. ${Math.abs(h.elevationFt).toLocaleString('en-US')} feet ${h.elevationFt >= 0 ? 'higher' : 'lower'}, ${h.miles.toLocaleString('en-US')} miles ${h.direction}${h.sameCountry ? ', same country' : ''}`
       }
     >
-      <Text numberOfLines={1} style={{ flex: 1, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
-        {guess.name}
-      </Text>
+      <View style={{ flex: 1 }}>
+        <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
+          {guess.name}
+        </Text>
+        {!h.correct && h.sameCountry ? (
+          <Text style={{ color: c.streak, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.6, marginTop: 1 }}>
+            SAME COUNTRY
+          </Text>
+        ) : null}
+      </View>
       {h.correct ? (
         <Check size={18} strokeWidth={2.6} color={c.streak} />
       ) : (
@@ -118,6 +142,7 @@ export default function SummitScreen() {
   const [query, setQuery] = useState('');
   const [sharing, setSharing] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const dark = useSettings((s) => s.appearance) === 'dark';
 
   const finished = state !== 'playing';
   const wrong = guesses.filter((g) => g !== answer.id).length;
@@ -140,6 +165,19 @@ export default function SummitScreen() {
     if (!q) return [];
     return SUMMIT_PLACES.filter((p) => !guesses.includes(p.id) && (p.name.toLowerCase().includes(q) || p.country.toLowerCase().startsWith(q))).slice(0, 6);
   }, [guesses, query]);
+
+  const region = useMemo(() => regionWindow(today, answer.id, wrong, finished), [today, answer.id, wrong, finished]);
+  const mapUri = useMemo(
+    () => (region ? regionMapUrl(region, MAPBOX_TOKEN, dark, Math.round(photoW), 140) : null),
+    [region, dark, photoW],
+  );
+  const clues = useMemo(() => cluesFor(answer, wrong, finished, place?.fact), [answer, wrong, finished, place?.fact]);
+
+  const shareText = async () => {
+    try {
+      await Share.share({ message: shareGridText(today, guesses, answer, SUMMIT_PLACES) });
+    } catch {}
+  };
 
   const submit = (id: string) => {
     if (finished) return;
@@ -181,7 +219,7 @@ export default function SummitScreen() {
         </View>
       </View>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
-        Name this mountain. Each miss shows more of the photo.
+        Name this mountain or iconic trail. Each miss unlocks a clue and clears the photo.
       </Text>
 
       <Animated.View style={[{ marginTop: 14, width: photoW, height: photoH, borderRadius: 20, overflow: 'hidden', backgroundColor: c.raised }, frameStyle]}>
@@ -196,6 +234,39 @@ export default function SummitScreen() {
           })}
         </View>
       </Animated.View>
+
+      {region ? (
+        <View style={{ marginTop: 10, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface }}>
+          {mapUri ? (
+            <Image source={{ uri: mapUri }} style={{ width: photoW, height: 140 }} contentFit="cover" transition={350} accessible={false} />
+          ) : (
+            <View style={{ height: 64, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 11 }}>SEARCH REGION · {region.label.toUpperCase()}</Text>
+            </View>
+          )}
+          <View style={{ position: 'absolute', left: 10, top: 10, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 999, backgroundColor: withAlpha(c.bg, 0.82), borderWidth: 1, borderColor: c.raised }}>
+            <MapPin size={11} color={c.climb} strokeWidth={2.2} />
+            <Text style={{ color: c.fg, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 0.8 }}>{region.label.toUpperCase()}</Text>
+          </View>
+        </View>
+      ) : null}
+
+      {!finished && clues.length > 0 ? (
+        <View style={{ marginTop: 10, gap: 6 }}>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {clues.slice(0, 2).map((cl) => (
+              <View key={cl.label} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised }}>
+                <Text style={{ color: c.fg2, fontFamily: fonts.mono, fontSize: 11 }}>{cl.label}: {cl.value}</Text>
+              </View>
+            ))}
+          </View>
+          {clues[2] ? (
+            <View style={{ paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised }}>
+              <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 13, lineHeight: 18 }}>{clues[2].value}</Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
 
       {finished ? (
         <Animated.View entering={FadeIn.duration(400)} style={{ marginTop: 14 }}>
@@ -272,6 +343,16 @@ export default function SummitScreen() {
               <Text style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 14 }}>Sign in to share your result with friends</Text>
             </PressScale>
           )}
+          <PressScale
+            to={0.97}
+            accessibilityRole="button"
+            accessibilityLabel="Share spoiler-free result text"
+            onPress={() => void shareText()}
+            style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderRadius: 14, borderWidth: 1, borderColor: c.raised, minHeight: 44, marginTop: 8 }}
+          >
+            <Share2 size={15} strokeWidth={2} color={c.fg} />
+            <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Share score text</Text>
+          </PressScale>
           {problem ? <Text style={{ color: c.disliked, fontFamily: fonts.ui, fontSize: 13, marginTop: 8 }}>{problem}</Text> : null}
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 12 }}>
             {streak.current > 1 ? `${streak.current} days in a row. ` : ''}A new mountain tomorrow.

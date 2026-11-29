@@ -51,3 +51,6 @@ coverage/
 
 # Playwright CLI session logs
 .playwright-cli/
+
+# Local Claude launch config
+.claude/launch.json

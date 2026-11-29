@@ -10,6 +10,8 @@
 │   ├── (tabs)/                             # Home (feed + habit cards) · Log (record, rank) · Social
 │   ├── trail/[id].tsx · trails.tsx         # trail page, catalog search
 │   ├── flyover/[logId].tsx                 # 3D route flyover and video share
+│   ├── summit.tsx                          # daily mountain-guessing game
+│   ├── challenge/ · follows/               # monthly challenges, followers/following lists
 │   ├── post/[id].tsx                       # one hike with likes and comments
 │   ├── friend/[id].tsx                     # a person, with their hikes when you're friends
 │   ├── add-friends · friend-requests       # search, QR, invite links, requests
@@ -31,13 +33,14 @@
 │                                           # weekRecap, orgRules…), Supabase clients, remoteSync
 ├── stores/                                 # Zustand: trail cache, rankings, goal, settings
 ├── data/                                   # catalog trails, opening-screen places
+├── widgets/                                # expo-widgets: WeekRing, HikeActivity
 ├── tests/                                  # jest screen tests
 │
 ├── supabase/
-│   ├── migrations/                         # 001–023, run in order (see README)
+│   ├── migrations/                         # 001–035, run in order (see README)
 │   ├── checks/                             # migration_status.sql, open_reports.sql
 │   ├── seed/                               # test hikers, App Review account, catalog trails
-│   └── functions/org-verify/               # emails school/work codes through Resend
+│   └── functions/                          # org-verify (Resend), apple-token (Sign in with Apple)
 │
 ├── site/                                   # Next.js landing page (Vercel), incl. /privacy /terms /support
 └── docs/                                   # setup, security, releasing, specs and plans
