@@ -202,7 +202,7 @@ export default function SummitScreen() {
           <Text style={{ color: state === 'won' ? c.streak : c.fgMuted, fontFamily: fonts.uiSemibold, fontSize: 14 }}>
             {state === 'won' ? (guesses.length === 1 ? 'First try.' : `Got it in ${guesses.length}.`) : 'Not today. It was'}
           </Text>
-          <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 28, lineHeight: 32, marginTop: 2 }}>{place.name}</Text>
+          <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 28, lineHeight: 32, marginTop: 2 }}>{answer.name}</Text>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 2 }}>
             {place.region}, {place.country} · {Math.round(place.elevationM * 3.28084).toLocaleString('en-US')} ft
           </Text>

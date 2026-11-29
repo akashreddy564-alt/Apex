@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  ANSWER_IDS,
+  DECOYS,
   bearing,
   compassPoint,
   dayNumber,
@@ -16,7 +18,7 @@ import {
   type SummitPlace,
 } from './summit.ts';
 
-const places: SummitPlace[] = Object.keys(PLACE_COORDS).map((id, i) => ({
+const places: SummitPlace[] = Object.keys(PLACE_COORDS).slice(0, 23).map((id, i) => ({
   id,
   name: id,
   elevationM: 1000 + i * 100,
@@ -24,8 +26,10 @@ const places: SummitPlace[] = Object.keys(PLACE_COORDS).map((id, i) => ({
   country: i < 5 ? 'USA' : 'Elsewhere',
 }));
 
-test('every place has coordinates', () => {
-  assert.equal(Object.keys(PLACE_COORDS).length, 23);
+test('every answer and decoy has coordinates, and answers are distinct from decoys', () => {
+  for (const id of [...ANSWER_IDS, ...DECOYS.map((d) => d.id)]) assert.ok(PLACE_COORDS[id], id);
+  assert.equal(new Set([...ANSWER_IDS, ...DECOYS.map((d) => d.id)]).size, ANSWER_IDS.length + DECOYS.length);
+  assert.ok(ANSWER_IDS.length >= 15);
   for (const [lat, lon] of Object.values(PLACE_COORDS)) {
     assert.ok(Math.abs(lat) <= 90 && Math.abs(lon) <= 180);
   }

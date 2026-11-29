@@ -106,3 +106,18 @@ export async function ensureTrail(id: string): Promise<Trail | null> {
   const [trail] = await fetchCatalogTrails([id]);
   return trail ?? null;
 }
+
+
+/**
+ * Catalog trails near a point, most hiked first (migration 035), with how
+ * many Apex hikers have logged or ranked each. Empty before 035 or offline.
+ */
+export async function popularNear(lon: number, lat: number, radiusM = 40000): Promise<{ trail: Trail; hikers: number }[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc('popular_near', { lon, lat, radius_m: radiusM, lim: 12 });
+  if (error || !Array.isArray(data)) return [];
+  return data.flatMap((row: Record<string, unknown>) => {
+    const trail = mapTrail({ ...row, source: 'catalog' });
+    return trail ? [{ trail, hikers: typeof row.hikers === 'number' ? row.hikers : 0 }] : [];
+  });
+}

@@ -22,10 +22,12 @@ jest.mock('@/hooks/useProfile', () => ({ useMyProfile: () => mockProfile }));
 
 const mockKnownPosition = jest.fn();
 const mockCatalogNear = jest.fn();
+const mockPopularNear = jest.fn(async () => [] as unknown[]);
 const mockFetchCatalogTrails = jest.fn();
 jest.mock('@/lib/catalogRemote', () => ({
   knownPosition: () => mockKnownPosition(),
   catalogNear: (...args: unknown[]) => mockCatalogNear(...args),
+  popularNear: (...args: unknown[]) => mockPopularNear(...args),
   fetchCatalogTrails: (...args: unknown[]) => mockFetchCatalogTrails(...args),
 }));
 
@@ -139,20 +141,32 @@ describe('Your top trails', () => {
   });
 });
 
-describe('Trails near you', () => {
+describe('Popular trails near you', () => {
   it('without location, never asks the server and shows bundled trails', async () => {
     const tree = draw(<NearbyTrails />);
     await act(async () => {});
     expect(mockCatalogNear).not.toHaveBeenCalled();
-    expect(text(tree)).toContain('Trails near you');
+    expect(mockPopularNear).not.toHaveBeenCalled();
+    expect(text(tree)).toContain('Popular trails near you');
     expect(text(tree)).toContain(CATALOG_TRAILS[0].name);
   });
 
-  it('with location, asks for trails within 5 km', async () => {
+  it('with location, asks for the most hiked nearby, then trails within 5 km if there are none', async () => {
     mockKnownPosition.mockResolvedValue([-84.14, 34.03]);
+    mockPopularNear.mockResolvedValue([]);
     draw(<NearbyTrails />);
     await act(async () => {});
+    expect(mockPopularNear).toHaveBeenCalledWith(-84.14, 34.03);
     expect(mockCatalogNear).toHaveBeenCalledWith(-84.14, 34.03, 5000);
+  });
+
+  it('shows how many Apex hikers hiked each popular trail', async () => {
+    mockKnownPosition.mockResolvedValue([-84.14, 34.03]);
+    mockPopularNear.mockResolvedValue([{ trail: CATALOG_TRAILS[1], hikers: 12 }]);
+    const tree = draw(<NearbyTrails />);
+    await act(async () => {});
+    expect(text(tree)).toContain('12 hikers');
+    expect(mockCatalogNear).not.toHaveBeenCalled();
   });
 });
 

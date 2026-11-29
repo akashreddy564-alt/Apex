@@ -13,7 +13,6 @@ import { ChallengesCard } from '@/components/home/ChallengesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
-import { TopTrails } from '@/components/home/TopTrails';
 import { SummitFeedCard, SummitRow } from '@/components/home/SummitRow';
 import { WeekHero } from '@/components/home/WeekHero';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
@@ -204,7 +203,6 @@ function Feed() {
   } else {
     empty = (
       <View>
-        <NearbyTrails />
         <EmptyFeed />
       </View>
     );
@@ -240,7 +238,7 @@ function Feed() {
           <WeekHero tourTarget />
           <StartHikeCard />
           <ChallengesCard />
-          <TopTrails />
+          <NearbyTrails />
           <SummitRow />
           <View className="px-4">
             <NotificationAsk />
@@ -306,9 +304,8 @@ export default function HomeScreen() {
       <WeekHero tourTarget />
       <StartHikeCard />
       <ChallengesCard />
-      <TopTrails />
-      <SummitRow />
       <NearbyTrails />
+      <SummitRow />
       <SignInStrip />
     </ScrollView>
   );

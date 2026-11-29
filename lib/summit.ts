@@ -15,6 +15,57 @@ export interface SummitPlace {
   country: string;
 }
 
+/**
+ * The answers: places most people know as mountains, each with a licensed
+ * photo. Trails, treks and big walls are left out (they're harder to name
+ * from a photo and not what "guess the mountain" promises).
+ */
+export const ANSWER_IDS = [
+  'mount-everest',
+  'k2',
+  'denali',
+  'matterhorn',
+  'kilimanjaro',
+  'mount-rainier',
+  'mount-whitney',
+  'half-dome',
+  'fitz-roy',
+  'aconcagua',
+  'ama-dablam',
+  'eiger-north-face',
+  'torres-del-paine',
+  'cerro-torre',
+  'longs-peak',
+] as const;
+
+/** Names as people say them in a guess (the photo set names a few by their famous face). */
+export const DISPLAY_NAMES: Record<string, string> = {
+  'eiger-north-face': 'Eiger',
+};
+
+/**
+ * Famous peaks you can guess but that are never the answer (no photo yet).
+ * Elevations in metres; they make the list a real choice.
+ */
+export const DECOYS: readonly SummitPlace[] = [
+  { id: 'mount-fuji', name: 'Mount Fuji', elevationM: 3776, region: 'Honshu', country: 'Japan' },
+  { id: 'mont-blanc', name: 'Mont Blanc', elevationM: 4806, region: 'Alps', country: 'France' },
+  { id: 'grand-teton', name: 'Grand Teton', elevationM: 4199, region: 'Teton Range', country: 'USA' },
+  { id: 'mount-hood', name: 'Mount Hood', elevationM: 3429, region: 'Cascades', country: 'USA' },
+  { id: 'mount-shasta', name: 'Mount Shasta', elevationM: 4322, region: 'Cascades', country: 'USA' },
+  { id: 'mount-st-helens', name: 'Mount St. Helens', elevationM: 2549, region: 'Cascades', country: 'USA' },
+  { id: 'pikes-peak', name: 'Pikes Peak', elevationM: 4302, region: 'Rockies', country: 'USA' },
+  { id: 'mount-washington', name: 'Mount Washington', elevationM: 1917, region: 'White Mountains', country: 'USA' },
+  { id: 'mount-elbrus', name: 'Mount Elbrus', elevationM: 5642, region: 'Caucasus', country: 'Russia' },
+  { id: 'mount-kenya', name: 'Mount Kenya', elevationM: 5199, region: 'Central Kenya', country: 'Kenya' },
+  { id: 'aoraki', name: 'Aoraki / Mount Cook', elevationM: 3724, region: 'Southern Alps', country: 'New Zealand' },
+  { id: 'mount-olympus', name: 'Mount Olympus', elevationM: 2918, region: 'Thessaly', country: 'Greece' },
+  { id: 'annapurna', name: 'Annapurna', elevationM: 8091, region: 'Annapurna Massif', country: 'Nepal' },
+  { id: 'lhotse', name: 'Lhotse', elevationM: 8516, region: 'Khumbu', country: 'Nepal' },
+  { id: 'mount-logan', name: 'Mount Logan', elevationM: 5959, region: 'Saint Elias', country: 'Canada' },
+  { id: 'mount-kinabalu', name: 'Mount Kinabalu', elevationM: 4095, region: 'Sabah', country: 'Malaysia' },
+];
+
 /** Summit or route high point, as [lat, lon]. Approximate to a few hundred metres. */
 export const PLACE_COORDS: Record<string, readonly [number, number]> = {
   'ama-dablam': [27.8617, 86.8614],
@@ -40,6 +91,22 @@ export const PLACE_COORDS: Record<string, readonly [number, number]> = {
   'mount-hua': [34.4833, 110.0833],
   kilimanjaro: [-3.0674, 37.3556],
   aconcagua: [-32.6532, -70.0109],
+  'mount-fuji': [35.3606, 138.7274],
+  'mont-blanc': [45.8326, 6.8652],
+  'grand-teton': [43.741, -110.8024],
+  'mount-hood': [45.3735, -121.6959],
+  'mount-shasta': [41.4092, -122.1949],
+  'mount-st-helens': [46.1914, -122.1956],
+  'pikes-peak': [38.8405, -105.0442],
+  'mount-washington': [44.2705, -71.3033],
+  'mount-elbrus': [43.3499, 42.4453],
+  'mount-kenya': [-0.1521, 37.3084],
+  aoraki: [-43.595, 170.1418],
+  'mount-olympus': [40.0859, 22.3583],
+  annapurna: [28.5961, 83.8203],
+  lhotse: [27.9617, 86.9333],
+  'mount-logan': [60.567, -140.4055],
+  'mount-kinabalu': [6.075, 116.5583],
 };
 
 /** The local calendar day, "YYYY-MM-DD". */
