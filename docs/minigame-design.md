@@ -4,7 +4,7 @@ Peak Line is Apex's daily game. One ridgeline a day, the same one on every phone
 
 You set six bars that form the ridge. Each reading comes back higher, lower, or right on that bar: it lifts, it drops, or it locks with a sage mark and a small flag. The hidden line is a single summit. The score is how many readings it took. A miss of a day breaks the streak. An in-progress sketch is kept on the phone.
 
-When the ridge is right, the face fills in, the flag plants on the high point, snow falls, and a light sweeps the face. Reduce Motion fades the flag and the fill into place and skips the snow and the sweep. Haptics fire once per bar on a native phone and stay quiet on the web.
+When the ridge is right, the face sweeps in as one shape and the flag scales up from the high point. Reduce Motion fades the flag and the fill into place. Haptics fire once per bar on a native phone and stay quiet on the web.
 
 Today's average comes from everyone who finished. The phone shows your readings, the average, how you sit in the field, and a small histogram. Signed out, or with no server, that crowd is a deterministic mock for the date, so the card still has a number. Signed in, `peakline_submit` stores your first score and `peakline_day` returns the aggregate. Migration `036_peakline.sql` has to be applied before live averages replace the mock.
 
