@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -28,13 +28,13 @@ import {
   SKY,
   peakPath,
   sceneMetrics,
-  summitPath,
-  uniquePeak,
   type ColumnFrame,
 } from '@/lib/peakline/ridge';
+import { SUMMIT_MS, apexPoint, columnProfile, mountainProfile } from '@/lib/peakline/summit';
 import { fonts, numericStyle, typeScale } from '@/theme/tokens';
 
 import { Sky } from './Sky';
+import { SummitMorph } from './SummitMorph';
 
 const EASE = Easing.out(Easing.cubic);
 const FLAG_H = 16;
@@ -235,7 +235,7 @@ function LockFlag({ progress, reduce }: { progress: SharedValue<number>; reduce:
   );
 }
 
-function PlantedFlag({ left, top, play, reduce }: { left: number; top: number; play: boolean; reduce: boolean }) {
+function PlantedFlag({ left, top, play, reduce, delay }: { left: number; top: number; play: boolean; reduce: boolean; delay: number }) {
   const scale = useSharedValue(play && !reduce ? 0 : 1);
   const opacity = useSharedValue(reduce ? 0 : 1);
   useEffect(() => {
@@ -249,8 +249,10 @@ function PlantedFlag({ left, top, play, reduce }: { left: number; top: number; p
       opacity.value = 1;
       return;
     }
-    scale.value = move(1);
-  }, [opacity, play, reduce, scale]);
+    scale.value = 0;
+    opacity.value = 1;
+    scale.value = withDelay(delay, move(1));
+  }, [delay, opacity, play, reduce, scale]);
   const style = useAnimatedStyle(() => ({
     opacity: opacity.value,
     transform: reduce ? [] : [{ translateY: ((1 - scale.value) * FLAG_H) / 2 }, { scaleY: scale.value }],
@@ -258,49 +260,6 @@ function PlantedFlag({ left, top, play, reduce }: { left: number; top: number; p
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute', top, left }, style]}>
       <FlagMark />
-    </Animated.View>
-  );
-}
-
-function SummitFill({
-  d,
-  width,
-  height,
-  won,
-  quiet,
-  reduce,
-}: {
-  d: string;
-  width: number;
-  height: number;
-  won: boolean;
-  quiet: boolean;
-  reduce: boolean;
-}) {
-  const reveal = useSharedValue(won && (quiet || reduce) ? 1 : 0);
-  const seen = useRef(false);
-  useEffect(() => {
-    if (!won) {
-      if (seen.current) reveal.value = move(0, 200);
-      seen.current = false;
-      return;
-    }
-    if (seen.current) return;
-    seen.current = true;
-    if (quiet) {
-      reveal.value = 1;
-      return;
-    }
-    reveal.value = 0;
-    reveal.value = reduce ? move(1, 220) : withTiming(1, { duration: 320, easing: Easing.inOut(Easing.cubic) });
-  }, [quiet, reduce, reveal, won]);
-  const clip = useAnimatedStyle(() => (reduce ? { width, opacity: reveal.value } : { width: width * reveal.value, opacity: 1 }));
-  if (!d) return null;
-  return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, height, overflow: 'hidden' }, clip]}>
-      <Svg width={width} height={height}>
-        <Path d={d} fill={SAGE} />
-      </Svg>
     </Animated.View>
   );
 }
@@ -360,8 +319,8 @@ function Controls({
 
 /**
  * Six faceted columns on one baseline. A reading lifts the column, drops it,
- * or fills it sage and scales a flag up from the tip. The summit sweeps in
- * as one face.
+ * or fills it sage and scales a flag up from the tip. Solving morphs the
+ * columns into one smooth mountain.
  */
 export function Mountain({
   heights,
@@ -386,9 +345,39 @@ export function Mountain({
 }) {
   const reduce = useReducedMotion();
   const scene = sceneMetrics(heights, width, height, MAX_ELEV);
-  const apex = uniquePeak(heights);
-  const fill = summitPath(scene.frames);
+  const apex = apexPoint(scene.frames);
+  const outlines = useMemo(
+    () => ({
+      start: columnProfile(scene.frames, scene.width),
+      end: mountainProfile(scene.frames, scene.width),
+    }),
+    [height, heights, width],
+  );
+  const morph = useSharedValue(won && (quiet || reduce) ? 1 : 0);
+  const morphFade = useSharedValue(1);
   const drift = useSharedValue(0);
+
+  useEffect(() => {
+    if (!won) {
+      morph.value = 0;
+      morphFade.value = 1;
+      return;
+    }
+    if (quiet) {
+      morph.value = 1;
+      morphFade.value = 1;
+      return;
+    }
+    if (reduce) {
+      morph.value = 1;
+      morphFade.value = 0;
+      morphFade.value = move(1, 220);
+      return;
+    }
+    morphFade.value = 1;
+    morph.value = 0;
+    morph.value = withTiming(1, { duration: SUMMIT_MS, easing: Easing.inOut(Easing.cubic) });
+  }, [morph, morphFade, quiet, reduce, won]);
 
   useEffect(() => {
     if (!breathe || reduce) {
@@ -398,31 +387,33 @@ export function Mountain({
     drift.value = withRepeat(withSequence(withTiming(-1, { duration: 2800, easing: Easing.inOut(Easing.cubic) }), withTiming(1, { duration: 2800, easing: Easing.inOut(Easing.cubic) })), -1, true);
   }, [breathe, drift, reduce]);
   const driftStyle = useAnimatedStyle(() => ({ transform: [{ translateY: drift.value }] }));
+  const fadeStyle = useAnimatedStyle(() => ({ opacity: morphFade.value }));
 
   return (
     <View>
       <View accessibilityLabel="Ridge" style={{ width, height, borderRadius: 12, overflow: 'hidden', backgroundColor: SKY }}>
         <Sky width={width} height={height} />
         <Animated.View style={[{ width, height }, driftStyle]}>
-          {scene.frames.map((frame) => (
-            <Bar
-              key={frame.index}
-              frame={frame}
-              reading={readings?.[frame.index] ?? null}
-              cue={cue}
-              won={won}
-              quiet={quiet}
-              reduce={!!reduce}
-            />
-          ))}
-          <SummitFill d={fill} width={width} height={height} won={won} quiet={quiet} reduce={!!reduce} />
-          {won && apex != null && scene.frames[apex] ? (
-            <PlantedFlag
-              left={scene.frames[apex].x + scene.frames[apex].width / 2 - 1}
-              top={scene.frames[apex].tip - FLAG_H}
-              play={!quiet}
-              reduce={!!reduce}
-            />
+          {won
+            ? null
+            : scene.frames.map((frame) => (
+                <Bar
+                  key={frame.index}
+                  frame={frame}
+                  reading={readings?.[frame.index] ?? null}
+                  cue={cue}
+                  won={won}
+                  quiet={quiet}
+                  reduce={!!reduce}
+                />
+              ))}
+          {won ? (
+            <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width, height }, fadeStyle]}>
+              <SummitMorph progress={morph} start={outlines.start} end={outlines.end} base={scene.base} width={width} height={height} />
+            </Animated.View>
+          ) : null}
+          {won && apex ? (
+            <PlantedFlag left={apex.x - 1} top={apex.y - FLAG_H} play={!quiet} reduce={!!reduce} delay={quiet || reduce ? 0 : SUMMIT_MS} />
           ) : null}
         </Animated.View>
         <View pointerEvents="none" style={{ position: 'absolute', left: 0, right: 0, top: scene.base, height: scene.ground, backgroundColor: GROUND }} />
