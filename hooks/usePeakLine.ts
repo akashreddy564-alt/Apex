@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { haptics } from '@/components/motion';
 import { useDailyGame } from '@/hooks/useDaily';
+import { RESULT_BEAT_MS } from '@/lib/peakline/ridge';
 import { MAX_ELEV, MIN_ELEV, STATIONS, feedback, peakLineFor, type Reading } from '@/lib/peakline/puzzle';
 import { submitPeakLine } from '@/lib/peakline/remote';
 
@@ -37,6 +38,11 @@ export function usePeakLine() {
   const [reads, setReads] = useState(0);
   const [done, setDone] = useState(false);
   const restored = useRef<string | null>(null);
+  const cueTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+
+  useEffect(() => () => {
+    cueTimers.current.forEach(clearTimeout);
+  }, []);
 
   useEffect(() => {
     restored.current = null;
@@ -69,28 +75,36 @@ export function usePeakLine() {
   }, [daily.clearDraft, daily.ready, daily.saveDraft, done, heights, readings, reads]);
 
   const nudge = useCallback((index: number, direction: -1 | 1) => {
-    setHeights((current) =>
-      current.map((height, i) => {
-        if (i !== index || readings?.[i] === 'on') return height;
-        return Math.min(MAX_ELEV, Math.max(MIN_ELEV, height + direction));
-      }),
-    );
-  }, [readings]);
+    if (readings?.[index] === 'on') return;
+    const height = heights[index];
+    if (height == null) return;
+    const next = Math.min(MAX_ELEV, Math.max(MIN_ELEV, height + direction));
+    if (next === height) return;
+    haptics.select();
+    setHeights((current) => current.map((value, i) => (i === index ? next : value)));
+  }, [heights, readings]);
 
   const commit = useCallback(() => {
     if (!daily.ready || done) return;
     const next = feedback(puzzle.line, heights);
     const count = reads + 1;
+    const solved = next.every((reading) => reading === 'on');
     setReadings(next);
     setReads(count);
-    if (next.every((reading) => reading === 'on')) {
-      haptics.success();
+    cueTimers.current.forEach(clearTimeout);
+    cueTimers.current = next.map((reading, index) =>
+      setTimeout(() => {
+        if (reading === 'higher') haptics.tapLight();
+        else if (reading === 'lower') haptics.select();
+        else haptics.tapMedium();
+      }, index * RESULT_BEAT_MS),
+    );
+    if (solved) {
+      cueTimers.current.push(setTimeout(() => haptics.success(), next.length * RESULT_BEAT_MS + 40));
       daily.finish(count, 'low');
       void submitPeakLine(daily.today, count);
       setDone(true);
-      return;
     }
-    haptics.select();
   }, [daily, done, heights, puzzle.line, reads]);
 
   const replay = useCallback(() => {

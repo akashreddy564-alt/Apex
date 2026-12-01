@@ -1,6 +1,6 @@
 /**
  * Peak Line. The day's ridgeline is hidden. A reading is six elevations.
- * Each station comes back higher, lower, or on. Narrow it. The secret is
+ * Each station comes back higher, lower, or on. The screen calls on Right. The secret is
  * one summit with a real climb and a real descent, so the answer is a ridge
  * and not a random string of heights.
  */

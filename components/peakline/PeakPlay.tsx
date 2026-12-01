@@ -12,7 +12,7 @@ import { usePeakField } from '@/hooks/usePeakField';
 import { dayLabel, puzzleNumber } from '@/lib/daily/date';
 import { formatStanding } from '@/lib/peakline/field';
 import { MAX_ELEV, MIN_ELEV, sharePeakLine } from '@/lib/peakline/puzzle';
-import { fonts, numericStyle } from '@/theme/tokens';
+import { fonts } from '@/theme/tokens';
 
 import { Mountain } from './Mountain';
 
@@ -89,33 +89,20 @@ export function PeakPlay({ game }: { game: Game }) {
     <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 12, paddingBottom: 28, gap: 12 }} onLayout={(event) => setWidth(event.nativeEvent.layout.width - 32)}>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>{eyebrow}</Text>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>
-        {game.done ? 'The flag is in. Next ridge at midnight.' : 'Sketch the ridge. Each station comes back higher, lower, or on.'}
+        {game.done ? 'The flag is on the apex. Next ridge at midnight.' : 'Raise or lower each bar, then submit. Higher, lower, or right.'}
       </Text>
       {width > 0 ? (
-        <Mountain heights={game.done && game.readings == null ? MARK : game.heights} readings={game.readings} cue={game.reads} won={game.done} width={width} height={220} />
+        <Mountain
+          heights={game.done && game.readings == null ? game.puzzle.line : game.heights}
+          readings={game.readings}
+          cue={game.reads}
+          won={game.done}
+          width={width}
+          height={252}
+          onNudge={game.done ? undefined : game.nudge}
+        />
       ) : (
         <View style={{ height: 220 }} />
-      )}
-      {game.done ? null : (
-        <View style={{ flexDirection: 'row', gap: 4 }}>
-          {game.heights.map((height, index) => {
-            const reading = game.readings?.[index];
-            const locked = reading === 'on' || game.done;
-            const word = reading === 'higher' ? 'Higher' : reading === 'lower' ? 'Lower' : reading === 'on' ? 'On' : ' ';
-            return (
-              <View key={index} style={{ flex: 1, alignItems: 'center' }}>
-                <Text style={{ height: 16, lineHeight: 16, color: reading === 'on' ? SAGE : c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 11 }}>{word}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Station ${index + 1}, raise`} disabled={locked} onPress={() => game.nudge(index, 1)} style={{ height: 32, justifyContent: 'center' }}>
-                  <Text style={{ color: locked ? c.fgFaint : c.fg, fontFamily: fonts.uiSemibold, fontSize: 18 }}>+</Text>
-                </Pressable>
-                <Text style={{ color: c.fg, fontSize: 13, ...numericStyle('semibold') }}>{height}</Text>
-                <Pressable accessibilityRole="button" accessibilityLabel={`Station ${index + 1}, lower`} disabled={locked} onPress={() => game.nudge(index, -1)} style={{ height: 32, justifyContent: 'center' }}>
-                  <Text style={{ color: locked ? c.fgFaint : c.fg, fontFamily: fonts.uiSemibold, fontSize: 18 }}>−</Text>
-                </Pressable>
-              </View>
-            );
-          })}
-        </View>
       )}
       {game.done ? (
         <View style={{ gap: 10 }}>
@@ -124,11 +111,11 @@ export function PeakPlay({ game }: { game: Game }) {
           <View ref={shot} collapsable={false}>
             <PeakPostcard number={puzzleNumber(game.today)} reads={Math.max(1, reads)} streak={game.streak} width={width || 320} />
           </View>
-          <ShareBar message={message} again="Sketch again" onAgain={game.replay} onShare={share} />
+          <ShareBar message={message} again="Try again" onAgain={game.replay} onShare={share} />
         </View>
       ) : (
-        <Pressable accessibilityRole="button" accessibilityLabel="Take a reading" onPress={game.commit} style={{ alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: SAGE, minHeight: 48 }}>
-          <Text style={{ color: '#141614', fontFamily: fonts.uiSemibold, fontSize: 15 }}>Take a reading</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Submit" onPress={game.commit} style={{ alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: SAGE, minHeight: 48 }}>
+          <Text style={{ color: '#141614', fontFamily: fonts.uiSemibold, fontSize: 15 }}>Submit</Text>
         </Pressable>
       )}
       {game.done ? null : (

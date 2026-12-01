@@ -41,13 +41,13 @@ export function PeakLineCard() {
       })}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <View style={{ width: 132, height: 108 }}>
+        <View style={{ width: 132, height: 108, overflow: 'hidden', flexShrink: 0 }}>
           {width > 0 ? <Mountain heights={MARK} readings={null} cue={0} won={false} width={132} height={108} breathe quiet /> : null}
         </View>
-        <View style={{ flex: 1, paddingRight: 14, paddingVertical: 12, gap: 4 }}>
+        <View style={{ flex: 1, paddingLeft: 12, paddingRight: 14, paddingVertical: 12, gap: 4 }}>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>PEAK LINE · #{puzzleNumber(game.today)}</Text>
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>
-            {played ? `${game.best} readings` : 'Sketch today’s ridge'}
+            {played ? `${game.best} readings` : 'Raise today’s ridge'}
           </Text>
           <Text style={{ color: played ? SAGE : c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }} numberOfLines={2}>
             {line}
