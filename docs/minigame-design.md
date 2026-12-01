@@ -1,25 +1,13 @@
-# Daily games, three prototypes
+# Peak Line
 
-Ridge is gone. A covering path through numbered checkpoints is LinkedIn Zip, and Apex will not ship that.
+Peak Line is Apex's daily game. One ridgeline a day, the same one on every phone, seeded from the local date. It replaces Summit (the photo-guess) and the Switchback and Pace prototypes.
 
-What stays from the games people actually return to is the loop, not the board: one puzzle a day, the same one for everyone, a session of a minute or three, a streak on this phone, a share card that cannot spoil the answer, and a draft that survives leaving the screen. All three run offline. None of them is Summit, which is a blurred photo and a place name.
+You sketch six elevations. Each reading comes back higher, lower, or on at every station, drawn on the mountain itself: the point nudges up, nudges down, or locks with a glow. The hidden line is a single summit. The score is how many readings it took. A miss of a day breaks the streak. An in-progress sketch is kept on the phone.
 
-Home has one row, Daily games. It opens a picker. Each game is its own screen.
+When the ridge is right, the flag plants on the high point, snow falls, and a light sweeps the face. Reduce Motion shows the flag in place and skips the snow and the sweep. Haptics fire on a native phone and stay quiet on the web.
 
-## Switchback
+Today's average comes from everyone who finished. The phone shows your readings, the average, how you sit in the field, and a small histogram. Signed out, or with no server, that crowd is a deterministic mock for the date, so the card still has a number. Signed in, `peakline_submit` stores your first score and `peakline_day` returns the aggregate. Migration `036_peakline.sql` has to be applied before live averages replace the mock.
 
-A generated elevation profile has three spans cut out of it. The tray holds the missing runs of climb and descent, plus one run that fits nowhere. You pick a span and a piece. A piece fits only when its length, its net change, and the elevation it passes through all match the span. Wrong pieces bounce. The score is how many tries it took.
+The share card is a mountain, Peak Line's number, one peak mark per reading, and the streak. The image goes out through the system share sheet. A browser copies the same words.
 
-This is a reconstruction, not a path drawn through a grid. There is no cell to cover and no checkpoint order. The skill is reading a broken profile and the shape of a piece.
-
-## Pace
-
-Six legs, a budget of energy, and a sunset. Some legs offer water, a shelter, or a view. You choose the stops, then set out. The day plays forward: too few stops and you bonk, too many and you run out of light. The best remaining daylight is the score. Any plan that hits that number clears the day. The share card says the minutes of light, not which stops you took.
-
-This is a plan, not a guess and not a drawing. The crunch is the trade between a rest that gives energy and the daylight it spends.
-
-## Peak Line
-
-The ridgeline is six elevations with a single interior summit, and it starts hidden. A reading is your current skyline. Each station comes back higher, lower, or on. Stations that are on lock. The score is how many readings it took. The share card is that count, not the heights.
-
-The feedback is a direction at each station of a profile, shown on the skyline itself. It is not a row of letter tiles, not a photo of a famous peak, and not a name to guess.
+Home carries one card: a small moving silhouette, the day's number, the streak, and how many hikers have played. After you finish, it shows your score against the average.

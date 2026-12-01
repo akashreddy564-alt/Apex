@@ -21,7 +21,7 @@ interface DailyState {
 }
 
 function emptyGames(): Record<GameId, GameRecord> {
-  return { switchback: emptyRecord(), pace: emptyRecord(), peakline: emptyRecord() };
+  return { peakline: emptyRecord() };
 }
 
 function parseGames(raw: unknown): Record<GameId, GameRecord> {
@@ -32,7 +32,7 @@ function parseGames(raw: unknown): Record<GameId, GameRecord> {
   return games;
 }
 
-/** All three prototypes. On this phone only. No shared board. */
+/** Peak Line only. On this phone. The field average lives on the server. */
 export const useDailyStore = create<DailyState>()(
   persist(
     (set) => ({

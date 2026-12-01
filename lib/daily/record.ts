@@ -6,9 +6,9 @@
 
 import { isDateKey, previousDateKey } from './date.ts';
 
-export type GameId = 'switchback' | 'pace' | 'peakline';
+export type GameId = 'peakline';
 
-export const GAME_IDS: readonly GameId[] = ['switchback', 'pace', 'peakline'];
+export const GAME_IDS: readonly GameId[] = ['peakline'];
 
 export interface GameDraft {
   date: string;

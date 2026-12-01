@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { haptics } from '@/components/motion';
 import { useDailyGame } from '@/hooks/useDaily';
 import { MAX_ELEV, MIN_ELEV, STATIONS, feedback, peakLineFor, type Reading } from '@/lib/peakline/puzzle';
+import { submitPeakLine } from '@/lib/peakline/remote';
 
 interface Draft {
   heights: number[];
@@ -85,6 +86,7 @@ export function usePeakLine() {
     if (next.every((reading) => reading === 'on')) {
       haptics.success();
       daily.finish(count, 'low');
+      void submitPeakLine(daily.today, count);
       setDone(true);
       return;
     }

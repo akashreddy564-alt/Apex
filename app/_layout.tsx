@@ -210,12 +210,8 @@ export default function RootLayout() {
               <Stack.Screen name="report" options={{ title: 'Report', presentation: 'modal' }} />
               <Stack.Screen name="blocked" options={{ title: 'Blocked people', headerBackTitle: 'Settings' }} />
               <Stack.Screen name="goal" options={{ title: 'Weekly goal', headerBackTitle: 'Back' }} />
-              <Stack.Screen name="daily" options={{ title: 'Daily games', headerBackTitle: 'Home' }} />
-              <Stack.Screen name="switchback" options={{ title: 'Switchback', headerBackTitle: 'Games' }} />
-              <Stack.Screen name="pace" options={{ title: 'Pace', headerBackTitle: 'Games' }} />
-              <Stack.Screen name="peakline" options={{ title: 'Peak Line', headerBackTitle: 'Games' }} />
+              <Stack.Screen name="peakline" options={{ title: 'Peak Line', headerBackTitle: 'Home' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
-              <Stack.Screen name="summit" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen
                 name="flyover/[logId]"
                 options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}

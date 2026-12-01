@@ -27,9 +27,8 @@ describe('buildPeakLine', () => {
 
   it('shares the read count without the elevations', () => {
     const puzzle = buildPeakLine('2026-12-01');
-    const text = sharePeakLine('2026-12-01', 4, 1);
+    const text = sharePeakLine('2026-12-01', 4, 7);
     assert.equal(text.includes(puzzle.line.join(',')), false);
-    assert.match(text, /Peak Line · Dec 1/);
-    assert.match(text, /Read in 4/);
+    assert.equal(text, ['Peak Line #335', '⛰️⛰️⛰️⛰️', '🔥 7-day streak'].join('\n'));
   });
 });

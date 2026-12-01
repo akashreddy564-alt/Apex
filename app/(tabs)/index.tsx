@@ -13,9 +13,8 @@ import { ChallengesCard } from '@/components/home/ChallengesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
-import { SummitFeedCard, SummitRow } from '@/components/home/SummitRow';
+import { PeakLineCard } from '@/components/home/PeakLineCard';
 import { WeekHero } from '@/components/home/WeekHero';
-import { DailyEntry } from '@/components/daily/DailyEntry';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Avatar } from '@/components/social/Avatar';
@@ -237,11 +236,10 @@ function Feed() {
           <HeaderContours />
           <Header />
           <WeekHero tourTarget />
-          <DailyEntry />
+          <PeakLineCard />
           <StartHikeCard />
           <ChallengesCard />
           <NearbyTrails />
-          <SummitRow />
           <View className="px-4">
             <NotificationAsk />
           </View>
@@ -253,7 +251,6 @@ function Feed() {
               Friends
             </Text>
           ) : null}
-          {posts.length > 0 ? <SummitFeedCard /> : null}
         </View>
       }
       ListEmptyComponent={empty}
@@ -304,11 +301,10 @@ export default function HomeScreen() {
       <HeaderContours />
       <Header />
       <WeekHero tourTarget />
-      <DailyEntry />
+      <PeakLineCard />
       <StartHikeCard />
       <ChallengesCard />
       <NearbyTrails />
-      <SummitRow />
       <SignInStrip />
     </ScrollView>
   );

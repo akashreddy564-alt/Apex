@@ -9,7 +9,17 @@ import { sharePostcard } from './sharePostcard';
 import { INK, SAGE } from './theme';
 
 /** Share the postcard, then offer another try at today's puzzle. */
-export function ShareBar({ message, again, onAgain }: { message: string; again: string; onAgain: () => void }) {
+export function ShareBar({
+  message,
+  again,
+  onAgain,
+  onShare,
+}: {
+  message: string;
+  again: string;
+  onAgain: () => void;
+  onShare?: () => void | Promise<import('./sharePostcard').ShareOutcome | void>;
+}) {
   const c = useColors();
   const [label, setLabel] = useState('Share');
   const [failed, setFailed] = useState(false);
@@ -28,7 +38,8 @@ export function ShareBar({ message, again, onAgain }: { message: string; again: 
         haptic={false}
         onPress={() => {
           haptics.tapLight();
-          void sharePostcard(message).then((outcome) => {
+          const run = onShare ? onShare() : sharePostcard(message);
+          void Promise.resolve(run).then((outcome) => {
             if (outcome === 'copied') setLabel('Copied');
             setFailed(outcome === 'failed');
           });

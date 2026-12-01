@@ -5,7 +5,7 @@
  * and not a random string of heights.
  */
 
-import { dayLabel, puzzleNumber } from '../daily/date.ts';
+import { puzzleNumber } from '../daily/date.ts';
 import { rngFor } from '../daily/random.ts';
 
 export const STATIONS = 6;
@@ -101,5 +101,7 @@ export function peakLineFor(date: string): PeakPuzzle {
 }
 
 export function sharePeakLine(date: string, reads: number, streak: number): string {
-  return [`Peak Line · ${dayLabel(date)}`, `Read in ${reads}`, `Streak ${streak}`].join('\n');
+  const peaks = '⛰️'.repeat(Math.max(1, Math.min(reads, 8)));
+  const fire = streak > 0 ? `🔥 ${streak}-day streak` : '🔥 day 1';
+  return [`Peak Line #${puzzleNumber(date)}`, peaks, fire].join('\n');
 }
