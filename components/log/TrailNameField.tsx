@@ -18,11 +18,13 @@ interface TrailNameFieldProps {
   onPick: (trailId: string) => void;
   /** Called with a cleaned name. */
   onCreate: (name: string) => void;
+  /** A catalog trail that could not be opened, usually while offline. */
+  onUnavailable?: () => void;
   autoFocus?: boolean;
 }
 
 /** One field: typing searches known trails, and any name can become a new trail. */
-export function TrailNameField({ trails, onPick, onCreate, autoFocus }: TrailNameFieldProps) {
+export function TrailNameField({ trails, onPick, onCreate, onUnavailable, autoFocus }: TrailNameFieldProps) {
   const c = useColors();
   const [text, setText] = useState('');
   const name = cleanTrailName(text);
@@ -39,13 +41,17 @@ export function TrailNameField({ trails, onPick, onCreate, autoFocus }: TrailNam
   const exact = name != null && matches.some((t) => t.name.toLowerCase() === name.toLowerCase());
   const pick = (id: string) => {
     if (trails.some((t) => t.id === id)) {
+      setText('');
       onPick(id);
       return;
     }
     setOpening(id);
     void ensureTrail(id).then((trail) => {
       setOpening(null);
-      if (trail) onPick(trail.id);
+      if (trail) {
+        setText('');
+        onPick(trail.id);
+      } else onUnavailable?.();
     });
   };
 
@@ -62,7 +68,10 @@ export function TrailNameField({ trails, onPick, onCreate, autoFocus }: TrailNam
         returnKeyType="done"
         accessibilityLabel="Trail name"
         onSubmitEditing={() => {
-          if (name && !exact) onCreate(name);
+          if (name && !exact) {
+            setText('');
+            onCreate(name);
+          }
         }}
         style={{
           height: 50,
@@ -82,7 +91,10 @@ export function TrailNameField({ trails, onPick, onCreate, autoFocus }: TrailNam
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Add ${name} as a new trail`}
-          onPress={() => onCreate(name)}
+          onPress={() => {
+            setText('');
+            onCreate(name);
+          }}
           style={({ pressed }) => ({ opacity: pressed ? 0.85 : 1 })}
         >
           <View

@@ -62,6 +62,7 @@ jest.mock('@/components/log/RecordSession', () => ({ RecordSession: () => null }
 jest.mock('@/components/ranking/RankingsList', () => ({ RankingsList: () => null }));
 jest.mock('@/components/ranking/PairwiseModal', () => ({ PairwiseModal: () => null }));
 jest.mock('@/components/log/PastHikeSheet', () => ({ PastHikeSheet: () => null }));
+jest.mock('@/components/log/PastBacklogSheet', () => ({ PastBacklogSheet: () => null }));
 jest.mock('@/components/log/TrailAssignSheet', () => ({ TrailAssignSheet: () => null }));
 jest.mock('@/components/log/LogHeader', () => ({ LogHeader: () => null }));
 const base = {

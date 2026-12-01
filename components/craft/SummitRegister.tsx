@@ -207,7 +207,7 @@ export function SummitRegister({
   // The hike's own numbers; a catalog figure is a guess, so it's never borrowed.
   const distanceKm = log?.distance_km ?? null;
   const gainM = log?.elevation_gain_m ?? null;
-  const date = log ? stampDate(log.created_at) : null;
+  const date = log && !log.date_unknown ? stampDate(log.created_at) : null;
   const trace = trail ? tracePath(trail.elevation_profile) : null;
   const peak = trail?.peak_elevation_m ?? null;
 

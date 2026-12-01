@@ -117,7 +117,7 @@ export function LogHeader({ view, onView, onStart, onLogPast, onProfile, onGoal 
             minHeight: 44,
           }}
         >
-          <Text style={{ color: c.fg2, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Log past hike</Text>
+          <Text style={{ color: c.fg2, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Log past hikes</Text>
         </Pressable>
         <Pressable accessibilityRole="button" onPress={onStart} hitSlop={8} className="active:opacity-70" style={{ minHeight: 44, justifyContent: 'center' }}>
           <Text

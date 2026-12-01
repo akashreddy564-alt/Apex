@@ -1,7 +1,7 @@
-import { MOCK_USER_ID } from '@/data/mockTrails';
-import { DEFAULT_HIKE_TYPE } from '@/lib/ranking';
-import { LIMITS, sanitizeOptional } from '@/lib/sanitize';
-import type { HikeLog } from '@/types/trail';
+import { MOCK_USER_ID } from '../data/mockTrails.ts';
+import { DEFAULT_HIKE_TYPE } from './ranking.ts';
+import { LIMITS, sanitizeOptional } from './sanitize.ts';
+import type { HikeLog } from '../types/trail.ts';
 
 export interface PastHikeDraft {
   trailId: string;
@@ -24,6 +24,8 @@ export interface PastHikeDraft {
   id?: string;
   /** Clock used to reject a future day. Defaults to now. */
   now?: Date;
+  /** The hiker did not pick a day. The stored stamp stays off this week. */
+  dateUnknown?: boolean;
 }
 
 export function localDay(date: Date): Date {
@@ -94,5 +96,6 @@ export function buildPastHikeLog(draft: PastHikeDraft): HikeLog | null {
     difficulty: draft.difficulty ?? null,
     hike_type: draft.hikeType ?? null,
     elevation_gain_m: gain == null || !Number.isFinite(gain) ? null : Math.round(gain),
+    date_unknown: draft.dateUnknown === true,
   };
 }
