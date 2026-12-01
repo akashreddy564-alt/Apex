@@ -210,6 +210,15 @@ export default function RootLayout() {
               <Stack.Screen name="report" options={{ title: 'Report', presentation: 'modal' }} />
               <Stack.Screen name="blocked" options={{ title: 'Blocked people', headerBackTitle: 'Settings' }} />
               <Stack.Screen name="goal" options={{ title: 'Weekly goal', headerBackTitle: 'Back' }} />
+              <Stack.Screen
+                name="ridge"
+                options={{
+                  title: 'Ridge',
+                  headerBackTitle: 'Home',
+                  // Drawing the route moves in every direction; back stays the edge swipe.
+                  fullScreenGestureEnabled: false,
+                }}
+              />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen name="summit" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen

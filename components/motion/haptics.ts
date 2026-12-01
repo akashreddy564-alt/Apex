@@ -31,4 +31,8 @@ export const haptics = {
   success(): void {
     fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success));
   },
+  /** A move the rules refuse. */
+  reject(): void {
+    fire(() => Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error));
+  },
 };

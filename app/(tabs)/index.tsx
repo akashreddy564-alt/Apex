@@ -15,6 +15,7 @@ import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { SummitFeedCard, SummitRow } from '@/components/home/SummitRow';
 import { WeekHero } from '@/components/home/WeekHero';
+import { RidgeEntry } from '@/components/ridge/RidgeEntry';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Avatar } from '@/components/social/Avatar';
@@ -236,6 +237,7 @@ function Feed() {
           <HeaderContours />
           <Header />
           <WeekHero tourTarget />
+          <RidgeEntry />
           <StartHikeCard />
           <ChallengesCard />
           <NearbyTrails />
@@ -302,6 +304,7 @@ export default function HomeScreen() {
       <HeaderContours />
       <Header />
       <WeekHero tourTarget />
+      <RidgeEntry />
       <StartHikeCard />
       <ChallengesCard />
       <NearbyTrails />
