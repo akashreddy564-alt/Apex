@@ -1,21 +1,71 @@
 /**
- * Summit, the daily mountain guess. One famous peak or trail a day (the
- * same for everyone), shown as a zoomed-in, blurred photo. Each wrong guess
- * says how far off it was (higher or lower, how many miles, which way) and
- * reveals more of the photo. Six guesses. Pure.
+ * Summit, the daily landmark guess. One famous natural landmark a day (a
+ * peak, a waterfall, a canyon, an arch…), the same for everyone, shown as a
+ * zoomed-in, blurred photo. Today's kind is shown from the start. Each wrong
+ * guess says how far off it was (miles, which way, and higher or lower when
+ * both are peaks), clears the photo and unlocks the next clue. Six guesses.
+ * Pure.
  */
 
 import { encodePolyline } from './trailCover.ts';
 
 export const MAX_GUESSES = 6;
 
+export type LandmarkKind =
+  | 'mountain'
+  | 'volcano'
+  | 'waterfall'
+  | 'canyon'
+  | 'rock'
+  | 'glacier'
+  | 'coast'
+  | 'lake'
+  | 'desert'
+  | 'geothermal'
+  | 'trail';
+
 export interface SummitPlace {
   id: string;
   name: string;
-  elevationM: number;
+  /** Summit height in metres, for peaks only. */
+  elevationM: number | null;
   region: string;
   country: string;
+  /** Defaults to a mountain (the original list was all peaks and trails). */
+  kind?: LandmarkKind;
+  /** Other names people type: "Ayers Rock", "Iguaçu Falls". */
+  aliases?: readonly string[];
+  /** [lat, lon]. Falls back to PLACE_COORDS for the original list. */
+  coords?: readonly [number, number];
 }
+
+/** "A waterfall": what today's photo is, shown before the first guess. */
+export const KIND_LABEL: Record<LandmarkKind, string> = {
+  mountain: 'A mountain',
+  volcano: 'A volcano',
+  waterfall: 'A waterfall',
+  canyon: 'A canyon',
+  rock: 'A rock formation',
+  glacier: 'A glacier',
+  coast: 'A stretch of coast',
+  lake: 'A lake',
+  desert: 'A desert landscape',
+  geothermal: 'A geyser or hot spring',
+  trail: 'A famous trail',
+};
+
+export function kindOf(place: SummitPlace): LandmarkKind {
+  return place.kind ?? 'mountain';
+}
+
+export function coordsOf(place: SummitPlace): readonly [number, number] | null {
+  return place.coords ?? PLACE_COORDS[place.id] ?? null;
+}
+
+const isPeak = (place: SummitPlace) => {
+  const kind = kindOf(place);
+  return (kind === 'mountain' || kind === 'volcano') && place.elevationM != null;
+};
 
 /**
  * The answers: places most people know as mountains, each with a licensed
@@ -189,26 +239,29 @@ export function compassPoint(degrees: number): CompassPoint {
 
 export interface GuessHint {
   correct: boolean;
-  /** Feet higher (+) or lower (-) the answer is than your guess. */
-  elevationFt: number;
+  /** Feet higher (+) or lower (-) the answer is than your guess. Only when both are peaks. */
+  elevationFt: number | null;
   miles: number;
   /** Which way to go from your guess to reach the answer. */
   direction: CompassPoint;
   sameCountry: boolean;
+  /** Same kind of landmark (both waterfalls, say). */
+  sameKind: boolean;
 }
 
 const FEET_PER_M = 3.28084;
 
 export function hintFor(guess: SummitPlace, answer: SummitPlace): GuessHint {
-  const from = PLACE_COORDS[guess.id];
-  const to = PLACE_COORDS[answer.id];
+  const from = coordsOf(guess);
+  const to = coordsOf(answer);
   const miles = from && to ? milesBetween(from, to) : 0;
   return {
     correct: guess.id === answer.id,
-    elevationFt: Math.round((answer.elevationM - guess.elevationM) * FEET_PER_M),
+    elevationFt: isPeak(guess) && isPeak(answer) ? Math.round((answer.elevationM! - guess.elevationM!) * FEET_PER_M) : null,
     miles: Math.round(miles),
     direction: from && to ? compassPoint(bearing(from, to)) : 'N',
     sameCountry: guess.country === answer.country,
+    sameKind: kindOf(guess) === kindOf(answer),
   };
 }
 
@@ -270,28 +323,52 @@ export function shareGridText(
 export interface SummitClue {
   label: string;
   value: string;
+  /** A sentence, shown on its own line rather than as a chip. */
+  long?: boolean;
 }
 
-/** Progressive clues unlocked after each wrong guess (or all when finished). */
-export function cluesFor(
-  answer: SummitPlace,
-  wrong: number,
-  finished: boolean,
-  fact?: string,
-): SummitClue[] {
-  const clues: SummitClue[] = [];
-  if (finished || wrong >= 1) {
-    clues.push({ label: 'LOCATION', value: `${answer.region}, ${answer.country}` });
+function escapeRe(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Words that start half the list; the clue reveals them and hints the word after. */
+const GENERIC_WORDS = new Set(['mount', 'mt', 'mont', 'monte', 'lake', 'lago', 'the', 'cerro', 'pico', 'great', 'el', 'la', 'old']);
+
+/**
+ * The last clue, so the sixth guess is never a blind one: generic leading
+ * words in full, then the first letter of the word that matters.
+ * "Mount Elbrus" → "Mount E… · 2 words", "Victoria Falls" → "V… · 2 words".
+ */
+export function nameShape(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (i < words.length - 1 && GENERIC_WORDS.has(words[i]!.toLowerCase())) i++;
+  const lead = [...words.slice(0, i), `${words[i]!.charAt(0).toUpperCase()}…`].join(' ');
+  return `${lead} · ${words.length} word${words.length === 1 ? '' : 's'}`;
+}
+
+/**
+ * The hint ladder. Today's kind shows from the start; then, one per miss:
+ * country, region (and height for a peak), a fact with every name blanked,
+ * and before the last guess the first letter and word count. Everything
+ * shows once the game is over.
+ */
+export function cluesFor(answer: SummitPlace, wrong: number, finished: boolean, fact?: string | null): SummitClue[] {
+  const all = finished;
+  const clues: SummitClue[] = [{ label: 'TODAY', value: KIND_LABEL[kindOf(answer)] }];
+  if (all || wrong >= 1) clues.push({ label: 'COUNTRY', value: answer.country });
+  if ((all || wrong >= 2) && answer.region) clues.push({ label: 'REGION', value: answer.region });
+  if ((all || wrong >= 2) && isPeak(answer)) {
+    clues.push({ label: 'HEIGHT', value: `${Math.round(answer.elevationM! * FEET_PER_M).toLocaleString('en-US')} ft` });
   }
-  if (finished || wrong >= 2) {
-    const ft = Math.round(answer.elevationM * FEET_PER_M).toLocaleString('en-US');
-    clues.push({ label: 'ELEVATION', value: `${ft} ft` });
+  if ((all || wrong >= 3) && fact) {
+    let redacted = fact;
+    for (const name of [answer.name, ...(answer.aliases ?? [])].sort((a, b) => b.length - a.length)) {
+      redacted = redacted.replace(new RegExp(escapeRe(name), 'gi'), 'this place');
+    }
+    clues.push({ label: 'CLUE', value: redacted, long: true });
   }
-  if ((finished || wrong >= 3) && fact) {
-    const escaped = answer.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const redacted = fact.replace(new RegExp(escaped, 'gi'), 'this peak');
-    clues.push({ label: 'CLUE', value: redacted });
-  }
+  if (!all && wrong >= MAX_GUESSES - 1) clues.push({ label: 'NAME', value: nameShape(answer.name) });
   return clues;
 }
 
@@ -318,15 +395,15 @@ const REGION_STEPS = [
  */
 export function regionWindow(
   day: string,
-  answerId: string,
+  answer: SummitPlace,
   wrong: number,
   finished: boolean,
 ): RegionWindow | null {
-  const coords = PLACE_COORDS[answerId];
+  const coords = coordsOf(answer);
   if (!coords) return null;
   const [lat, lon] = coords;
   if (finished) {
-    return { centerLat: lat, centerLon: lon, radiusMiles: 0, zoom: 10, label: 'Exact summit' };
+    return { centerLat: lat, centerLon: lon, radiusMiles: 0, zoom: 10, label: 'Right here' };
   }
   const step = REGION_STEPS[Math.min(wrong, REGION_STEPS.length - 1)]!;
   const rand = mulberry32(dayNumber(day) * 7919 + wrong * 131 + 7);

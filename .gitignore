@@ -54,3 +54,5 @@ coverage/
 
 # Local Claude launch config
 .claude/launch.json
+scripts/summit/cache/
+scripts/summit/photos/
