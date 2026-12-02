@@ -18,6 +18,7 @@ import {
   type PlacementAnswer,
   type PlacementSession,
 } from '@/lib/ranking';
+import { remainingComparisons } from '@/lib/rankInsert';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 import type {
@@ -45,9 +46,9 @@ export interface UseTrailComparisonResult {
   bucket: Bucket | null;
   round: ComparisonRound | null;
   preview: ComparisonSessionResult | null;
-  progress: { step: number; estimate: number } | null;
+  progress: { step: number; estimate: number; remaining: number } | null;
   canUndo: boolean;
-  start: (challengerTrailId: string, contextLogId?: string | null) => void;
+  start: (challengerTrailId: string, contextLogId?: string | null, initialBucket?: Bucket) => void;
   pickBucket: (bucket: Bucket) => void;
   choose: (choice: ComparisonChoice) => void;
   undo: () => void;
@@ -116,11 +117,11 @@ export function useTrailComparison(): UseTrailComparisonResult {
   );
 
   const buildPreview = useCallback(
-    (session: PlacementSession, selected: Bucket): ComparisonSessionResult | null => {
-      if (!trailId || session.done == null) return null;
+    (forTrail: string, session: PlacementSession, selected: Bucket): ComparisonSessionResult | null => {
+      if (!forTrail || session.done == null) return null;
       const insertAt = session.done;
       const ids = orderRef.current.map((row) => row.id);
-      ids.splice(insertAt, 0, trailId);
+      ids.splice(insertAt, 0, forTrail);
       const allTrails = useTrailCache.getState().trails;
       const shown: LeaderboardEntry[] = [];
       ids.forEach((id, index) => {
@@ -144,7 +145,7 @@ export function useTrailComparison(): UseTrailComparisonResult {
           ranking,
           score,
           ordinal: index + 1,
-          isNew: id === trailId,
+          isNew: id === forTrail,
         });
       });
 
@@ -155,7 +156,7 @@ export function useTrailComparison(): UseTrailComparisonResult {
       const placed = shown.find((entry) => entry.isNew);
 
       return {
-        insertedTrailId: trailId,
+        insertedTrailId: forTrail,
         bucket: selected,
         leaderboard: visible,
         ordinalRank: placed?.ordinal ?? insertAt + 1,
@@ -163,26 +164,11 @@ export function useTrailComparison(): UseTrailComparisonResult {
         count: ids.length,
       };
     },
-    [trailId],
+    [],
   );
 
-  const start = useCallback((challengerTrailId: string, contextLogId?: string | null) => {
-    orderRef.current = [];
-    sessionRef.current = null;
-    pendingRef.current = [];
-    placedRef.current = false;
-    contextLogIdRef.current = contextLogId ?? null;
-    sessionIdRef.current = newId();
-    setTrailId(challengerTrailId);
-    setBucket(null);
-    setPreview(null);
-    setPhase('bucket');
-    setTick((value) => value + 1);
-  }, []);
-
-  const pickBucket = useCallback(
-    (selected: Bucket) => {
-      if (!trailId) return;
+  const openBucket = useCallback(
+    (challengerTrailId: string, selected: Bucket) => {
       // A ranking whose trail isn't cached (e.g. a dropped friend trail) can't be shown.
       const known = new Set(useTrailCache.getState().trails.map((trail) => trail.id));
       const snapshot = sortByPosition(
@@ -192,7 +178,7 @@ export function useTrailComparison(): UseTrailComparisonResult {
             (row) =>
               row.bucket === selected &&
               row.hike_type === DEFAULT_HIKE_TYPE &&
-              row.trail_id !== trailId &&
+              row.trail_id !== challengerTrailId &&
               known.has(row.trail_id),
           ),
       );
@@ -205,15 +191,43 @@ export function useTrailComparison(): UseTrailComparisonResult {
       sessionRef.current = session;
       setBucket(selected);
       if (session.done != null) {
-        setPreview(buildPreview(session, selected));
+        setPreview(buildPreview(challengerTrailId, session, selected));
         setPhase('preview');
       } else {
         setPreview(null);
         setPhase('compare');
       }
+    },
+    [buildPreview],
+  );
+
+  const start = useCallback(
+    (challengerTrailId: string, contextLogId?: string | null, initialBucket?: Bucket) => {
+      orderRef.current = [];
+      sessionRef.current = null;
+      pendingRef.current = [];
+      placedRef.current = false;
+      contextLogIdRef.current = contextLogId ?? null;
+      sessionIdRef.current = newId();
+      setTrailId(challengerTrailId);
+      setPreview(null);
+      if (initialBucket) openBucket(challengerTrailId, initialBucket);
+      else {
+        setBucket(null);
+        setPhase('bucket');
+      }
       setTick((value) => value + 1);
     },
-    [buildPreview, trailId],
+    [openBucket],
+  );
+
+  const pickBucket = useCallback(
+    (selected: Bucket) => {
+      if (!trailId) return;
+      openBucket(trailId, selected);
+      setTick((value) => value + 1);
+    },
+    [openBucket, trailId],
   );
 
   const choose = useCallback(
@@ -241,7 +255,7 @@ export function useTrailComparison(): UseTrailComparisonResult {
         ];
       }
       if (next.done != null) {
-        setPreview(buildPreview(next, bucket));
+        setPreview(buildPreview(trailId, next, bucket));
         setPhase('preview');
       }
       setTick((value) => value + 1);
@@ -275,15 +289,15 @@ export function useTrailComparison(): UseTrailComparisonResult {
     }
     sessionRef.current = next;
     pendingRef.current = pendingRef.current.slice(0, -1);
-    if (next.done != null && bucket) {
-      setPreview(buildPreview(next, bucket));
+    if (next.done != null && bucket && trailId) {
+      setPreview(buildPreview(trailId, next, bucket));
       setPhase('preview');
     } else {
       setPreview(null);
       setPhase('compare');
     }
     setTick((value) => value + 1);
-  }, [bucket, buildPreview]);
+  }, [bucket, buildPreview, trailId]);
 
   const place = useCallback((difficulty?: number | null) => {
     const session = sessionRef.current;
@@ -347,6 +361,7 @@ export function useTrailComparison(): UseTrailComparisonResult {
     return {
       step: session.history.length + 1,
       estimate: expectedComparisons(session.order.length),
+      remaining: remainingComparisons(session),
     };
   }, [phase, tick]);
 

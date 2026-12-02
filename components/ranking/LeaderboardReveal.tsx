@@ -57,6 +57,12 @@ interface LeaderboardRevealProps {
   /** Your difficulty rating (1–5), optional; saved with the ranking on Done. */
   difficulty: number | null;
   onDifficulty: (value: number | null) => void;
+  /** Primary button. Defaults to Done. A batch uses Next hike until the last one. */
+  doneLabel?: string;
+  /** Quiet line above the score, such as "3 of 12". */
+  progressLabel?: string;
+  /** Close control. Defaults to the same save as Done. */
+  onDismiss?: () => void;
 }
 
 /**
@@ -247,6 +253,9 @@ export function LeaderboardReveal({
   onDone,
   difficulty,
   onDifficulty,
+  doneLabel = 'Done',
+  progressLabel,
+  onDismiss,
 }: LeaderboardRevealProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -268,8 +277,8 @@ export function LeaderboardReveal({
       {/* Always a way out: closing here keeps the ranking, like Done. */}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Close and save"
-        onPress={onDone}
+        accessibilityLabel={onDismiss ? 'Save and stop' : 'Close and save'}
+        onPress={onDismiss ?? onDone}
         hitSlop={8}
         style={{
           width: 40,
@@ -286,6 +295,11 @@ export function LeaderboardReveal({
       </Pressable>
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
       <View style={{ alignItems: 'center', paddingTop: 4 }}>
+        {progressLabel ? (
+          <Text style={{ marginBottom: 6, color: c.fgMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2 }}>
+            {progressLabel}
+          </Text>
+        ) : null}
         <ScoreDisc score={score} count={count} bucket={bucket} tone={tone} />
         <Animated.Text
           entering={FadeIn.delay(200).duration(300)}
@@ -330,14 +344,14 @@ export function LeaderboardReveal({
         to={0.97}
         haptic={false}
         accessibilityRole="button"
-        accessibilityLabel="Done"
+        accessibilityLabel={doneLabel}
         onPress={() => {
           haptics.success();
           onDone();
         }}
         style={{ marginTop: 14, backgroundColor: c.accent, borderRadius: 18, minHeight: 54, alignItems: 'center', justifyContent: 'center' }}
       >
-        <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Done</Text>
+        <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 16 }}>{doneLabel}</Text>
       </PressScale>
       <Pressable accessibilityRole="button" onPress={onBack} hitSlop={8} style={{ alignSelf: 'center', marginTop: 12, minHeight: 36, justifyContent: 'center' }}>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>{first ? 'Change rating' : 'Undo last pick'}</Text>

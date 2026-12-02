@@ -26,6 +26,7 @@ import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { LogHeader, type LogView } from '@/components/log/LogHeader';
 import { LocationDenied } from '@/components/log/LocationDenied';
 import { LocationExplainer } from '@/components/log/LocationExplainer';
+import { PastBacklogSheet } from '@/components/log/PastBacklogSheet';
 import { PastHikeSheet } from '@/components/log/PastHikeSheet';
 import { RecordSession } from '@/components/log/RecordSession';
 import { TrailAssignSheet } from '@/components/log/TrailAssignSheet';
@@ -36,6 +37,7 @@ import { RankingsList } from '@/components/ranking/RankingsList';
 import { PhotoStrip } from '@/components/trail/PhotoStrip';
 import { useLiveLocation } from '@/hooks/useLiveLocation';
 import { useMyProfile } from '@/hooks/useProfile';
+import { usePastBacklog, type RankStep } from '@/hooks/usePastBacklog';
 import { useTrailComparison } from '@/hooks/useTrailComparison';
 import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { catalogNear } from '@/lib/catalogRemote';
@@ -48,7 +50,7 @@ import { streakGrid } from '@/lib/streakGrid';
 import { shouldRequestNotificationPermission } from '@/lib/notificationPermission';
 import { recordingLinkPlan } from '@/lib/recordingLink';
 import { startPlan } from '@/lib/pendingStartPlan';
-import { pushTrail } from '@/lib/remoteSync';
+import { pushLog, pushTrail } from '@/lib/remoteSync';
 import { matchTrails } from '@/lib/trailMatch';
 import { buildUserTrail } from '@/lib/userTrail';
 import {
@@ -122,11 +124,16 @@ export default function LogScreen() {
   const [locationDenied, setLocationDenied] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const comparison = useTrailComparison();
+  const past = usePastBacklog();
   const [modalOpen, setModalOpen] = useState(false);
+  const batchRef = useRef<{ steps: RankStep[]; index: number } | null>(null);
+  const [batch, setBatch] = useState<{ steps: RankStep[]; index: number } | null>(null);
   // A recorded hike gets a details step (terrain, who with, gear) once ranking closes.
   const detailsPending = useRef<string | null>(null);
   const [detailsLogId, setDetailsLogId] = useState<string | null>(null);
   const closeRanking = useCallback(() => {
+    batchRef.current = null;
+    setBatch(null);
     setModalOpen(false);
     const pending = detailsPending.current;
     detailsPending.current = null;
@@ -138,6 +145,7 @@ export default function LogScreen() {
   const [pastTrailId, setPastTrailId] = useState(trails[0]?.id ?? '');
   const [assignOpen, setAssignOpen] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
+  const [detailOpen, setDetailOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [notificationNote, setNotificationNote] = useState<string | null>(null);
@@ -418,8 +426,51 @@ export default function LogScreen() {
     if (!log) return;
     haptics.success();
     comparison.start(log.trail_id, log.id);
+    setDetailOpen(false);
     setPastOpen(false);
     setModalOpen(true);
+  };
+
+  const commitPast = () => {
+    const result = past.commit({
+      logPast: tracker.logPast,
+      addTrail,
+      pushTrail: (trail) => {
+        void pushTrail(trail);
+      },
+      pushLog: (log) => {
+        void pushLog(log);
+      },
+    });
+    if (result.refused || result.steps.length === 0) {
+      if (!result.refused && result.saved > 0) {
+        haptics.success();
+        setPastOpen(false);
+      }
+      return;
+    }
+    const run = { steps: result.steps, index: 0 };
+    batchRef.current = run;
+    setBatch(run);
+    const first = result.steps[0]!;
+    // Close the list before ranking opens. iOS can drop touches if two modals dismiss together.
+    setPastOpen(false);
+    setTimeout(() => {
+      comparison.start(first.trailId, first.logId, first.bucket);
+      setModalOpen(true);
+    }, 450);
+  };
+
+  const advanceBatch = () => {
+    const current = batchRef.current;
+    if (!current) return;
+    const nextIndex = current.index + 1;
+    const step = current.steps[nextIndex];
+    if (!step) return;
+    const next = { ...current, index: nextIndex };
+    batchRef.current = next;
+    setBatch(next);
+    comparison.start(step.trailId, step.logId, step.bucket);
   };
 
   // The 12-week grid, the streak, and the latest hike's register.
@@ -501,6 +552,7 @@ export default function LogScreen() {
         visible={modalOpen}
         comparison={comparison}
         onClose={closeRanking}
+        batch={batch ? { index: batch.index, total: batch.steps.length, onAdvance: advanceBatch } : null}
       />
       <HikeDetailsSheet logId={detailsLogId} onClose={() => setDetailsLogId(null)} />
     </>
@@ -753,12 +805,26 @@ export default function LogScreen() {
         </View>
       ) : null}
 
-      <PastHikeSheet
+      <PastBacklogSheet
         visible={pastOpen}
+        trails={trails}
+        model={past}
+        onClose={() => {
+          past.discard();
+          setPastOpen(false);
+        }}
+        onCommit={commitPast}
+        onDetailed={() => {
+          setPastOpen(false);
+          setTimeout(() => setDetailOpen(true), 450);
+        }}
+      />
+      <PastHikeSheet
+        visible={detailOpen}
         trails={trails}
         trailId={pastTrailId}
         onTrailId={setPastTrailId}
-        onClose={() => setPastOpen(false)}
+        onClose={() => setDetailOpen(false)}
         onContinue={savePast}
       />
       {locationDenied ? (

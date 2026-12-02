@@ -32,6 +32,8 @@ interface PairwiseModalProps {
   visible: boolean;
   comparison: UseTrailComparisonResult;
   onClose: () => void;
+  /** Set while a past-hike batch is being ranked. Next hike saves and continues. */
+  batch?: { index: number; total: number; onAdvance: () => void } | null;
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -103,7 +105,7 @@ function HikePanel({
     osm: null,
   });
   const missing = shape.origin === 'none' || shape.coordinates.length < 2;
-  const when = hikeWhen(log?.created_at ?? null);
+  const when = log?.date_unknown ? '' : hikeWhen(log?.created_at ?? null);
   // Your own hike's numbers, never the catalog's.
   const yours = yourTrailStats(trail.id, logs);
   const km = yours?.distanceKm ?? null;
@@ -193,7 +195,7 @@ function HikePanel({
   );
 }
 
-export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalProps) {
+export function PairwiseModal({ visible, comparison, onClose, batch = null }: PairwiseModalProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const {
@@ -231,15 +233,20 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
   // Your difficulty rating, picked above the buckets and saved with the ranking.
   const [difficulty, setDifficulty] = useState<number | null>(null);
   useEffect(() => {
-    if (!visible) setDifficulty(null);
-  }, [visible]);
+    setDifficulty(null);
+  }, [trailId]);
 
-  const confirmPlace = () => {
+  const finish = (advance: boolean) => {
     // The difficulty travels in the ranking's own save (no second request to race it).
     const arrived = trailId;
     place(difficulty);
     if (arrived) markRankArrival(arrived);
+    const more = Boolean(batch && batch.index < batch.total - 1);
     reset();
+    if (advance && more && batch) {
+      batch.onAdvance();
+      return;
+    }
     onClose();
   };
 
@@ -250,7 +257,7 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
 
   const trailName = useTrailCache((s) => s.trails.find((t) => t.id === trailId)?.name ?? 'this hike');
   // Leaving the result screen keeps the ranking; anywhere earlier, nothing is saved.
-  const close = phase === 'preview' && preview ? confirmPlace : discard;
+  const close = phase === 'preview' && preview ? () => finish(false) : discard;
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={close}>
@@ -258,6 +265,7 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
         {phase === 'preview' && preview ? (
           <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
             <LeaderboardReveal
+              key={trailId ?? 'place'}
               entries={preview.leaderboard}
               ordinalRank={preview.ordinalRank}
               score={preview.score}
@@ -265,7 +273,10 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
               bucket={preview.bucket}
               trailName={trailName}
               onBack={undo}
-              onDone={confirmPlace}
+              onDone={() => finish(true)}
+              onDismiss={batch ? () => finish(false) : undefined}
+              doneLabel={batch && batch.index < batch.total - 1 ? 'Next hike' : 'Done'}
+              progressLabel={batch && batch.total > 1 ? `${batch.index + 1} of ${batch.total}` : undefined}
               difficulty={difficulty}
               onDifficulty={setDifficulty}
             />
@@ -325,7 +336,12 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
               >
                 <X size={18} strokeWidth={1.75} color={c.fgMuted} />
               </Pressable>
-              <Progress step={progress?.step ?? 1} estimate={progress?.estimate ?? 1} tone={bucket ? c[bucket] : c.fg} />
+              <Progress
+                step={progress?.step ?? 1}
+                estimate={progress?.estimate ?? 1}
+                remaining={progress?.remaining ?? 1}
+                tone={bucket ? c[bucket] : c.fg}
+              />
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Undo last pick"
@@ -361,6 +377,12 @@ export function PairwiseModal({ visible, comparison, onClose }: PairwiseModalPro
               >
                 Which hike was better?
               </Text>
+              {progress ? (
+                <Text style={{ marginTop: 8, paddingHorizontal: 4, color: c.fgMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2 }}>
+                  {batch && batch.total > 1 ? `${batch.index + 1} of ${batch.total} · ` : ''}
+                  {progress.remaining <= 1 ? 'Last comparison' : `${progress.remaining} left`}
+                </Text>
+              ) : null}
               <Animated.View key={round.opponent.id} entering={FadeIn.duration(220)} style={{ marginTop: 16 }}>
                 <HikePanel trail={round.challenger} onPress={() => pick('challenger')} />
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8, paddingHorizontal: 8 }}>
@@ -466,12 +488,13 @@ function BucketChoice({ bucket, onPick }: { bucket: Bucket; onPick: () => void }
 }
 
 /** How far through the picks you are: one segment per expected pick, filled up to this one. */
-function Progress({ step, estimate, tone }: { step: number; estimate: number; tone: string }) {
+function Progress({ step, estimate, remaining, tone }: { step: number; estimate: number; remaining: number; tone: string }) {
   const c = useColors();
   const total = Math.max(1, Math.min(8, estimate));
+  const label = remaining <= 1 ? `Last comparison, pick ${step}` : `Pick ${step} of about ${estimate}, ${remaining} left`;
   return (
     <View
-      accessibilityLabel={`Pick ${step} of about ${estimate}`}
+      accessibilityLabel={label}
       style={{ flex: 1, flexDirection: 'row', gap: 4, marginHorizontal: 14 }}
     >
       {Array.from({ length: total }, (_, i) => (

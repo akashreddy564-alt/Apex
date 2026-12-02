@@ -74,6 +74,8 @@ export interface HikeLog {
   hike_type?: string | null;
   /** Climb the phone measured on a recorded hike. Leaderboards use it. */
   elevation_gain_m?: number | null;
+  /** Past hike with no day. Local only; the stamp stays off this week and the feed. */
+  date_unknown?: boolean;
 }
 
 export interface TrailRanking {
