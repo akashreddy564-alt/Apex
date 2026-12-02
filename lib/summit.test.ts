@@ -9,6 +9,7 @@ import {
   compassPoint,
   dayNumber,
   hintFor,
+  nameShape,
   milesBetween,
   PLACE_COORDS,
   placeFor,
@@ -99,20 +100,37 @@ test('streak counts back from today or yesterday', () => {
   assert.deepEqual(streakFrom(['2026-11-20', '2026-11-21', '2026-11-22'], '2026-11-28'), { current: 0, best: 3 });
 });
 
-test('cluesFor unlocks location, elevation, and redacted fact progressively', () => {
-  const peak: SummitPlace = { id: 'mount-rainier', name: 'Mount Rainier', elevationM: 4392, region: 'Cascades', country: 'USA' };
-  assert.equal(cluesFor(peak, 0, false, 'Mount Rainier is icy.').length, 0);
-  assert.equal(cluesFor(peak, 1, false, 'Mount Rainier is icy.').length, 1);
-  assert.equal(cluesFor(peak, 2, false, 'Mount Rainier is icy.').length, 2);
-  const full = cluesFor(peak, 3, false, 'Mount Rainier is icy.');
-  assert.equal(full.length, 3);
-  assert.equal(full[2]!.value, 'this peak is icy.');
+test('cluesFor shows the kind first, then country, region and height, a redacted fact, and the name shape last', () => {
+  const peak: SummitPlace = { id: 'mount-rainier', name: 'Mount Rainier', elevationM: 4392, region: 'Cascades', country: 'USA', aliases: ['Tahoma'] };
+  const labels = (wrong: number) => cluesFor(peak, wrong, false, 'Mount Rainier, or Tahoma, is icy.').map((c) => c.label);
+  assert.deepEqual(labels(0), ['TODAY']);
+  assert.deepEqual(labels(1), ['TODAY', 'COUNTRY']);
+  assert.deepEqual(labels(2), ['TODAY', 'COUNTRY', 'REGION', 'HEIGHT']);
+  assert.deepEqual(labels(3), ['TODAY', 'COUNTRY', 'REGION', 'HEIGHT', 'CLUE']);
+  assert.deepEqual(labels(5).at(-1), 'NAME');
+  assert.equal(cluesFor(peak, 3, false, 'Mount Rainier, or Tahoma, is icy.').find((c) => c.label === 'CLUE')!.value, 'this place, or this place, is icy.');
+  assert.ok(!cluesFor(peak, 0, true, 'x').some((c) => c.label === 'NAME'));
+  const falls: SummitPlace = { id: 'f', name: 'Victoria Falls', elevationM: null, region: '', country: 'Zambia', kind: 'waterfall' };
+  assert.equal(cluesFor(falls, 0, false)[0]!.value, 'A waterfall');
+  assert.ok(!cluesFor(falls, 2, false).some((c) => c.label === 'HEIGHT' || c.label === 'REGION'));
+  assert.equal(nameShape('Victoria Falls'), 'V… · 2 words');
+  assert.equal(nameShape('Mount Elbrus'), 'Mount E… · 2 words');
+  assert.equal(nameShape('K2'), 'K… · 1 word');
+});
+
+test('elevation hints only compare peak to peak', () => {
+  const peak: SummitPlace = { id: 'mount-rainier', name: 'Mount Rainier', elevationM: 4392, region: '', country: 'USA' };
+  const falls: SummitPlace = { id: 'f', name: 'Falls', elevationM: null, region: '', country: 'USA', kind: 'waterfall', coords: [47, -121] };
+  assert.equal(hintFor(falls, peak).elevationFt, null);
+  assert.equal(hintFor(peak, falls).sameKind, false);
+  assert.ok(hintFor(falls, peak).miles > 0);
 });
 
 test('regionWindow shrinks with each miss and builds a Mapbox URL when token is present', () => {
-  const w0 = regionWindow('2026-11-28', 'mount-rainier', 0, false)!;
-  const w3 = regionWindow('2026-11-28', 'mount-rainier', 3, false)!;
-  const wDone = regionWindow('2026-11-28', 'mount-rainier', 3, true)!;
+  const rainier: SummitPlace = { id: 'mount-rainier', name: 'Mount Rainier', elevationM: 4392, region: '', country: 'USA' };
+  const w0 = regionWindow('2026-11-28', rainier, 0, false)!;
+  const w3 = regionWindow('2026-11-28', rainier, 3, false)!;
+  const wDone = regionWindow('2026-11-28', rainier, 3, true)!;
   assert.ok(w0.radiusMiles > w3.radiusMiles);
   assert.ok(w3.zoom > w0.zoom);
   assert.equal(wDone.radiusMiles, 0);

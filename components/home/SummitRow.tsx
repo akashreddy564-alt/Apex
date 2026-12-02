@@ -5,9 +5,8 @@ import { Text, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
-import { HERO_PHOTOS } from '@/data/heroPhotos';
 import { useColors } from '@/hooks/useColors';
-import { useSummitDay, useTodaySummit } from '@/hooks/useSummit';
+import { summitPhoto, useSummitDay, useTodaySummit } from '@/hooks/useSummit';
 import { MAX_GUESSES, puzzleNumber } from '@/lib/summit';
 import { cardStyle, fonts, numericStyle } from '@/theme/tokens';
 
@@ -17,7 +16,7 @@ function Thumb({ done }: { done: boolean }) {
   const { answer } = useTodaySummit();
   return (
     <View style={{ width: 40, height: 40, borderRadius: 12, overflow: 'hidden', backgroundColor: c.raised, alignItems: 'center', justifyContent: 'center' }}>
-      <Image source={HERO_PHOTOS[answer.id]} style={{ position: 'absolute', width: 40, height: 40 }} contentFit="cover" blurRadius={done ? 0 : 14} accessible={false} />
+      <Image source={summitPhoto(answer.id)} style={{ position: 'absolute', width: 40, height: 40 }} contentFit="cover" blurRadius={done ? 0 : 14} accessible={false} />
       {!done ? <Mountain size={18} strokeWidth={2} color="#F4F1EA" /> : null}
     </View>
   );
@@ -26,7 +25,7 @@ function Thumb({ done }: { done: boolean }) {
 /**
  * Today's Summit on Home: the mystery photo as a wide, blurred banner with
  * the question over it, your guesses so far and your streak. Once played,
- * the mountain shows sharp with your score.
+ * the landmark shows sharp with your score.
  */
 export function SummitRow() {
   const c = useColors();
@@ -35,7 +34,7 @@ export function SummitRow() {
   const { data } = useSummitDay(today);
   const done = state !== 'playing';
   const friends = (data ?? []).filter((r) => !r.isMe).length;
-  const title = state === 'won' ? answer.name : state === 'lost' ? answer.name : 'Can you name this mountain?';
+  const title = state === 'won' ? answer.name : state === 'lost' ? answer.name : 'Can you name this landmark?';
   const line =
     state === 'won'
       ? `Got it in ${guesses.length}`
@@ -53,7 +52,7 @@ export function SummitRow() {
       style={{ marginHorizontal: 16, marginTop: 12, height: 168, borderRadius: 20, overflow: 'hidden', backgroundColor: c.raised }}
     >
       <Image
-        source={HERO_PHOTOS[answer.id]}
+        source={summitPhoto(answer.id)}
         style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, transform: [{ scale: done ? 1 : 1.9 }] }}
         contentFit="cover"
         blurRadius={done ? 0 : 9}
