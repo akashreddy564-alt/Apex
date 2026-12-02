@@ -54,3 +54,7 @@ coverage/
 
 # Local Claude launch config
 .claude/launch.json
+
+# launchpad: env files hold keys, so they stay out of git (templates stay in)
+.env.*
+!.env.example

@@ -1,0 +1,66 @@
+# launchpad:generated c39476d4e82691f9 — edits here are preserved, but re-running `apply` will tell you they exist
+name: Build Apex on EAS (iOS)
+
+# EAS Build builds and signs this app on Expo's machines, with the credentials
+# EAS keeps. This job asks for the build and WAITS for its result on a Linux
+# runner, so the run is green only when the build is — `--no-wait` would be
+# cheaper, and would report success for a build that has not happened yet.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'main'
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  eas:
+    runs-on: ubuntu-latest
+    # A free-plan build waits in a low-priority queue before it runs.
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+
+      # Fail here, by name, rather than halfway through a sign-in error.
+      - name: Check the Expo access token
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error title=No Expo token::EXPO_TOKEN is not set, so EAS cannot build. Store it with \`launchpad secret set expo_token\`, run \`launchpad secrets\`, then re-run."
+            exit 1
+          fi
+
+      # EAS CLI evaluates the app config (app.json / app.config.*) here, so the
+      # app's own dependencies have to be installed first.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22.13.0'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install JavaScript dependencies
+        working-directory: .
+        run: npm ci
+
+      - uses: expo/expo-github-action@v9
+        with:
+          eas-version: 24.9.0
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # Build numbers are EAS's: `cli.appVersionSource: "remote"` in eas.json, so
+      # every build gets the next one on Expo's servers and no two collide.
+      - name: Build on EAS
+        working-directory: .
+        run: |
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            # A release tag: the store build, in TestFlight like every build. Sending it to App Store review is yours, in App Store Connect.
+            eas build --platform ios --profile production --non-interactive --auto-submit
+          else
+            # Anything else goes to TestFlight too: the store build, submitted by EAS with the App Store Connect key it keeps.
+            eas build --platform ios --profile production --non-interactive --auto-submit
+          fi
+
