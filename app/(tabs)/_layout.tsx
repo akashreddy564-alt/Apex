@@ -8,7 +8,7 @@ import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabBarGlass } from '@/components/motion/TabBarGlass';
-import { GlassTabBar, TabPill } from '@/components/motion/TabPill';
+import { GlassTabBar, noteTabPress, TabPill } from '@/components/motion/TabPill';
 import { TabIcon } from '@/components/TabIcon';
 import { useColors } from '@/hooks/useColors';
 import { NativeTabsContext } from '@/hooks/useTabBarInset';
@@ -63,6 +63,10 @@ function JsTabsLayout() {
         sceneStyle: { backgroundColor: c.bg },
         // Tabs are peers: screens cut, and only the pill moves. Its landing carries the haptic.
         animation: 'none',
+      }}
+      screenListeners={{
+        // Marks the switch as the user's, so the pill's landing haptic fires (taps and drags both emit this).
+        tabPress: noteTabPress,
       }}
     >
       <Tabs.Screen

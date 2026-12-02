@@ -59,6 +59,14 @@ type PillState = {
 
 const PillContext = createContext<PillState | null>(null);
 
+/** When the user last pressed a tab. Only their switches buzz; code-driven ones (the tour, Start a hike) land silently. */
+let lastTabPress = 0;
+
+/** Call from the tabs' `tabPress` listener. */
+export function noteTabPress(): void {
+  lastTabPress = Date.now();
+}
+
 /** The `tabBar` for the JS tabs: the stock bar, plus the pill and a drag. */
 export function GlassTabBar(props: BottomTabBarProps) {
   const { state, navigation } = props;
@@ -95,8 +103,9 @@ export function GlassTabBar(props: BottomTabBarProps) {
       if (w <= 0) return;
       const to = pillEdges(row(w), index);
       goal.set(index);
+      const byUser = Date.now() - lastTabPress < 600;
       if (reduceMotion) {
-        armed.set(true);
+        armed.set(byUser);
         left.set(to.left);
         right.set(to.right);
         return;
@@ -104,7 +113,7 @@ export function GlassTabBar(props: BottomTabBarProps) {
       const goingRight = to.left > left.get();
       if (to.left === left.get() && to.right === right.get()) return;
       dir.set(goingRight ? 1 : -1);
-      armed.set(true);
+      armed.set(byUser);
       left.set(withSpring(to.left, goingRight ? TRAIL : LEAD));
       right.set(withSpring(to.right, goingRight ? LEAD : TRAIL));
     },
@@ -136,11 +145,13 @@ export function GlassTabBar(props: BottomTabBarProps) {
     (index: number) => {
       const s = latest.current;
       const route = s.routes[index];
-      if (!route) return;
+      // Back where it started: the pill is already springing home. A tabPress
+      // here would read as a re-tap and scroll the screen to the top.
+      if (!route || index === s.index) return;
       const event = navigation.emit({ type: 'tabPress', target: route.key, canPreventDefault: true });
-      if (index !== s.index && !event.defaultPrevented) {
+      if (!event.defaultPrevented) {
         navigation.dispatch({ ...CommonActions.navigate(route), target: s.key });
-      } else if (index !== s.index) {
+      } else {
         // Refused: go back to the tab that's still focused.
         moveTo(s.index);
       }
