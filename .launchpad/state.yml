@@ -1,0 +1,49 @@
+# .launchpad/state.yml — auto-generated; do not hand-edit. launchpad's record of this app: what it ships,
+# how it is wired, and every decision (who decided, when). `launchpad undo` reverses its last write.
+schema: 2
+project: Apex
+surfaces:
+  - id: ios
+    archetype: ios
+    status: wired
+    evidence:
+      - Expo detected
+    confidence: high
+    framework: expo
+    eas:
+      - "eas.json (build profiles: development, preview, production, simulator)"
+    bundleId: com.apex.trails
+    bundleIdFrom: app.json
+    config:
+      appName: Apex
+      teamId: 3XZU4C2F23
+      testBranch: main
+      framework: expo
+      scheme: Apex
+      bundleId: com.apex.trails
+      workdir: .
+      build:
+        provider: eas
+  - id: android
+    archetype: android
+    status: pending
+    evidence:
+      - Expo detected
+    confidence: high
+    framework: expo
+    eas:
+      - "eas.json (build profiles: development, preview, production, simulator)"
+pipelines:
+  - kind: github-actions
+    path: .github/workflows/ci.yml
+    disposition: leave-alone
+credentialsRequired:
+  - expo_token
+ecosystem: Node package
+repository:
+  visibility: public
+decisions:
+  ask:will-it-charge:
+    value: no
+    by: you
+    at: 2026-12-02
