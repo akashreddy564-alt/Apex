@@ -1,7 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="100%" height="100%">
-  <rect width="1000" height="1000" fill="#0C0E0D"/><defs><mask id="k" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
-      <rect width="1000" height="1000" fill="#fff"/><path d="M310 300 L500 612 L690 300" fill="none" stroke="#000" stroke-width="108" stroke-linecap="round" stroke-linejoin="round" /></mask></defs>
-  <g transform="translate(500 500) scale(0.82) translate(-500 -500)">
-    <path d="M409.87179487179486 464 L500 316 L590.1282051282051 464" fill="none" stroke="#8FBF98" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" mask="url(#k)"/>
-    <path d="M150 700 L310 300 L500 612 L690 300 L850 700" fill="none" stroke="#EDE6D6" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" />
-  </g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2A2F45"/><stop offset="0.62" stop-color="#C77A5E"/><stop offset="1" stop-color="#E7B98A"/></linearGradient></defs><rect width="1000" height="1000" fill="url(#sky)"/><g transform="translate(206.3799283154122 360.2939068100359) scale(1.146953405017921)"><path d="M289.1286044718581 200.49344641480337 L340 108 L384.16582914572865 188.30150753768845" fill="none" stroke="#9CC7A4" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/><path d="M0 275 L163 0 L336 275 L436 95 L512 275" fill="none" stroke="#FFF8EC" stroke-width="46" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
