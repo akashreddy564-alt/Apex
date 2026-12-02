@@ -47,3 +47,7 @@ decisions:
     value: no
     by: you
     at: 2026-12-02
+  eas-asc-key:ios:
+    value: acknowledged
+    by: you
+    at: 2026-12-02

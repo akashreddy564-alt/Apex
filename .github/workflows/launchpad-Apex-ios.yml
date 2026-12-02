@@ -1,4 +1,4 @@
-# launchpad:generated 0bed0fe3ba93e34a — edits here are preserved, but re-running `apply` will tell you they exist
+# launchpad:generated c39476d4e82691f9 — edits here are preserved, but re-running `apply` will tell you they exist
 name: Build Apex on EAS (iOS)
 
 # EAS Build builds and signs this app on Expo's machines, with the credentials
@@ -57,10 +57,10 @@ jobs:
         working-directory: .
         run: |
           if [ "$GITHUB_REF_TYPE" = "tag" ]; then
-            # A release tag: the store build. Submitting it is yours (`eas submit`), or `build.submit: true`.
-            eas build --platform ios --profile production --non-interactive
+            # A release tag: the store build, in TestFlight like every build. Sending it to App Store review is yours, in App Store Connect.
+            eas build --platform ios --profile production --non-interactive --auto-submit
           else
-            # Anything else is a tester build: an install link on expo.dev.
-            eas build --platform ios --profile preview --non-interactive
+            # Anything else goes to TestFlight too: the store build, submitted by EAS with the App Store Connect key it keeps.
+            eas build --platform ios --profile production --non-interactive --auto-submit
           fi
 
