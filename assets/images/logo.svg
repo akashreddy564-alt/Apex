@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="100%" height="100%">
+  <rect width="1000" height="1000" fill="#0C0E0D"/><defs><mask id="k" maskUnits="userSpaceOnUse" x="0" y="0" width="1000" height="1000">
+      <rect width="1000" height="1000" fill="#fff"/><path d="M310 300 L500 612 L690 300" fill="none" stroke="#000" stroke-width="108" stroke-linecap="round" stroke-linejoin="round" /></mask></defs>
+  <g transform="translate(500 500) scale(0.82) translate(-500 -500)">
+    <path d="M409.87179487179486 464 L500 316 L590.1282051282051 464" fill="none" stroke="#8FBF98" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" mask="url(#k)"/>
+    <path d="M150 700 L310 300 L500 612 L690 300 L850 700" fill="none" stroke="#EDE6D6" stroke-width="68" stroke-linecap="round" stroke-linejoin="round" />
+  </g></svg>
