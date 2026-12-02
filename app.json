@@ -76,7 +76,7 @@
           "locationWhenInUsePermission": "Apex records your hike's route while you're recording, including with the screen off. Your location isn't used at any other time.",
           "locationAlwaysAndWhenInUsePermission": "Apex records your hike's route while you're recording, including with the screen off. Your location isn't used at any other time.",
           "locationAlwaysPermission": "Apex records your hike's route while you're recording, including with the screen off. Your location isn't used at any other time.",
-          "motionUsagePermission": false,
+          "motionUsagePermission": "Apex records hikes with location only and doesn't use motion data. This entry is required by the location system Apex is built on.",
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": true
