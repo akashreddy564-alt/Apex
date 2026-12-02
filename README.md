@@ -70,7 +70,7 @@ EXPO_PUBLIC_MAPBOX_TOKEN=your-mapbox-token
 
 Without these, Apex runs locally on-device: trails, logs, and rankings stay local, and Home/Social prompt for an account.
 
-With Supabase configured, run every migration in [`supabase/migrations/`](supabase/migrations/) (`001`–`035`) in order, then run [`supabase/checks/migration_status.sql`](supabase/checks/migration_status.sql) (all 39 checks should return `true`). See [`docs/social-setup.md`](docs/social-setup.md) and [`docs/security.md`](docs/security.md).
+With Supabase configured, run every migration in [`supabase/migrations/`](supabase/migrations/) (`001`–`035` and `037`) in order, then run [`supabase/checks/migration_status.sql`](supabase/checks/migration_status.sql) (all 40 checks should return `true`). See [`docs/social-setup.md`](docs/social-setup.md) and [`docs/security.md`](docs/security.md).
 
 ## Checks
 

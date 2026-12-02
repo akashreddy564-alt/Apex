@@ -13,8 +13,9 @@ Each social step adds a migration. You run them in the Supabase SQL Editor, the 
 | Launch gaps: schools and companies | `supabase/migrations/017_organizations.sql` | 016 |
 | Terms agreement | `supabase/migrations/018_terms.sql` | 017 |
 | Post-launch-prep & social polish | `supabase/migrations/019` – `035` | 018 |
+| Block public writes to spatial_ref_sys | `supabase/migrations/037_block_spatial_ref_sys_writes.sql` | 035 |
 
-Each is safe to run more than once. After running them, run `supabase/checks/migration_status.sql` and check that all 39 rows say `true`.
+Each is safe to run more than once. After running them, run `supabase/checks/migration_status.sql` and check that all 40 rows say `true`.
 
 ```bash
 pbcopy < supabase/migrations/009_profiles.sql
