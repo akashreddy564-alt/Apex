@@ -54,25 +54,90 @@ const STEPS = [
   { vs: "Mount Si", answer: "Not quite" },
 ] as const;
 
+/*
+ * The app's rank reveal (components/ranking/LeaderboardReveal.tsx): the new row
+ * opens, the launch-intro peak draws itself into the rank slot, fades, and the
+ * number takes its place. Geometry mirrors PEAK_SHAPE (the ridge) and SNOW_CAP
+ * in lib/peakIntro.ts; timings mirror PeakMark.
+ */
+const PEAK_RIDGE = "M-50 100 L36 -12 L50 8 L130 100";
+const PEAK_SNOW = "M36 -12 L50 8 L57 16 L48 13 L40 22 L30 13 L21 20 L13 18";
+const OUT_CUBIC = [0.33, 1, 0.68, 1] as const;
+/** The row settles first, then the peak starts. */
+const PEAK_DELAY_MS = 260;
+/** Ridge 640ms; the fade starts at 720ms and lasts 220ms. The number waits for it. */
+const PEAK_GONE_MS = 720 + 220;
+
+function PeakMark({ height = 26 }: { height?: number }) {
+  return (
+    <motion.svg
+      animate={{ opacity: 0 }}
+      aria-hidden
+      className="pointer-events-none absolute top-1/2 left-0 -translate-y-1/2 overflow-visible"
+      height={height}
+      initial={{ opacity: 1 }}
+      transition={{ delay: (PEAK_DELAY_MS + 720) / 1000, duration: 0.22 }}
+      viewBox="-54 -18 188 124"
+      width={(height * 180) / 112}
+    >
+      <motion.path
+        animate={{ pathLength: 1 }}
+        d={PEAK_RIDGE}
+        fill="none"
+        initial={{ pathLength: 0 }}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={11}
+        transition={{ delay: PEAK_DELAY_MS / 1000, duration: 0.64, ease: OUT_CUBIC }}
+      />
+      <motion.path
+        animate={{ pathLength: 1 }}
+        d={PEAK_SNOW}
+        fill="none"
+        initial={{ pathLength: 0 }}
+        stroke="currentColor"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        strokeWidth={8}
+        transition={{ delay: (PEAK_DELAY_MS + 400) / 1000, duration: 0.36, ease: OUT_CUBIC }}
+      />
+    </motion.svg>
+  );
+}
+
 export function Rank() {
   const reduce = useReducedMotion();
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { margin: "-20% 0px" });
   const [step, setStep] = useState(reduce ? STEPS.length + 1 : 0);
   const [open, setOpen] = useState<Trail | null>(null);
+  // Whether the peak has finished and handed the new row's rank slot to the number.
+  const [landed, setLanded] = useState(false);
 
   useEffect(() => {
     if (!inView || reduce || open) return;
     const id = window.setTimeout(() => {
       const next = step >= STEPS.length + 2 ? 0 : step + 1;
       if (next >= 1 && next <= STEPS.length) sfx("select");
-      if (next === STEPS.length + 1) sfx("success");
+      if (next === 0) setLanded(false);
       setStep(next);
     }, step === 0 ? 900 : 1700);
     return () => window.clearTimeout(id);
   }, [inView, reduce, step, open]);
 
   const placed = step > STEPS.length;
+  const rankOn = !!reduce || (placed && landed);
+
+  useEffect(() => {
+    if (!placed || reduce) return;
+    const id = window.setTimeout(() => {
+      setLanded(true);
+      sfx("success");
+    }, PEAK_DELAY_MS + PEAK_GONE_MS);
+    return () => window.clearTimeout(id);
+  }, [placed, reduce]);
+
   const list = placed ? [BASE[0], NEW, ...BASE.slice(1)] : BASE;
   const asking = !placed && step > 0 ? STEPS[step - 1] : null;
 
@@ -168,9 +233,13 @@ export function Rank() {
                       className="absolute inset-0 flex items-center gap-3 rounded-2xl border border-line border-dashed px-5 text-[15px] text-muted-ink"
                       exit={{ opacity: 0 }}
                       initial={{ opacity: 0 }}
-                      key={placed ? "placed" : "idle"}
+                      key={placed ? (rankOn ? "placed" : "placing") : "idle"}
                     >
-                      {placed ? (
+                      {placed && !rankOn ? (
+                        <>
+                          <span className="size-2 animate-pulse rounded-full bg-streak" /> Finding its place…
+                        </>
+                      ) : placed ? (
                         <>
                           <span className="size-2 rounded-full bg-streak" /> {NEW} lands at <b className="text-ink">#2</b>
                         </>
@@ -207,11 +276,16 @@ export function Rank() {
                           }}
                           type="button"
                         >
-                        <motion.span
-                          className={`w-7 font-display font-extrabold text-2xl tabular-nums ${i === 0 ? "text-streak" : "text-ink"}`}
-                          layout="position"
-                        >
-                          {i + 1}
+                        <motion.span className="relative w-7 text-ink" layout="position">
+                          <motion.span
+                            animate={{ opacity: !fresh || rankOn ? 1 : 0 }}
+                            className={`block font-display font-extrabold text-2xl tabular-nums ${i === 0 ? "text-streak" : "text-ink"}`}
+                            initial={false}
+                            transition={{ duration: 0.18 }}
+                          >
+                            {i + 1}
+                          </motion.span>
+                          {fresh && !rankOn ? <PeakMark /> : null}
                         </motion.span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-semibold text-[15px] text-ink">{name}</span>
