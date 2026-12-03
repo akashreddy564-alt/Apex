@@ -4,6 +4,7 @@ import { motion, useReducedMotion, useScroll, useSpring, useTransform } from "mo
 import { type ReactNode, useRef, useState } from "react";
 
 import AttractButton from "@/components/kokonutui/attract-button";
+import { openAppStore } from "@/lib/appStore";
 import SplitFlapText from "@/components/kokonutui/split-flap-text";
 import TopoBackground from "@/components/kokonutui/topo-background";
 
@@ -82,7 +83,10 @@ export function Hero() {
             >
               <AttractButton
                 className="press h-14 min-w-0 gap-2.5 rounded-full bg-ink px-7 text-[15px] text-paper hover:bg-ink-2"
-                onClick={() => sfx("press")}
+                onClick={() => {
+                sfx("press");
+                openAppStore();
+              }}
                 containerClassName="w-full sm:w-auto [&_canvas]:text-climb [&>button]:w-full sm:[&>button]:w-auto"
                 radius={80}
               >
