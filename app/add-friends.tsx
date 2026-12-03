@@ -9,6 +9,7 @@ import { RelationButton } from '@/components/social/RelationButton';
 import { SignInGate } from '@/components/social/SignInGate';
 import { useColors } from '@/hooks/useColors';
 import { useFriendships, usePeopleSearch } from '@/hooks/useFriends';
+import { withStoreLink } from '@/lib/appStore';
 import { friendInvitePath } from '@/lib/friends';
 import type { Profile } from '@/lib/profile';
 import { fonts } from '@/theme/tokens';
@@ -72,7 +73,7 @@ function Invite({ profile }: { profile: Profile }) {
   const link = Linking.createURL(friendInvitePath(profile.id));
   const share = () => {
     void Share.share({
-      message: `Add me on Apex: I'm @${profile.username}. ${link}`,
+      message: withStoreLink(`Add me on Apex: I'm @${profile.username}. ${link}`),
     });
   };
   return (
