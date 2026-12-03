@@ -12,6 +12,19 @@ on:
       - 'main'
     tags:
       - 'v*'
+    # Changes that never reach the app binary don't need a new iOS build.
+    # (GitHub skips path filters for tag pushes, so a v* tag always builds.)
+    paths-ignore:
+      - 'site/**'
+      - 'docs/**'
+      - 'supabase/**'
+      - 'tests/**'
+      - '.launchpad/**'
+      - '.claude/**'
+      - '.vscode/**'
+      - '**/*.md'
+      - '.cursorrules'
+      - '.github/**'
 
 permissions:
   contents: read
