@@ -77,20 +77,19 @@ const CARDS = SCREENS.map((screen, k) => ({ screen, slot: RING[ORDER[k].i], stop
 /**
  * Scroll progress → turn. Each screen gets an equal share of the scroll: it
  * holds square to you for the first part, then the ring eases on to the next.
- * After the last screen the ring comes round to the first again (360°) and
- * the page lets go.
+ * The page lets go while the last screen holds; the ring doesn't come round
+ * to the first screen again, which only made the section longer.
  */
 const HOLD = 0.42;
-const SPAN = 0.96;
+/** One screen's share of the scroll: seven moves, and a hold on each screen. */
+const SHARE = 1 / (STOPS.length - 1 + HOLD);
 const KEYS: number[] = [];
 const ANGLES: number[] = [];
 STOPS.forEach((stop, k) => {
-  const c = (k / STOPS.length) * SPAN;
-  KEYS.push(c, c + (HOLD / STOPS.length) * SPAN);
+  const c = k * SHARE;
+  KEYS.push(c, Math.min(1, c + HOLD * SHARE));
   ANGLES.push(stop, stop);
 });
-KEYS.push(SPAN, 1);
-ANGLES.push(360, 360);
 const EASES = KEYS.slice(1).map((_, k) => (k % 2 === 0 ? (t: number) => t : easeInOut));
 
 /** How far into focus a card is, 0–1, from how far it is from square to you. */
@@ -207,9 +206,9 @@ function Ring({ spin }: { spin: MotionValue<number> }) {
 }
 
 /**
- * Pinned while you scroll: the screens ride a tilted 3D ring that turns once,
- * 0 → 360°, with the scroll, stopping on each screen in turn so it can square
- * up and come forward. When the turn is done the page lets go.
+ * Pinned while you scroll: the screens ride a tilted 3D ring that turns with
+ * the scroll, stopping on each screen in turn so it can square
+ * up and come forward. The page lets go on the last screen.
  */
 export function Gallery() {
   const ref = useRef<HTMLElement>(null);
@@ -222,7 +221,7 @@ export function Gallery() {
   const still = useMotionValue(0);
   // Directly on the scroll position. A spring lags the ring and keeps animating after the flick.
   const spin = reduce ? still : turn;
-  const bar = useTransform(scrollYProgress, [0, SPAN], [0, 1], { clamp: true });
+  const bar = useTransform(scrollYProgress, [0, 1], [0, 1], { clamp: true });
   const [front, setFront] = useState(0);
   useMotionValueEvent(turn, "change", (deg) => {
     const next = frontCard(deg);
@@ -280,7 +279,7 @@ export function Gallery() {
   }
 
   return (
-    <section className="relative bg-paper" id="screens" ref={ref} style={{ height: "640svh" }}>
+    <section className="relative bg-paper" id="screens" ref={ref} style={{ height: "580svh" }}>
       <div className="sticky top-0 flex h-[100svh] flex-col overflow-hidden">{body}</div>
     </section>
   );
