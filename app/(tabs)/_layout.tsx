@@ -44,7 +44,7 @@ function JsTabsLayout() {
         tabBarStyle: tabBarStyle(c, false, insets.bottom),
         // Liquid Glass on iOS 26, frosted blur elsewhere. Content scrolls under it; tab screens pad by its height.
         tabBarBackground: () => <TabBarGlass />,
-        tabBarActiveTintColor: c.fg,
+        tabBarActiveTintColor: c.accent,
         tabBarInactiveTintColor: c.fgFaint,
         headerShown: false,
         tabBarLabelStyle: {
@@ -113,8 +113,8 @@ function NativeTabsLayout() {
   return (
     <NativeTabsContext.Provider value>
       <NativeTabs
-        tintColor={c.fg}
-        iconColor={{ default: c.fgFaint, selected: c.fg }}
+        tintColor={c.accent}
+        iconColor={{ default: c.fgFaint, selected: c.accent }}
         labelStyle={{ fontFamily: fonts.uiMedium, fontSize: 11 }}
         minimizeBehavior="onScrollDown"
         // No blurEffect or background: setting either swaps iOS 26 Liquid Glass for the old blur.

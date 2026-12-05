@@ -28,6 +28,7 @@ import { useAuthLinks } from '@/hooks/useAuthLinks';
 import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useHomeTour } from '@/hooks/useHomeTour';
 import { HomeTour } from '@/components/tour/HomeTour';
+import { FirstAscentReveal } from '@/components/profile/FirstAscentReveal';
 import { useOpeningPlace } from '@/hooks/useOpeningPlace';
 import { useMyProfile } from '@/hooks/useProfile';
 import { usePrefetchFeed } from '@/hooks/useFeed';
@@ -241,6 +242,8 @@ export default function RootLayout() {
               />
             ) : null}
             {tour.show ? <HomeTour onDone={tour.done} /> : null}
+            {/* First 100 hikers: their number's one-time reveal, once nothing else is on screen. */}
+            <FirstAscentReveal blocked={tour.show || onboarding || (opening.status === 'show' && !openingDone)} />
             {/* Takes over from the splash once it hides, then opens onto the photo above. */}
             {opening.status === 'show' && !introDone ? (
               <PeakIntro play={fontsSettled && openingSettled && !onboarding} onDone={onIntroDone} />
