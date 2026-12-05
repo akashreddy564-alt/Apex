@@ -3,8 +3,7 @@ import { useRouter } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 
-import { Alpenglow } from '@/components/motion/Alpenglow';
-import { Eyebrow, Skeleton } from '@/components/motion';
+import { ContourTexture, Eyebrow, Skeleton } from '@/components/motion';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
 import { profileKey, useMyProfile } from '@/hooks/useProfile';
@@ -23,8 +22,10 @@ export function GateCard({ eyebrow, title, body, children }: { eyebrow: string; 
       }
       style={[cardStyle(c), { marginHorizontal: 16, marginTop: 24, overflow: 'hidden', paddingTop: 28 }]}
     >
-      {/* Sized to the card: a low ridge glow along its top, like the screen headers. */}
-      {size.width > 0 && size.height > 0 ? <Alpenglow seed={`gate-${eyebrow}`} width={size.width} height={Math.min(140, size.height)} /> : null}
+      {/* Sized to the card, so the rings run off its edges instead of stopping at a line. */}
+      {size.width > 0 && size.height > 0 ? (
+        <ContourTexture seed={`gate-${eyebrow}`} width={size.width} height={size.height} opacity={0.8} />
+      ) : null}
       <Eyebrow>{eyebrow}</Eyebrow>
       <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 22, lineHeight: 26, marginTop: 8 }}>{title}</Text>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 6, lineHeight: 21 }}>

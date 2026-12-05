@@ -79,8 +79,9 @@ export function FirstAscentReveal({ blocked }: { blocked: boolean }) {
   useEffect(() => {
     if (!uid || n == null || seen !== false || blocked || open) return;
     const t = setTimeout(() => {
+      // Seen once it starts, here and on disk, so closing it (or leaving halfway) never replays it.
+      setSeen(true);
       setOpen(true);
-      // Seen once it starts, so leaving halfway doesn't replay it.
       void AsyncStorage.setItem(seenKey(uid), '1').catch(() => undefined);
     }, 700);
     return () => clearTimeout(t);
