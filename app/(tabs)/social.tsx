@@ -5,7 +5,8 @@ import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-na
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Alpenglow } from '@/components/motion/Alpenglow';
+import { TopoHeader } from '@/components/motion/TopoHeader';
+import { withAlpha } from '@/theme/color';
 
 import { GroupsSection } from '@/components/groups/GroupsSection';
 import { FriendsBoard } from '@/components/social/FriendsBoard';
@@ -133,7 +134,7 @@ export default function SocialScreen() {
       className="flex-1 bg-bg"
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
-      <Alpenglow seed="social" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} />
+      <TopoHeader seed="social" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} color={withAlpha(c.climb, 0.28)} />
       <Text className="px-4" maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>
         Social
       </Text>

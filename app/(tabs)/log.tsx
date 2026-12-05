@@ -20,7 +20,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { StreakGrid } from '@/components/craft/StreakGrid';
 import { SummitRegister } from '@/components/craft/SummitRegister';
 import { Eyebrow, haptics, SlideToStart } from '@/components/motion';
-import { Alpenglow } from '@/components/motion/Alpenglow';
+import { TopoHeader } from '@/components/motion/TopoHeader';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
 import { useTourTarget } from '@/hooks/useTourTarget';
@@ -633,7 +633,7 @@ export default function LogScreen() {
   return (
     <>
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + 12 }}>
-      <Alpenglow seed="log" width={screenWidth} height={CONTOUR_H} scrollY={logScrollY} fixed />
+      <TopoHeader seed="log" width={screenWidth} height={CONTOUR_H} scrollY={logScrollY} fixed color={withAlpha(c.climb, 0.28)} />
       <Animated.ScrollView ref={scroll} onScroll={onLogScroll} scrollEventThrottle={16} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
         <LogHeader
           view={view}

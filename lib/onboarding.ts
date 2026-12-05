@@ -58,6 +58,5 @@ export function parseOnboarding(raw: unknown): OnboardingAnswers {
 }
 
 /** Steps in order. The last one is sign-up, which can always be skipped. */
-/** `plan` plays back the answers as a plan before sign-up, so the questions feel like they built something. */
-export const ONBOARDING_STEPS = ['distance', 'goal', 'interests', 'plan', 'account'] as const;
+export const ONBOARDING_STEPS = ['distance', 'goal', 'interests', 'account'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];

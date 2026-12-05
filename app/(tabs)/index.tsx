@@ -28,7 +28,8 @@ import { useMyProfile } from '@/hooks/useProfile';
 import { caughtUpIndex, fetchComments, type FeedPost } from '@/lib/feed';
 import { fonts, tabletColumn } from '@/theme/tokens';
 import { riseIn, Skeleton } from '@/components/motion';
-import { Alpenglow } from '@/components/motion/Alpenglow';
+import { TopoHeader } from '@/components/motion/TopoHeader';
+import { withAlpha } from '@/theme/color';
 
 /** Coming back to Home refetches when the feed is older than this. */
 const STALE_ON_FOCUS_MS = 30_000;
@@ -238,7 +239,7 @@ function Feed() {
       ItemSeparatorComponent={() => <View className="mx-4 h-px bg-raised" />}
       ListHeaderComponent={
         <View>
-          <HeaderGlow scrollY={scrollY} />
+          <HeaderContours scrollY={scrollY} />
           <Header />
           <WeekHero tourTarget />
           <StartHikeCard />
@@ -274,11 +275,12 @@ function Feed() {
   );
 }
 
-/** The alpenglow ridges behind the top of Home. They stretch on pull-down and drift as you scroll. */
-function HeaderGlow({ scrollY }: { scrollY: SharedValue<number> }) {
+/** Brown topo rings behind the top of Home, as on Log. They grow on pull-down and drift as you scroll. */
+function HeaderContours({ scrollY }: { scrollY: SharedValue<number> }) {
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  return <Alpenglow seed="home" width={width} height={330} top={-(insets.top + 12)} scrollY={scrollY} />;
+  return <TopoHeader seed="home" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} color={withAlpha(c.climb, 0.28)} />;
 }
 
 /**
@@ -306,7 +308,7 @@ export default function HomeScreen() {
       className="flex-1 bg-bg"
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
-      <HeaderGlow scrollY={scrollY} />
+      <HeaderContours scrollY={scrollY} />
       <Header />
       <WeekHero tourTarget />
       <StartHikeCard />

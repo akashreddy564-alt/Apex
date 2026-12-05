@@ -5,7 +5,8 @@ import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Alpenglow } from '@/components/motion/Alpenglow';
+import { TopoHeader } from '@/components/motion/TopoHeader';
+import { withAlpha } from '@/theme/color';
 
 import { PressScale } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
@@ -43,7 +44,7 @@ export default function ProfileScreen() {
       className="flex-1 bg-bg"
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
-      <Alpenglow seed="profile" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} />
+      <TopoHeader seed="profile" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} color={withAlpha(c.climb, 0.28)} />
       <View className="flex-row items-center justify-between px-4">
         <Text maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>Profile</Text>
         {/* 44 pt target in the corner the thumb reaches for "more". */}

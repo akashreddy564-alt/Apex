@@ -7,6 +7,10 @@ jest.mock('react-native-reanimated', () => {
   return { ...mock, useReducedMotion: () => true };
 });
 jest.mock('lucide-react-native', () => ({ Mountain: () => null }));
+jest.mock('@/components/motion', () => {
+  const { Pressable } = require('react-native');
+  return { haptics: { success() {}, select() {}, tapMedium() {} }, PressScale: Pressable };
+});
 jest.mock('@/hooks/useAuth', () => ({
   useAuth: () => ({ ready: true, session: { user: { id: 'me' } }, configured: false, email: null }),
 }));
@@ -72,5 +76,21 @@ it('stays away once seen', async () => {
     tree = create(<FirstAscentReveal blocked={false} />);
   });
   await settle();
+  expect(texts(tree)).toBe('');
+});
+
+it('stays closed after Wear it, even when time passes', async () => {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(<FirstAscentReveal blocked={false} />);
+  });
+  await settle(0);
+  await settle(800);
+  await settle(0);
+  expect(texts(tree)).toContain('#007');
+  const wear = tree.root.find((n) => n.props.accessibilityLabel === 'Wear it' && typeof n.props.onPress === 'function');
+  act(() => wear.props.onPress());
+  await settle(5000);
+  await settle(5000);
   expect(texts(tree)).toBe('');
 });
