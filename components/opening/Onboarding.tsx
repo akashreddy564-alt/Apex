@@ -48,7 +48,7 @@ function Progress({ index }: { index: number }) {
   return (
     <View style={{ flexDirection: 'row', gap: 6, flex: 1 }} accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`}>
       {STEPS.map((step, i) => (
-        <Segment key={step} done={i <= index} color={c.fg} track={c.raised} />
+        <Segment key={step} done={i <= index} color={c.accent} track={c.raised} />
       ))}
     </View>
   );
@@ -99,8 +99,8 @@ function ChoiceCard({ label, hint, selected, onPress }: { label: string; hint: s
         alignItems: 'center',
         borderRadius: 18,
         borderWidth: 1.5,
-        borderColor: selected ? c.fg : c.raised,
-        backgroundColor: selected ? c.surface : withAlpha(c.surface, 0.6),
+        borderColor: selected ? c.accent : c.raised,
+        backgroundColor: selected ? withAlpha(c.accent, 0.08) : withAlpha(c.surface, 0.6),
         paddingHorizontal: 18,
         paddingVertical: 16,
         gap: 14,
@@ -117,14 +117,14 @@ function ChoiceCard({ label, hint, selected, onPress }: { label: string; hint: s
           borderRadius: 13,
           borderWidth: selected ? 0 : 1.5,
           borderColor: c.borderStrong,
-          backgroundColor: selected ? c.fg : 'transparent',
+          backgroundColor: selected ? c.accent : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
         {selected ? (
           <Animated.View entering={FadeIn.duration(140)}>
-            <Check size={16} strokeWidth={2.6} color={c.bg} />
+            <Check size={16} strokeWidth={2.6} color={c.onAccent} />
           </Animated.View>
         ) : null}
       </View>
@@ -148,14 +148,14 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
       style={{
         borderRadius: 999,
         borderWidth: 1.5,
-        borderColor: selected ? c.fg : c.raised,
-        backgroundColor: selected ? c.fg : c.surface,
+        borderColor: selected ? c.accent : c.raised,
+        backgroundColor: selected ? c.accent : c.surface,
         paddingHorizontal: 16,
         minHeight: 44,
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: selected ? c.bg : c.fg2, fontFamily: fonts.uiMedium, fontSize: 15 }}>{label}</Text>
+      <Text style={{ color: selected ? c.onAccent : c.fg2, fontFamily: fonts.uiMedium, fontSize: 15 }}>{label}</Text>
     </PressScale>
   );
 }
