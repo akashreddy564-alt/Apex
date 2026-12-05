@@ -24,6 +24,7 @@ import {
 import { BUCKET_BANDS, BUCKETS, type Bucket } from '@/lib/ranking';
 import { yourTrailStats } from '@/lib/yourTrailStats';
 import { resolveRoute, routeSourceLabel } from '@/lib/routeSource';
+import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts, numericStyle, type Palette } from '@/theme/tokens';
 import type { ElevationSample, HikeLog, Trail } from '@/types/trail';
@@ -242,12 +243,14 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
     place(difficulty);
     if (arrived) markRankArrival(arrived);
     const more = Boolean(batch && batch.index < batch.total - 1);
+    const ranked = preview?.count ?? 0;
     reset();
     if (advance && more && batch) {
       batch.onAdvance();
       return;
     }
     onClose();
+    void maybeAskForReview(ranked);
   };
 
   const pick = (choice: 'challenger' | 'opponent' | 'too_close' | 'skip') => {

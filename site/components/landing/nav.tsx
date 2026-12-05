@@ -4,6 +4,8 @@ import { motion, useMotionValueEvent, useReducedMotion, useScroll } from "motion
 import { useState, useSyncExternalStore } from "react";
 
 import { AppleMark, Peak } from "./icons";
+import { APP_STORE_URL } from "@/lib/appStore";
+
 import { scrollToTarget } from "./smooth";
 import { onSoundChange, setSound, sfx, soundOn } from "./sound";
 
@@ -79,14 +81,14 @@ export function Nav() {
         </ul>
         <div className="flex items-center gap-1">
         <SoundToggle />
-        <button
+        <a
           className="press group flex h-11 items-center gap-2 rounded-full bg-ink px-4 font-medium text-[14px] text-paper"
+          href={APP_STORE_URL}
           onClick={() => sfx("press")}
-          type="button"
         >
           <AppleMark className="size-4 transition-transform duration-300 group-hover:-rotate-12" />
           Download now
-        </button>
+        </a>
         </div>
       </motion.nav>
     </motion.header>

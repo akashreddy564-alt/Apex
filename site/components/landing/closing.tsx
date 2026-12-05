@@ -4,6 +4,7 @@ import { motion, useReducedMotion, useScroll, useTransform } from "motion/react"
 import { useRef } from "react";
 
 import AttractButton from "@/components/kokonutui/attract-button";
+import { openAppStore } from "@/lib/appStore";
 import TopoBackground from "@/components/kokonutui/topo-background";
 
 import { AppleMark, Peak } from "./icons";
@@ -33,7 +34,10 @@ export function Closing() {
             <AttractButton
               className="press h-16 min-w-0 gap-3 rounded-full bg-paper px-9 font-semibold text-[17px] text-ink hover:bg-white"
               containerClassName="[&_canvas]:text-[#d9925e]"
-              onClick={() => sfx("press")}
+              onClick={() => {
+                sfx("press");
+                openAppStore();
+              }}
               radius={96}
             >
               <AppleMark className="size-5" />
