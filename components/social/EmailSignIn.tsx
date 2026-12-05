@@ -1,6 +1,6 @@
 import * as Linking from 'expo-linking';
 import { useState } from 'react';
-import { Pressable, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
@@ -167,7 +167,11 @@ export function EmailSignIn() {
       <View className="mt-4 flex-row gap-2">
         <TextInput
           value={code}
-          onChangeText={setCode}
+          onChangeText={(next) => {
+            setCode(next);
+            // The number pad has no Return key; put it away once the code is in.
+            if (next.replace(/\D/g, '').length >= 6) Keyboard.dismiss();
+          }}
           keyboardType="number-pad"
           textContentType="oneTimeCode"
           autoComplete="one-time-code"

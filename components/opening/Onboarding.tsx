@@ -1,9 +1,10 @@
-import { Check, Mountain } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { Check, Flame, Mountain, Sparkles, Target } from 'lucide-react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
+  FadeInDown,
   FadeInRight,
   FadeOut,
   useAnimatedStyle,
@@ -28,7 +29,7 @@ import {
   toggleInterest,
   type DistanceBand,
 } from '@/lib/onboarding';
-import { GOAL_PRESETS, toStored, type GoalMetric } from '@/lib/weeklyGoal';
+import { GOAL_PRESETS, toDisplay, toStored, type GoalMetric } from '@/lib/weeklyGoal';
 import { useGoal } from '@/stores/goalStore';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useOnboarding } from '@/stores/onboardingStore';
@@ -236,6 +237,54 @@ function InterestsStep() {
   );
 }
 
+/** One line of the plan; each lands a beat after the last. */
+function PlanRow({ i, icon, tone, title, body }: { i: number; icon: ReactNode; tone: string; title: string; body: string }) {
+  const c = useColors();
+  const reduceMotion = useReducedMotion();
+  return (
+    <Animated.View
+      entering={reduceMotion ? undefined : FadeInDown.delay(180 + i * 220).duration(380).easing(Easing.out(Easing.cubic))}
+      style={{ flexDirection: 'row', gap: 14, alignItems: 'center', borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised, padding: 16 }}
+    >
+      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: withAlpha(tone, 0.14), alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>{title}</Text>
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 2 }}>{body}</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+/** The payoff: the answers played back as a plan, then sign-up saves it. */
+function PlanStep() {
+  const c = useColors();
+  const metric = useGoal((s) => s.metric);
+  const target = useGoal((s) => s.target);
+  const interests = useOnboarding((s) => s.interests);
+  const shown = toDisplay(metric, target);
+  const goal = metric === 'distance' ? `${shown} mi a week` : `${Math.round(shown).toLocaleString('en-US')} ft of climb a week`;
+  const loves = interests.slice(0, 3).map((s) => s.toLowerCase());
+  useEffect(() => {
+    haptics.success();
+  }, []);
+  return (
+    <View style={{ gap: 24 }}>
+      <Title eyebrow="YOUR PLAN" title="Your hiking week is ready" body="Here’s what Apex set up from your answers." />
+      <View style={{ gap: 12 }}>
+        <PlanRow i={0} tone={c.climb} icon={<Target size={22} strokeWidth={2} color={c.climb} />} title={goal} body="Your ring on Home fills with every hike." />
+        <PlanRow
+          i={1}
+          tone={c.distance}
+          icon={<Sparkles size={22} strokeWidth={2} color={c.distance} />}
+          title={loves.length > 0 ? `Trails with ${loves.join(', ')}` : 'Trails picked for you'}
+          body="Popular trails near you, ranked by hikers like you."
+        />
+        <PlanRow i={2} tone={c.streak} icon={<Flame size={22} strokeWidth={2} color={c.streak} />} title="A weekly streak" body="Hike once a week to keep it going." />
+      </View>
+    </View>
+  );
+}
+
 function AccountStep() {
   return (
     <View style={{ gap: 8 }}>
@@ -299,6 +348,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       useGoal.getState().setMetric(metric);
       useGoal.getState().setTarget(toStored(metric, display));
     }
+    Keyboard.dismiss();
     if (index < STEPS.length - 1) {
       setIndex(index + 1);
       scroll.current?.scrollTo({ y: 0, animated: false });
@@ -333,7 +383,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </View>
         )}
         <Progress index={index} />
-        {step === 'account' ? (
+        {step === 'account' || step === 'plan' ? (
           // "Not now" at the bottom is the way out here; one exit, not two.
           <View style={{ width: 44 }} />
         ) : (
@@ -364,6 +414,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         style={{ flex: 1 }}
         contentContainerStyle={[tabletColumn, { paddingHorizontal: 20, paddingTop: 36, paddingBottom: 24 }]}
         keyboardShouldPersistTaps="handled"
+        // The number pad has no Return key: dragging the page puts it away.
+        keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
@@ -372,6 +424,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {step === 'distance' ? <DistanceStep /> : null}
           {step === 'goal' ? <GoalStep choice={goalChoice} /> : null}
           {step === 'interests' ? <InterestsStep /> : null}
+          {step === 'plan' ? <PlanStep /> : null}
           {step === 'account' ? <AccountStep /> : null}
         </Animated.View>
       </ScrollView>
@@ -392,7 +445,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         {step === 'account' ? (
           <SecondaryButton label="Not now" onPress={finish} />
         ) : (
-          <PrimaryButton label={step === 'interests' && interests.length === 0 ? 'Not sure yet' : 'Continue'} disabled={!canContinue} onPress={next} />
+          <PrimaryButton label={step === 'interests' && interests.length === 0 ? 'Not sure yet' : step === 'plan' ? 'Save my plan' : 'Continue'} disabled={!canContinue} onPress={next} />
         )}
       </View>
     </Animated.View>

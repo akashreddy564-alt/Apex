@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { haptics, PressScale, Skeleton } from '@/components/motion';
@@ -113,6 +113,7 @@ export default function UsernameScreen() {
       className="flex-1 bg-bg"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
     >
       <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 28, lineHeight: 32 }}>
         {profile ? 'Your profile' : 'Pick a username'}
@@ -183,7 +184,11 @@ export default function UsernameScreen() {
               to={0.98}
               accessibilityRole="button"
               accessibilityLabel={birthYear ? `Birth year ${birthYear}. Change` : 'Choose your birth year'}
-              onPress={() => ageSheet.current?.present()}
+              onPress={() => {
+                // The name keyboard would sit over the wheel.
+                Keyboard.dismiss();
+                ageSheet.current?.present();
+              }}
               style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, paddingHorizontal: 12, minHeight: 48 }}
             >
               <Text style={{ color: birthYear ? c.fg : c.fgFaint, fontFamily: fonts.ui, fontSize: 16 }}>
