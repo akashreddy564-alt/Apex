@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Anton, Bricolage_Grotesque } from "next/font/google";
+import { APP_STORE_ID } from "@/lib/appStore";
 import "./globals.css";
 
 const bricolage = Bricolage_Grotesque({
@@ -21,6 +22,8 @@ export const metadata: Metadata = {
     type: "website",
     images: [{ url: "/screens/light-07-trail-page.png", width: 780, height: 1688, alt: "The Apex trail page" }],
   },
+  // Safari on iPhone shows an "Open / Get" banner for Apex at the top of every page.
+  itunes: { appId: APP_STORE_ID },
   twitter: { card: "summary_large_image", title: "Apex: rank every trail you climb", description: DESCRIPTION },
 };
 
