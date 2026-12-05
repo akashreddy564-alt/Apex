@@ -39,7 +39,7 @@ const STEPS: { key: TourKey; route: '/' | '/log'; eyebrow: string; title: string
     key: 'slider',
     route: '/log',
     eyebrow: 'RECORD',
-    title: 'Slide to start a hike',
+    title: 'Slide, then tap GO',
     body: 'Apex records your route, distance and climb, even with the screen off. Rank the trail when you finish.',
   },
   {

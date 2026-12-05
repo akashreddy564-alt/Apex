@@ -1,9 +1,10 @@
-import { Check, Mountain } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { Check, Flame, Mountain, Sparkles, Target } from 'lucide-react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   Easing,
   FadeIn,
+  FadeInDown,
   FadeInRight,
   FadeOut,
   useAnimatedStyle,
@@ -13,7 +14,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ring } from '@/components/habit/GoalRing';
-import { ContourTexture, haptics, PressScale } from '@/components/motion';
+import { haptics, PressScale } from '@/components/motion';
+import { Alpenglow } from '@/components/motion/Alpenglow';
 import { EmailSignIn } from '@/components/social/EmailSignIn';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Segmented } from '@/components/social/Segmented';
@@ -28,7 +30,7 @@ import {
   toggleInterest,
   type DistanceBand,
 } from '@/lib/onboarding';
-import { GOAL_PRESETS, toStored, type GoalMetric } from '@/lib/weeklyGoal';
+import { GOAL_PRESETS, toDisplay, toStored, type GoalMetric } from '@/lib/weeklyGoal';
 import { useGoal } from '@/stores/goalStore';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useOnboarding } from '@/stores/onboardingStore';
@@ -46,7 +48,7 @@ function Progress({ index }: { index: number }) {
   return (
     <View style={{ flexDirection: 'row', gap: 6, flex: 1 }} accessibilityLabel={`Step ${index + 1} of ${STEPS.length}`}>
       {STEPS.map((step, i) => (
-        <Segment key={step} done={i <= index} color={c.fg} track={c.raised} />
+        <Segment key={step} done={i <= index} color={c.accent} track={c.raised} />
       ))}
     </View>
   );
@@ -97,8 +99,8 @@ function ChoiceCard({ label, hint, selected, onPress }: { label: string; hint: s
         alignItems: 'center',
         borderRadius: 18,
         borderWidth: 1.5,
-        borderColor: selected ? c.fg : c.raised,
-        backgroundColor: selected ? c.surface : withAlpha(c.surface, 0.6),
+        borderColor: selected ? c.accent : c.raised,
+        backgroundColor: selected ? withAlpha(c.accent, 0.08) : withAlpha(c.surface, 0.6),
         paddingHorizontal: 18,
         paddingVertical: 16,
         gap: 14,
@@ -115,14 +117,14 @@ function ChoiceCard({ label, hint, selected, onPress }: { label: string; hint: s
           borderRadius: 13,
           borderWidth: selected ? 0 : 1.5,
           borderColor: c.borderStrong,
-          backgroundColor: selected ? c.fg : 'transparent',
+          backgroundColor: selected ? c.accent : 'transparent',
           alignItems: 'center',
           justifyContent: 'center',
         }}
       >
         {selected ? (
           <Animated.View entering={FadeIn.duration(140)}>
-            <Check size={16} strokeWidth={2.6} color={c.bg} />
+            <Check size={16} strokeWidth={2.6} color={c.onAccent} />
           </Animated.View>
         ) : null}
       </View>
@@ -146,14 +148,14 @@ function Chip({ label, selected, onPress }: { label: string; selected: boolean; 
       style={{
         borderRadius: 999,
         borderWidth: 1.5,
-        borderColor: selected ? c.fg : c.raised,
-        backgroundColor: selected ? c.fg : c.surface,
+        borderColor: selected ? c.accent : c.raised,
+        backgroundColor: selected ? c.accent : c.surface,
         paddingHorizontal: 16,
         minHeight: 44,
         justifyContent: 'center',
       }}
     >
-      <Text style={{ color: selected ? c.bg : c.fg2, fontFamily: fonts.uiMedium, fontSize: 15 }}>{label}</Text>
+      <Text style={{ color: selected ? c.onAccent : c.fg2, fontFamily: fonts.uiMedium, fontSize: 15 }}>{label}</Text>
     </PressScale>
   );
 }
@@ -236,6 +238,52 @@ function InterestsStep() {
   );
 }
 
+/** One line of the plan; each lands a beat after the last. */
+function PlanRow({ i, icon, tone, title, body }: { i: number; icon: ReactNode; tone: string; title: string; body: string }) {
+  const c = useColors();
+  const reduceMotion = useReducedMotion();
+  return (
+    <Animated.View
+      entering={reduceMotion ? undefined : FadeInDown.delay(180 + i * 220).duration(380).easing(Easing.out(Easing.cubic))}
+      style={{ flexDirection: 'row', gap: 14, alignItems: 'center', borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised, padding: 16 }}
+    >
+      <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: withAlpha(tone, 0.14), alignItems: 'center', justifyContent: 'center' }}>{icon}</View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>{title}</Text>
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 2 }}>{body}</Text>
+      </View>
+    </Animated.View>
+  );
+}
+
+/** The payoff: the answers played back as a plan, then sign-up saves it. */
+function PlanStep() {
+  const c = useColors();
+  const metric = useGoal((s) => s.metric);
+  const target = useGoal((s) => s.target);
+  const shown = toDisplay(metric, target);
+  const goal = metric === 'distance' ? `${shown} mi a week` : `${Math.round(shown).toLocaleString('en-US')} ft of climb a week`;
+  useEffect(() => {
+    haptics.success();
+  }, []);
+  return (
+    <View style={{ gap: 24 }}>
+      <Title eyebrow="YOUR PLAN" title="Your hiking week is ready" body="Here’s what Apex set up from your answers." />
+      <View style={{ gap: 12 }}>
+        <PlanRow i={0} tone={c.climb} icon={<Target size={22} strokeWidth={2} color={c.climb} />} title={goal} body="Your ring on Home fills with every hike." />
+        <PlanRow
+          i={1}
+          tone={c.distance}
+          icon={<Sparkles size={22} strokeWidth={2} color={c.distance} />}
+          title="Popular trails near you"
+          body="The ones Apex hikers near you climb most, on Home."
+        />
+        <PlanRow i={2} tone={c.streak} icon={<Flame size={22} strokeWidth={2} color={c.streak} />} title="A weekly streak" body="Hike once a week to keep it going." />
+      </View>
+    </View>
+  );
+}
+
 function AccountStep() {
   return (
     <View style={{ gap: 8 }}>
@@ -299,6 +347,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       useGoal.getState().setMetric(metric);
       useGoal.getState().setTarget(toStored(metric, display));
     }
+    Keyboard.dismiss();
     if (index < STEPS.length - 1) {
       setIndex(index + 1);
       scroll.current?.scrollTo({ y: 0, animated: false });
@@ -319,7 +368,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, zIndex: 50 }}
     >
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: HEADER_H + insets.top }}>
-        <ContourTexture seed="onboarding" width={width} height={HEADER_H + insets.top} opacity={0.55} color={withAlpha(c.climb, 0.3)} />
+        <Alpenglow seed="onboarding" width={width} height={HEADER_H + insets.top + 40} />
       </View>
 
       <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 44 + insets.top }}>
@@ -333,7 +382,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </View>
         )}
         <Progress index={index} />
-        {step === 'account' ? (
+        {step === 'account' || step === 'plan' ? (
           // "Not now" at the bottom is the way out here; one exit, not two.
           <View style={{ width: 44 }} />
         ) : (
@@ -364,6 +413,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         style={{ flex: 1 }}
         contentContainerStyle={[tabletColumn, { paddingHorizontal: 20, paddingTop: 36, paddingBottom: 24 }]}
         keyboardShouldPersistTaps="handled"
+        // The number pad has no Return key: dragging the page puts it away.
+        keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
@@ -372,6 +423,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {step === 'distance' ? <DistanceStep /> : null}
           {step === 'goal' ? <GoalStep choice={goalChoice} /> : null}
           {step === 'interests' ? <InterestsStep /> : null}
+          {step === 'plan' ? <PlanStep /> : null}
           {step === 'account' ? <AccountStep /> : null}
         </Animated.View>
       </ScrollView>
@@ -392,7 +444,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         {step === 'account' ? (
           <SecondaryButton label="Not now" onPress={finish} />
         ) : (
-          <PrimaryButton label={step === 'interests' && interests.length === 0 ? 'Not sure yet' : 'Continue'} disabled={!canContinue} onPress={next} />
+          <PrimaryButton label={step === 'interests' && interests.length === 0 ? 'Not sure yet' : step === 'plan' ? 'Save my plan' : 'Continue'} disabled={!canContinue} onPress={next} />
         )}
       </View>
     </Animated.View>

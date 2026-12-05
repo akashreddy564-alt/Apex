@@ -8,6 +8,7 @@ import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { CATALOG_TRAILS } from '@/lib/catalog';
 import { catalogNear, knownPosition, popularNear } from '@/lib/catalogRemote';
 import { formatOptionalDistance } from '@/lib/format';
+import { withAlpha } from '@/theme/color';
 import { fonts } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
 
@@ -86,9 +87,12 @@ export function NearbyTrails() {
 
   return (
     <View style={{ marginTop: 16 }}>
-      <Text style={{ marginHorizontal: 16, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }} accessibilityRole="header">
-        Popular trails near you
-      </Text>
+      <View style={{ marginHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.climb }} />
+        <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }} accessibilityRole="header">
+          Popular trails near you
+        </Text>
+      </View>
       <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 8 }}>
         {trails.map((trail) => (
           <Pressable
@@ -98,11 +102,11 @@ export function NearbyTrails() {
             onPress={() => router.push(`/trail/${trail.id}`)}
             style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
           >
-            <View style={{ width: CARD_W, borderRadius: 16, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, overflow: 'hidden' }}>
-              <View style={{ height: MAP_H, backgroundColor: c.raised }}>
+            <View style={{ width: CARD_W, borderRadius: 16, borderWidth: 1, borderColor: withAlpha(c.climb, 0.25), backgroundColor: c.surface, overflow: 'hidden' }}>
+              <View style={{ height: MAP_H, backgroundColor: withAlpha(c.climb, 0.12) }}>
                 {routes.get(trail.id) ? (
                   <Svg width={CARD_W} height={MAP_H}>
-                    <Path d={routes.get(trail.id)!} stroke={c.fg} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" />
+                    <Path d={routes.get(trail.id)!} stroke={c.climb} strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
                   </Svg>
                 ) : null}
               </View>
@@ -115,7 +119,7 @@ export function NearbyTrails() {
                   {yours.get(trail.id) ? (
                     <Text style={{ color: c.distance }}>{formatOptionalDistance(yours.get(trail.id)!.distanceKm)}</Text>
                   ) : (hikers.get(trail.id) ?? 0) > 0 ? (
-                    `${hikers.get(trail.id)} ${hikers.get(trail.id) === 1 ? 'hiker' : 'hikers'}`
+                    <Text style={{ color: c.climb, fontFamily: fonts.uiSemibold }}>{`${hikers.get(trail.id)} ${hikers.get(trail.id) === 1 ? 'hiker' : 'hikers'}`}</Text>
                   ) : (
                     formatOptionalDistance(trail.distance_km)
                   )}

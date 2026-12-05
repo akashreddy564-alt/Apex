@@ -91,7 +91,7 @@ export default function AccountScreen() {
 
   if (!configured || !supabase) {
     return (
-      <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
+      <ScrollView className="flex-1 bg-bg" keyboardDismissMode="interactive" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
         <DisplaySettings />
         <Section eyebrow="Account" title="On this phone">
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
@@ -116,7 +116,7 @@ export default function AccountScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
+    <ScrollView className="flex-1 bg-bg" keyboardDismissMode="interactive" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
       <DisplaySettings />
       <Section eyebrow="Account" title={session ? 'Signed in' : 'Sign in'}>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 4 }}>

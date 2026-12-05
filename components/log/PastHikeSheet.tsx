@@ -216,6 +216,7 @@ export function PastHikeSheet({
           <ScrollView
             contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 120 }}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="interactive"
           >
             {pickingTrail ? (
               <View style={{ marginTop: 8 }}>

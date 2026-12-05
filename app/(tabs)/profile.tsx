@@ -1,8 +1,11 @@
 import { useRouter, useScrollToTop } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { useRef } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Alpenglow } from '@/components/motion/Alpenglow';
 
 import { PressScale } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
@@ -10,6 +13,7 @@ import { WeekHero } from '@/components/home/WeekHero';
 import { SignInGate } from '@/components/social/SignInGate';
 import { WeekCard } from '@/components/social/WeekCard';
 import { useColors } from '@/hooks/useColors';
+import { useMyProfile } from '@/hooks/useProfile';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { displayXL, tabletColumn } from '@/theme/tokens';
 
@@ -21,16 +25,25 @@ export default function ProfileScreen() {
   const tabInset = useTabBarInset();
   const c = useColors();
   const router = useRouter();
+  const { session, profile } = useMyProfile();
   const scroll = useRef<ScrollView>(null);
   // Tapping the Profile tab again scrolls back to the top.
   useScrollToTop(scroll);
+  const { width } = useWindowDimensions();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       ref={scroll}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       className="flex-1 bg-bg"
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
+      <Alpenglow seed="profile" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} />
       <View className="flex-row items-center justify-between px-4">
         <Text maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>Profile</Text>
         {/* 44 pt target in the corner the thumb reaches for "more". */}
@@ -45,14 +58,22 @@ export default function ProfileScreen() {
           <Settings size={20} strokeWidth={1.7} color={c.fg2} />
         </PressScale>
       </View>
-      {/* Your week first: it's yours whether or not you're signed in. */}
-      <WeekHero />
+      {/* Signed out, your week still shows: it lives on this phone. */}
+      {session && profile ? null : <WeekHero />}
       <SignInGate why="keep a profile friends can see" title="Sign in to make your profile">
         {(profile) => (
           <View>
-            <WeekCard name={profile.display_name} />
             <View style={{ paddingHorizontal: 20 }}>
-              <PersonPage id={profile.id} />
+              {/* You first (photo, name, tag), then your week. */}
+              <PersonPage
+                id={profile.id}
+                afterHeader={
+                  <View style={{ marginTop: 8 }}>
+                    <WeekHero />
+                    <WeekCard name={profile.display_name} />
+                  </View>
+                }
+              />
               <View className="mt-6">
                 <SecondaryButton label="Edit profile" onPress={() => router.push('/username')} />
               </View>
@@ -60,6 +81,6 @@ export default function ProfileScreen() {
           </View>
         )}
       </SignInGate>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }

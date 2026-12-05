@@ -1,8 +1,11 @@
 import { useRouter, useScrollToTop } from 'expo-router';
 import { useRef } from 'react';
 import { ChevronRight, UserPlus } from 'lucide-react-native';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Alpenglow } from '@/components/motion/Alpenglow';
 
 import { GroupsSection } from '@/components/groups/GroupsSection';
 import { FriendsBoard } from '@/components/social/FriendsBoard';
@@ -10,6 +13,7 @@ import { OrganizationsSection } from '@/components/social/OrganizationsSection';
 import { Avatar } from '@/components/social/Avatar';
 import { SecondaryButton } from '@/components/social/Buttons';
 import { SignInGate } from '@/components/social/SignInGate';
+import { TrailWordsCard } from '@/components/social/TrailWordsCard';
 import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { useFriendships } from '@/hooks/useFriends';
@@ -102,9 +106,10 @@ function FriendsSection() {
         </Text>
       ) : null}
 
+      {/* School and work up top: it's what makes Social yours. */}
+      <OrganizationsSection />
       {friends.length > 0 ? <FriendsBoard /> : null}
       <GroupsSection />
-      <OrganizationsSection />
     </View>
   );
 }
@@ -115,18 +120,28 @@ export default function SocialScreen() {
   const c = useColors();
   const scroll = useRef<ScrollView>(null);
   useScrollToTop(scroll);
+  const { width } = useWindowDimensions();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
   return (
-    <ScrollView
+    <Animated.ScrollView
       ref={scroll}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       className="flex-1 bg-bg"
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
+      <Alpenglow seed="social" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} />
       <Text className="px-4" maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>
         Social
       </Text>
+      {/* The daily game works signed in or not. */}
+      <TrailWordsCard />
       <SignInGate why="add friends and join groups">
         {() => <FriendsSection />}
       </SignInGate>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }

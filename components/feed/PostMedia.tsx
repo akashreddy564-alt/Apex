@@ -4,11 +4,11 @@ import { useState } from 'react';
 import { ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { Circle, Svg } from 'react-native-svg';
@@ -125,8 +125,9 @@ export function PostMedia({
       onDoubleTap();
       haptics.tapLight();
       burst.value = reduceMotion
-        ? withSequence(withTiming(1, { duration: 80 }), withTiming(0, { duration: 500 }))
-        : withSequence(withSpring(1, { damping: 9, stiffness: 320 }), withTiming(0, { duration: 420 }));
+        ? withSequence(withTiming(1, { duration: 24 }), withTiming(0, { duration: 150 }))
+        : // ~30% of the old spring-and-fade (about 1.3 s): a quick pop, then gone.
+          withSequence(withTiming(1, { duration: 120, easing: Easing.out(Easing.back(2)) }), withTiming(0, { duration: 160 }));
     });
   const singleTap = Gesture.Tap()
     .enabled(Boolean(onTap))

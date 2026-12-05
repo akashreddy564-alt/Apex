@@ -19,7 +19,12 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'apex-settings',
-      version: 1,
+      version: 2,
+      // v2: light is the default. Installs still on the old 'system' default move to light once.
+      migrate: (persisted, version) => {
+        const saved = (persisted ?? {}) as Record<string, unknown>;
+        return version < 2 && saved.appearance === 'system' ? { ...saved, appearance: 'light' } : saved;
+      },
       storage: createJSONStorage(() => AsyncStorage),
       partialize: (state) => ({ appearance: state.appearance, scoreStyle: state.scoreStyle }),
       merge: (persisted, current) => ({ ...current, ...parseSettings(persisted) }),

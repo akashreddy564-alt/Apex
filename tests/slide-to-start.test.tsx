@@ -2,7 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import { SlideToStart } from '@/components/motion';
 
-jest.mock('lucide-react-native', () => ({ ArrowRight: () => null }));
+jest.mock('lucide-react-native', () => ({ ArrowRight: () => null, X: () => null }));
 
 jest.mock('react-native-gesture-handler',() => {
   require('react-native-gesture-handler/jestSetup');

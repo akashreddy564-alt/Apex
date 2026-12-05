@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Bell, CircleCheck, Search } from 'lucide-react-native';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState, FlatList, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, { useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PostCard } from '@/components/feed/PostCard';
@@ -13,7 +13,6 @@ import { ChallengesCard } from '@/components/home/ChallengesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
-import { PeakLineCard } from '@/components/home/PeakLineCard';
 import { WeekHero } from '@/components/home/WeekHero';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
@@ -28,8 +27,8 @@ import { useUnreadCount } from '@/hooks/useNotifications';
 import { useMyProfile } from '@/hooks/useProfile';
 import { caughtUpIndex, fetchComments, type FeedPost } from '@/lib/feed';
 import { fonts, tabletColumn } from '@/theme/tokens';
-import { ContourTexture, riseIn, Skeleton } from '@/components/motion';
-import { withAlpha } from '@/theme/color';
+import { riseIn, Skeleton } from '@/components/motion';
+import { Alpenglow } from '@/components/motion/Alpenglow';
 
 /** Coming back to Home refetches when the feed is older than this. */
 const STALE_ON_FOCUS_MS = 30_000;
@@ -139,6 +138,10 @@ function Feed() {
   const list = useRef<FlatList<FeedPost>>(null);
   // A second tap on Home scrolls back to the newest post.
   useScrollToTop(list);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
 
   // What they'd seen when they last left Home. Read on arrival, so the marker
   // stays put while they scroll; written whenever they leave.
@@ -209,12 +212,14 @@ function Feed() {
   }
 
   return (
-    <FlatList
+    <Animated.FlatList
       ref={list}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       className="flex-1 bg-bg"
       data={posts}
       keyExtractor={(post) => post.id}
-      renderItem={({ item, index }) => (
+      renderItem={({ item, index }: { item: FeedPost; index: number }) => (
         <View>
           {index === marker ? <CaughtUp /> : null}
           <Animated.View entering={index < 6 ? riseIn(index) : undefined} style={{ paddingHorizontal: 16, paddingBottom: 16, paddingTop: 20 }}>
@@ -233,10 +238,9 @@ function Feed() {
       ItemSeparatorComponent={() => <View className="mx-4 h-px bg-raised" />}
       ListHeaderComponent={
         <View>
-          <HeaderContours />
+          <HeaderGlow scrollY={scrollY} />
           <Header />
           <WeekHero tourTarget />
-          <PeakLineCard />
           <StartHikeCard />
           <ChallengesCard />
           <NearbyTrails />
@@ -270,17 +274,11 @@ function Feed() {
   );
 }
 
-/** Brown topo rings behind the top of Home, as on Log. They scroll away with the header. */
-function HeaderContours() {
-  const c = useColors();
+/** The alpenglow ridges behind the top of Home. They stretch on pull-down and drift as you scroll. */
+function HeaderGlow({ scrollY }: { scrollY: SharedValue<number> }) {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const height = 300;
-  return (
-    <View pointerEvents="none" style={{ position: 'absolute', top: -(insets.top + 12), left: 0, right: 0, height }}>
-      <ContourTexture seed="home" width={width} height={height} opacity={0.6} color={withAlpha(c.climb, 0.28)} />
-    </View>
-  );
+  return <Alpenglow seed="home" width={width} height={330} top={-(insets.top + 12)} scrollY={scrollY} />;
 }
 
 /**
@@ -293,19 +291,28 @@ export default function HomeScreen() {
   const { session, profile } = useMyProfile();
   const scroll = useRef<ScrollView>(null);
   useScrollToTop(scroll);
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
 
   if (session && profile) return <Feed />;
 
   return (
-    <ScrollView ref={scroll} className="flex-1 bg-bg" contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}>
-      <HeaderContours />
+    <Animated.ScrollView
+      ref={scroll}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      className="flex-1 bg-bg"
+      contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
+    >
+      <HeaderGlow scrollY={scrollY} />
       <Header />
       <WeekHero tourTarget />
-      <PeakLineCard />
       <StartHikeCard />
       <ChallengesCard />
       <NearbyTrails />
       <SignInStrip />
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }

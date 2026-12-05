@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { Bookmark, Heart, MessageCircle, MoreHorizontal } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Pressable, Text, View } from 'react-native';
 
 import { PostMedia } from '@/components/feed/PostMedia';
@@ -283,8 +283,9 @@ function DoubleTapLike({
       if (!post.liked) onLike(post);
       haptics.tapLight();
       burst.value = reduceMotion
-        ? withSequence(withTiming(1, { duration: 80 }), withTiming(0, { duration: 500 }))
-        : withSequence(withSpring(1, { damping: 9, stiffness: 320 }), withTiming(0, { duration: 420 }));
+        ? withSequence(withTiming(1, { duration: 24 }), withTiming(0, { duration: 150 }))
+        : // ~30% of the old spring-and-fade (about 1.3 s): a quick pop, then gone.
+          withSequence(withTiming(1, { duration: 120, easing: Easing.out(Easing.back(2)) }), withTiming(0, { duration: 160 }));
     });
   const singleTap = Gesture.Tap()
     .enabled(Boolean(onOpen))
