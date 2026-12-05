@@ -1,7 +1,7 @@
 {
   "name": "apex",
   "main": "expo-router/entry",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "dependencies": {
     "@expo-google-fonts/anton": "^0.4.2",
     "@expo-google-fonts/bricolage-grotesque": "^0.4.1",
