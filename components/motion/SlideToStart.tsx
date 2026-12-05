@@ -1,6 +1,6 @@
-import { ArrowRight } from 'lucide-react-native';
+import { ArrowRight, X } from 'lucide-react-native';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
@@ -11,12 +11,14 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withRepeat,
+  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { useColors } from '@/hooks/useColors';
+import { withAlpha } from '@/theme/color';
 import { fonts } from '@/theme/tokens';
 
 import { haptics } from './haptics';
@@ -26,11 +28,14 @@ const KNOB = 52;
 const INSET = (TRACK_H - KNOB) / 2;
 const THRESHOLD = 0.85;
 const RESET_MS = 1000;
+/** Armed but not started: it slides back on its own after this. */
+const DISARM_MS = 8000;
 const SPRING = { damping: 20, stiffness: 260, mass: 0.7 };
 
 /**
  * A knob you drag along a pill track to start a hike. Past 85% it snaps to the
- * end and completes; earlier it springs back. Assistive tech gets a plain
+ * end and arms: the knob turns into GO, and only a tap on GO starts the hike
+ * (× or eight idle seconds slide it back). Earlier it springs back. Assistive tech gets a plain
  * button with an `activate` action instead.
  */
 export function SlideToStart({
@@ -76,8 +81,38 @@ export function SlideToStart({
     [],
   );
 
+  const [armed, setArmed] = useState(false);
+  const disarmTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const goPulse = useSharedValue(1);
+  const clearDisarm = () => {
+    if (disarmTimer.current) clearTimeout(disarmTimer.current);
+    disarmTimer.current = null;
+  };
+  useEffect(() => clearDisarm, []);
+  const disarm = () => {
+    clearDisarm();
+    setArmed(false);
+    cancelAnimation(goPulse);
+    goPulse.value = 1;
+    done.value = false;
+    x.value = withSpring(0, SPRING);
+  };
+  const arm = () => {
+    haptics.tapMedium();
+    setArmed(true);
+    if (!reduceMotion) {
+      goPulse.value = withRepeat(withSequence(withTiming(1.08, { duration: 520 }), withTiming(1, { duration: 520 })), -1, false);
+    }
+    clearDisarm();
+    disarmTimer.current = setTimeout(disarm, DISARM_MS);
+  };
+
   const complete = () => {
     if (latched.current) return;
+    clearDisarm();
+    setArmed(false);
+    cancelAnimation(goPulse);
+    goPulse.value = 1;
     latched.current = true;
     done.value = true;
     haptics.success();
@@ -100,7 +135,7 @@ export function SlideToStart({
   }, [disabled, x]);
 
   const pan = Gesture.Pan()
-    .enabled(!disabled && max > 0)
+    .enabled(!disabled && max > 0 && !armed)
     .onStart(() => {
       if (done.value) return;
       startX.value = x.value;
@@ -115,13 +150,13 @@ export function SlideToStart({
       if (success && x.value >= max * THRESHOLD) {
         done.value = true;
         x.value = withSpring(max, SPRING);
-        scheduleOnRN(complete);
+        scheduleOnRN(arm);
       } else {
         x.value = withSpring(0, SPRING);
       }
     });
 
-  const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const knobStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }, { scale: goPulse.value }] }));
   const fillStyle = useAnimatedStyle(() => ({ width: x.value + TRACK_H }));
   const sheenStyle = useAnimatedStyle(() => ({
     opacity: reduceMotion ? 0 : 1,
@@ -146,9 +181,9 @@ export function SlideToStart({
         style={{
           height: TRACK_H,
           borderRadius: TRACK_H / 2,
-          backgroundColor: c.raised,
+          backgroundColor: withAlpha(c.accent, 0.12),
           borderWidth: 1,
-          borderColor: c.border,
+          borderColor: withAlpha(c.accent, 0.35),
           overflow: 'hidden',
           opacity: disabled ? 0.5 : 1,
         }}
@@ -163,7 +198,7 @@ export function SlideToStart({
           pointerEvents="none"
           style={[{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' }, labelStyle]}
         >
-          <Text style={{ fontFamily: fonts.uiSemibold, fontSize: 15, letterSpacing: 0.15, color: c.fgMuted }}>{label}</Text>
+          <Text style={{ fontFamily: fonts.uiSemibold, fontSize: 15, letterSpacing: 0.15, color: c.accent }}>{label}</Text>
           <Animated.View pointerEvents="none" style={[{ position: 'absolute', top: 0, bottom: 0, width: 90 }, sheenStyle]}>
             <Svg width="100%" height="100%" preserveAspectRatio="none">
               <Defs>
@@ -198,8 +233,37 @@ export function SlideToStart({
             knobStyle,
           ]}
         >
-          <ArrowRight size={22} color={c.onAccent} strokeWidth={2.2} />
+          {armed ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go. Start now"
+              onPress={complete}
+              hitSlop={8}
+              style={{ width: KNOB, height: KNOB, borderRadius: KNOB / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: c.onAccent }}
+            >
+              <Text style={{ color: c.accent, fontFamily: fonts.displayExtraBold, fontSize: 18, letterSpacing: 0.5 }}>GO</Text>
+            </Pressable>
+          ) : (
+            <ArrowRight size={22} color={c.onAccent} strokeWidth={2.2} />
+          )}
         </Animated.View>
+        {armed ? (
+          <View pointerEvents="box-none" style={{ position: 'absolute', left: 0, top: 0, bottom: 0, right: KNOB + INSET * 2, flexDirection: 'row', alignItems: 'center', paddingLeft: 8, gap: 6 }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel"
+              onPress={() => {
+                haptics.tapLight();
+                disarm();
+              }}
+              hitSlop={8}
+              style={{ width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(c.onAccent, 0.18) }}
+            >
+              <X size={20} color={c.onAccent} strokeWidth={2.2} />
+            </Pressable>
+            <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Tap GO to start</Text>
+          </View>
+        ) : null}
       </View>
     </GestureDetector>
   );
