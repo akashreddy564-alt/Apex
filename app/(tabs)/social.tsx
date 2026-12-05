@@ -102,9 +102,10 @@ function FriendsSection() {
         </Text>
       ) : null}
 
+      {/* School and work up top: it's what makes Social yours. */}
+      <OrganizationsSection />
       {friends.length > 0 ? <FriendsBoard /> : null}
       <GroupsSection />
-      <OrganizationsSection />
     </View>
   );
 }

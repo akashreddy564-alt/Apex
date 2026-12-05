@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { PostCard } from '@/components/feed/PostCard';
@@ -68,7 +68,8 @@ function TheirHikes({ id, name, posts, loading, error, onMore }: {
   );
 }
 
-export function PersonPage({ id }: { id: string }) {
+/** `afterHeader`: shown under the name, buttons and note (Profile puts your week there). */
+export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: ReactNode }) {
   const c = useColors();
   const { person, friendCount, loading, error } = usePerson(id);
   const { relationTo } = useFriendships();
@@ -177,6 +178,7 @@ export function PersonPage({ id }: { id: string }) {
           {note}
         </Text>
       ) : null}
+      {afterHeader ? <View style={{ alignSelf: 'stretch', marginHorizontal: -20 }}>{afterHeader}</View> : null}
       {relation !== 'self' ? (
         <Pressable
           accessibilityRole="button"
