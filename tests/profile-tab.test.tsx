@@ -22,9 +22,14 @@ jest.mock('@/components/social/WeekCard', () => ({
   },
 }));
 jest.mock('@/app/friend/[id]', () => ({
-  PersonPage: ({ id }: { id: string }) => {
-    const { Text: T } = require('react-native');
-    return <T>{`person ${id}`}</T>;
+  PersonPage: ({ id, afterHeader }: { id: string; afterHeader?: import('react').ReactNode }) => {
+    const { Text: T, View: V } = require('react-native');
+    return (
+      <V>
+        <T>{`person ${id}`}</T>
+        {afterHeader}
+      </V>
+    );
   },
 }));
 
@@ -68,7 +73,8 @@ it('shows your own page, your week and Edit profile when signed in', () => {
     profile: { id: 'me', username: 'maya', display_name: 'Maya Chen', terms_accepted: true },
   };
   const tree = render();
-  expect(texts(tree)).toEqual(expect.arrayContaining(['Profile', 'week Maya Chen', 'person me']));
+  // You first (photo, name, tag), then your week.
+  expect(texts(tree).slice(0, 3)).toEqual(['Profile', 'person me', 'week Maya Chen']);
   press(tree, 'Edit profile');
   expect(mockPush).toHaveBeenCalledWith('/username');
 });
