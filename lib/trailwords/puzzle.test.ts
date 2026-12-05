@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { buildPuzzle, formatTime, lineCells, SIZE, WORD_COUNT, wordAt } from './puzzle.ts';
+import { buildPuzzle, formatTime, lineCells, occurrences, SIZE, WORD_COUNT, wordAt } from './puzzle.ts';
 
 describe('buildPuzzle', () => {
   it('is the same puzzle for the same date', () => {
@@ -18,7 +18,11 @@ describe('buildPuzzle', () => {
       assert.equal(p.grid.length, SIZE);
       assert.ok(p.grid.every((row) => row.length === SIZE && row.every((ch) => /^[A-Z]$/.test(ch))));
       assert.equal(p.words.length, WORD_COUNT, key);
-      for (const w of p.words) assert.equal(w.cells.map(([r, c]) => p.grid[r]![c]).join(''), w.word);
+      for (const w of p.words) {
+        assert.equal(w.cells.map(([r, c]) => p.grid[r]![c]).join(''), w.word);
+        // Exactly one copy, so the one you find is the one that counts.
+        assert.equal(occurrences(p.grid, w.word), 1, `${key} ${w.word}`);
+      }
       day.setDate(day.getDate() + 1);
     }
   });

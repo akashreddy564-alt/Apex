@@ -120,16 +120,17 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
   return (
     <View className="items-center pt-6">
       <ProfileAvatar personId={person.id} name={person.display_name} path={person.avatar_path} self={relation === 'self'} />
-      <Text
-        style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, marginTop: 16, textAlign: 'center' }}
-      >
-        {person.display_name}
-      </Text>
+      {/* The First Ascent tag sits right beside the name (first 100 hikers only). */}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 10, rowGap: 6, marginTop: 16 }}>
+        <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, textAlign: 'center' }}>
+          {person.display_name}
+        </Text>
+        <FirstAscentBadge userId={person.id} size="lg" />
+      </View>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 4 }}>
         @{person.username}
       </Text>
       <OrgLabel personId={person.id} size={14} center style={{ marginTop: 6 }} />
-      <FirstAscentBadge userId={person.id} size="lg" style={{ marginTop: 12 }} />
       {relation !== 'self' ? <TasteLine match={taste.data} firstName={first} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
         {friendCount !== null ? (

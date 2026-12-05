@@ -6,18 +6,18 @@ import { schoolColors, schoolInk } from './schoolColors.ts';
 
 describe('schoolColors', () => {
   it('knows Georgia Tech by name, any case', () => {
-    assert.deepEqual(schoolColors(' Georgia Tech '), { primary: '#003057', secondary: '#B3A369' });
+    assert.deepEqual(schoolColors(' Georgia Tech '), { primary: '#B39051', secondary: '#051E39' });
   });
   it('returns null for an unknown org', () => assert.equal(schoolColors('Acme Corp'), null));
 });
 
 describe('schoolInk', () => {
   const gt = schoolColors('Georgia Tech');
-  it('sets words in navy on light paper, gold on the seal', () => {
-    assert.deepEqual(schoolInk(gt, '#F5F1E8', '#A84B1C'), { text: '#003057', mark: '#B3A369' });
+  it('sets words in navy on light paper (gold would not read), gold on the seal', () => {
+    assert.deepEqual(schoolInk(gt, '#F5F1E8', '#94552A'), { text: '#051E39', mark: '#B39051' });
   });
-  it('swaps to gold on dark, where navy would not read', () => {
-    assert.deepEqual(schoolInk(gt, '#0C0E0D', '#EDE6D6'), { text: '#B3A369', mark: '#003057' });
+  it('leads with gold on dark', () => {
+    assert.deepEqual(schoolInk(gt, '#0C0E0D', '#EDE6D6'), { text: '#B39051', mark: '#051E39' });
   });
   it('always picks readable words', () => {
     for (const bg of ['#F5F1E8', '#FFFFFF', '#0C0E0D', '#161917']) {
@@ -27,5 +27,5 @@ describe('schoolInk', () => {
       }
     }
   });
-  it('falls back for unknown orgs', () => assert.deepEqual(schoolInk(null, '#FFFFFF', '#A84B1C'), { text: '#A84B1C', mark: '#A84B1C' }));
+  it('falls back for unknown orgs', () => assert.deepEqual(schoolInk(null, '#FFFFFF', '#94552A'), { text: '#94552A', mark: '#94552A' }));
 });

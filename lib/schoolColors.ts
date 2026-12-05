@@ -12,9 +12,9 @@ export interface SchoolColors {
 
 /** Keyed by lowercased organization name. */
 const KNOWN: Record<string, SchoolColors> = {
-  // brand.gatech.edu/our-look/colors: Navy Blue, Tech Gold.
-  'georgia tech': { primary: '#003057', secondary: '#B3A369' },
-  'georgia institute of technology': { primary: '#003057', secondary: '#B3A369' },
+  // brand.gatech.edu/our-look/colors (checked 2026-12-05): Gold leads, Navy balances.
+  'georgia tech': { primary: '#B39051', secondary: '#051E39' },
+  'georgia institute of technology': { primary: '#B39051', secondary: '#051E39' },
   // brand.uga.edu logo guide: Bulldog Red, Arch Black.
   'university of georgia': { primary: '#BA0C2F', secondary: '#000000' },
   uga: { primary: '#BA0C2F', secondary: '#000000' },

@@ -96,14 +96,18 @@ export function FirstAscentReveal({ blocked }: { blocked: boolean }) {
     }
     flip.value = withTiming(1, { duration: 650, easing: Easing.out(Easing.back(1.4)) });
     const start = Date.now() + 500;
+    let last = 0;
     const tick = setInterval(() => {
       const t = Math.min(1, Math.max(0, (Date.now() - start) / COUNT_MS));
-      // Ease out so it slows onto their number.
-      setShown(Math.round(n * (1 - (1 - t) ** 3)));
+      // Ease out so it slows onto their number; a tick only when the digit moves.
+      const next = Math.round(n * (1 - (1 - t) ** 3));
+      if (next !== last && t < 1) haptics.select();
+      last = next;
+      setShown(next);
       if (t >= 1) {
         clearInterval(tick);
         haptics.success();
-      } else if (t > 0) haptics.select();
+      }
     }, 60);
     shine.value = withDelay(500 + COUNT_MS, withTiming(1, { duration: 700, easing: Easing.inOut(Easing.cubic) }));
     burst.value = withDelay(500 + COUNT_MS, withSequence(withTiming(1, { duration: 750, easing: Easing.out(Easing.cubic) }), withTiming(1, { duration: 0 })));

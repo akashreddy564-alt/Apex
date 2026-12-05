@@ -16,7 +16,7 @@ export const WORDS = [
   'SPRING', 'FALLS', 'GORGE', 'BLUFF', 'MESA', 'PEAK', 'TRAILHEAD', 'HIKER', 'PACK', 'WATER',
   'SUNRISE', 'DUSK', 'MARMOT', 'ELK', 'BEAR', 'HAWK', 'EAGLE', 'TREK', 'RANGER', 'SNOW',
   'MAP', 'GEAR', 'SHELTER', 'BRIDGE', 'SUMMITS', 'OUTLOOK', 'TUNDRA', 'WILD', 'PATH', 'GRANITE',
-].filter((w) => w.length >= 3 && w.length <= SIZE);
+].filter((w) => w.length >= 4 && w.length <= SIZE);
 
 export type Cell = readonly [row: number, col: number];
 
@@ -44,7 +44,16 @@ function pick<T>(list: readonly T[], rng: () => number): T {
 }
 
 export function buildPuzzle(date: string): Puzzle {
-  const rng = rngFor(date, 'trailwords');
+  // Rarely, two planted words overlap into a second copy of a third. Then deal again.
+  let last: Puzzle | null = null;
+  for (let deal = 0; deal < 20; deal++) {
+    last = deal_(date, rngFor(date, deal === 0 ? 'trailwords' : `trailwords:${deal}`));
+    if (last.words.length === WORD_COUNT && last.words.every((w) => occurrences(last!.grid, w.word) === 1)) return last;
+  }
+  return last!;
+}
+
+function deal_(date: string, rng: () => number): Puzzle {
   const grid: (string | null)[][] = Array.from({ length: SIZE }, () => Array<string | null>(SIZE).fill(null));
   const pool = [...new Set(WORDS)];
   // Shuffle, then place the longest first: they're the hardest to fit.
@@ -90,8 +99,31 @@ export function buildPuzzle(date: string): Puzzle {
       break;
     }
   }
-  const filled = grid.map((row) => row.map((ch) => ch ?? pick(ALPHABET.split(''), rng)));
-  return { date, grid: filled, words };
+  // Random fill can spell a target a second time, and the drag would only count one copy. Refill until each appears once.
+  for (let tries = 0; ; tries++) {
+    const filled = grid.map((row) => row.map((ch) => ch ?? pick(ALPHABET.split(''), rng)));
+    if (tries >= 20 || words.every((w) => occurrences(filled, w.word) === 1)) return { date, grid: filled, words };
+  }
+}
+
+/** How many times `word` reads in the grid, in any of the eight directions. */
+export function occurrences(grid: readonly (readonly string[])[], word: string): number {
+  let count = 0;
+  for (let r = 0; r < SIZE; r++) {
+    for (let c = 0; c < SIZE; c++) {
+      for (const [dr, dc] of DIRS) {
+        let k = 0;
+        while (k < word.length) {
+          const rr = r + dr * k;
+          const cc = c + dc * k;
+          if (rr < 0 || cc < 0 || rr >= SIZE || cc >= SIZE || grid[rr]![cc] !== word[k]) break;
+          k++;
+        }
+        if (k === word.length) count++;
+      }
+    }
+  }
+  return count;
 }
 
 /** The cells on a straight line from `a` to `b` (across, down or 45°), or null. */

@@ -46,9 +46,9 @@ import { cssVars, palettes } from '../theme/tokens.ts';
 describe('cssVars', () => {
   it('writes each color as RGB channels for NativeWind', () => {
     assert.equal(cssVars(palettes.dark)['--color-bg'], '12 14 13');
-    assert.equal(cssVars(palettes.light)['--color-accent'], '168 75 28');
+    assert.equal(cssVars(palettes.light)['--color-accent'], '148 85 42');
     assert.equal(cssVars(palettes.dark)['--color-fg-muted'], '163 166 158');
-    assert.equal(cssVars(palettes.light)['--color-climb'], '168 75 28');
+    assert.equal(cssVars(palettes.light)['--color-climb'], '148 85 42');
   });
 });
 

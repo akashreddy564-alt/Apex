@@ -261,10 +261,8 @@ function PlanStep() {
   const c = useColors();
   const metric = useGoal((s) => s.metric);
   const target = useGoal((s) => s.target);
-  const interests = useOnboarding((s) => s.interests);
   const shown = toDisplay(metric, target);
   const goal = metric === 'distance' ? `${shown} mi a week` : `${Math.round(shown).toLocaleString('en-US')} ft of climb a week`;
-  const loves = interests.slice(0, 3).map((s) => s.toLowerCase());
   useEffect(() => {
     haptics.success();
   }, []);
@@ -277,8 +275,8 @@ function PlanStep() {
           i={1}
           tone={c.distance}
           icon={<Sparkles size={22} strokeWidth={2} color={c.distance} />}
-          title={loves.length > 0 ? `Trails with ${loves.join(', ')}` : 'Trails picked for you'}
-          body="Popular trails near you, ranked by hikers like you."
+          title="Popular trails near you"
+          body="The ones Apex hikers near you climb most, on Home."
         />
         <PlanRow i={2} tone={c.streak} icon={<Flame size={22} strokeWidth={2} color={c.streak} />} title="A weekly streak" body="Hike once a week to keep it going." />
       </View>
