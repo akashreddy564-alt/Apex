@@ -14,7 +14,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Ring } from '@/components/habit/GoalRing';
-import { ContourTexture, haptics, PressScale } from '@/components/motion';
+import { haptics, PressScale } from '@/components/motion';
+import { Alpenglow } from '@/components/motion/Alpenglow';
 import { EmailSignIn } from '@/components/social/EmailSignIn';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Segmented } from '@/components/social/Segmented';
@@ -369,7 +370,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, zIndex: 50 }}
     >
       <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, height: HEADER_H + insets.top }}>
-        <ContourTexture seed="onboarding" width={width} height={HEADER_H + insets.top} opacity={0.55} color={withAlpha(c.climb, 0.3)} />
+        <Alpenglow seed="onboarding" width={width} height={HEADER_H + insets.top + 40} />
       </View>
 
       <View style={{ paddingTop: insets.top + 10, paddingHorizontal: 20, flexDirection: 'row', alignItems: 'center', gap: 16, minHeight: 44 + insets.top }}>

@@ -21,7 +21,7 @@ interface DailyState {
 }
 
 function emptyGames(): Record<GameId, GameRecord> {
-  return { peakline: emptyRecord() };
+  return { peakline: emptyRecord(), trailwords: emptyRecord() };
 }
 
 function parseGames(raw: unknown): Record<GameId, GameRecord> {

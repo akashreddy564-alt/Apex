@@ -19,7 +19,9 @@ import { onlineManager } from '@tanstack/react-query';
 
 import { StreakGrid } from '@/components/craft/StreakGrid';
 import { SummitRegister } from '@/components/craft/SummitRegister';
-import { ContourTexture, Eyebrow, haptics, SlideToStart } from '@/components/motion';
+import { Eyebrow, haptics, SlideToStart } from '@/components/motion';
+import { Alpenglow } from '@/components/motion/Alpenglow';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
 import { useTourTarget } from '@/hooks/useTourTarget';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
@@ -97,6 +99,10 @@ function hikeClock(totalSeconds: number): string {
 export default function LogScreen() {
   const c = useColors();
   const scroll = useRef<ScrollView>(null);
+  const logScrollY = useSharedValue(0);
+  const onLogScroll = useAnimatedScrollHandler((e) => {
+    logScrollY.value = e.contentOffset.y;
+  });
   const sliderTarget = useTourTarget('slider');
   // A second tap on Log scrolls back to the top.
   useScrollToTop(scroll);
@@ -627,10 +633,8 @@ export default function LogScreen() {
   return (
     <>
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + 12 }}>
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CONTOUR_H }}>
-        <ContourTexture seed="log" width={screenWidth} height={CONTOUR_H} opacity={0.6} color={withAlpha(c.climb, 0.28)} />
-      </View>
-      <ScrollView ref={scroll} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
+      <Alpenglow seed="log" width={screenWidth} height={CONTOUR_H} scrollY={logScrollY} fixed />
+      <Animated.ScrollView ref={scroll} onScroll={onLogScroll} scrollEventThrottle={16} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
         <LogHeader
           view={view}
           onView={setView}
@@ -780,7 +784,7 @@ export default function LogScreen() {
         </View>
         </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
       {showSlider ? (
         // A band in the page color behind the slider, so cards scrolling under it fade out instead of colliding with it.

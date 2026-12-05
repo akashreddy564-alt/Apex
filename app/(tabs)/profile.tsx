@@ -1,8 +1,11 @@
 import { useRouter, useScrollToTop } from 'expo-router';
 import { Settings } from 'lucide-react-native';
 import { useRef } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { Alpenglow } from '@/components/motion/Alpenglow';
 
 import { PressScale } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
@@ -26,13 +29,21 @@ export default function ProfileScreen() {
   const scroll = useRef<ScrollView>(null);
   // Tapping the Profile tab again scrolls back to the top.
   useScrollToTop(scroll);
+  const { width } = useWindowDimensions();
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
 
   return (
-    <ScrollView
+    <Animated.ScrollView
       ref={scroll}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       className="flex-1 bg-bg"
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
+      <Alpenglow seed="profile" width={width} height={300} top={-(insets.top + 12)} scrollY={scrollY} />
       <View className="flex-row items-center justify-between px-4">
         <Text maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>Profile</Text>
         {/* 44 pt target in the corner the thumb reaches for "more". */}
@@ -70,6 +81,6 @@ export default function ProfileScreen() {
           </View>
         )}
       </SignInGate>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }
