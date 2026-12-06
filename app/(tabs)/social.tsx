@@ -14,7 +14,7 @@ import { OrganizationsSection } from '@/components/social/OrganizationsSection';
 import { Avatar } from '@/components/social/Avatar';
 import { SecondaryButton } from '@/components/social/Buttons';
 import { SignInGate } from '@/components/social/SignInGate';
-import { TrailWordsCard } from '@/components/social/TrailWordsCard';
+import { ChallengesCard } from '@/components/home/ChallengesCard';
 import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { useFriendships } from '@/hooks/useFriends';
@@ -35,14 +35,14 @@ function FriendsSection() {
           accessibilityRole="button"
           onPress={() => router.push('/friend-requests')}
           className="mx-4 mt-5 flex-row items-center justify-between rounded-2xl px-4 py-3 active:opacity-85"
-          style={{ backgroundColor: c.accent }}
+          style={{ backgroundColor: c.fg }}
         >
-          <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
+          <Text style={{ color: c.bg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
             {incoming.length === 1
               ? `${incoming[0].display_name} wants to be friends`
               : `${incoming.length} friend requests`}
           </Text>
-          <ChevronRight size={18} strokeWidth={1.8} color={c.onAccent} />
+          <ChevronRight size={18} strokeWidth={1.8} color={c.bg} />
         </Pressable>
       ) : null}
 
@@ -138,8 +138,8 @@ export default function SocialScreen() {
       <Text className="px-4" maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>
         Social
       </Text>
-      {/* The daily game works signed in or not. */}
-      <TrailWordsCard />
+      {/* This month's challenges: join them, race friends, earn the trophies. */}
+      <ChallengesCard />
       <SignInGate why="add friends and join groups">
         {() => <FriendsSection />}
       </SignInGate>

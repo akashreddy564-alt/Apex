@@ -78,7 +78,7 @@ export function SignInGate({
         title={title}
         body={`Sign in to ${why}. Your hikes upload when you do, and Log keeps working signed out.`}
       >
-        <PrimaryButton label="Sign in" onPress={() => router.push('/account')} />
+        <PrimaryButton tone="ink" label="Sign in" onPress={() => router.push('/account')} />
       </GateCard>
     );
   }

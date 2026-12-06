@@ -171,7 +171,7 @@ export default function TrailWordsScreen() {
       <GestureDetector gesture={Gesture.Exclusive(pan, tap)} touchAction="none" userSelect="none">
         <View
           accessibilityLabel={`Letter grid, ${SIZE} by ${SIZE}`}
-          style={{ width: gridW, height: gridW, alignSelf: 'center', marginTop: 16, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: withAlpha(c.climb, 0.3), overflow: 'hidden' }}
+          style={{ width: gridW, height: gridW, alignSelf: 'center', marginTop: 16, borderRadius: 18, backgroundColor: c.surface, borderWidth: 2, borderColor: c.fg, overflow: 'hidden', shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 }}
         >
           {puzzle.grid.map((row, r) => (
             <View key={r} style={{ flexDirection: 'row' }}>

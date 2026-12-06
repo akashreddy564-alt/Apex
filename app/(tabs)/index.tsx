@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PostCard } from '@/components/feed/PostCard';
 import { NotificationAsk } from '@/components/habit/NotificationAsk';
-import { ChallengesCard } from '@/components/home/ChallengesCard';
+import { TrailWordsCard } from '@/components/social/TrailWordsCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
@@ -117,7 +117,7 @@ function EmptyFeed() {
       </Text>
       <View className="mt-5">
         {noFriends ? (
-          <PrimaryButton label="Add friends" onPress={() => router.push('/add-friends')} />
+          <PrimaryButton tone="ink" label="Add friends" onPress={() => router.push('/add-friends')} />
         ) : (
           <SecondaryButton label="Browse trails" onPress={() => router.push('/trails')} />
         )}
@@ -243,7 +243,7 @@ function Feed() {
           <Header />
           <WeekHero tourTarget />
           <StartHikeCard />
-          <ChallengesCard />
+          <TrailWordsCard />
           <NearbyTrails />
           <View className="px-4">
             <NotificationAsk />
@@ -312,7 +312,7 @@ export default function HomeScreen() {
       <Header />
       <WeekHero tourTarget />
       <StartHikeCard />
-      <ChallengesCard />
+      <TrailWordsCard />
       <NearbyTrails />
       <SignInStrip />
     </Animated.ScrollView>
