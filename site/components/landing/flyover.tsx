@@ -94,7 +94,7 @@ export function Flyover() {
       </div>
       <div aria-hidden className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-paper/0 to-transparent" />
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-5 py-28 sm:px-8 sm:py-40 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-5 py-20 sm:gap-16 sm:px-8 sm:py-40 lg:grid-cols-[1.1fr_0.9fr]">
         <div>
           <Step dark n={2} />
           <h2 className={`${H2} text-paper`}>

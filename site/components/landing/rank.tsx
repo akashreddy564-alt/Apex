@@ -170,7 +170,7 @@ export function Rank() {
   );
 
   return (
-    <section className="relative py-28 sm:py-36" id="rank">
+    <section className="relative py-20 sm:py-36" id="rank">
       <div className="mx-auto max-w-7xl px-5 sm:px-8">
         <div className="grid gap-6 lg:grid-cols-[1.2fr_0.8fr] lg:items-end lg:gap-16">
           <div>
