@@ -109,6 +109,8 @@ function FriendsSection() {
 
       {/* School and work up top: it's what makes Social yours. */}
       <OrganizationsSection />
+      {/* This month's challenges, under school and work: join them, race friends, earn the trophies. */}
+      <ChallengesCard />
       {friends.length > 0 ? <FriendsBoard /> : null}
       <GroupsSection />
     </View>
@@ -138,8 +140,6 @@ export default function SocialScreen() {
       <Text className="px-4" maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>
         Social
       </Text>
-      {/* This month's challenges: join them, race friends, earn the trophies. */}
-      <ChallengesCard />
       <SignInGate why="add friends and join groups">
         {() => <FriendsSection />}
       </SignInGate>
