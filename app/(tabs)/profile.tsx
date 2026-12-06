@@ -13,6 +13,7 @@ import { SecondaryButton } from '@/components/social/Buttons';
 import { WeekHero } from '@/components/home/WeekHero';
 import { SignInGate } from '@/components/social/SignInGate';
 import { WeekCard } from '@/components/social/WeekCard';
+import { TrophyShowcase } from '@/components/profile/Trophies';
 import { useColors } from '@/hooks/useColors';
 import { useMyProfile } from '@/hooks/useProfile';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
@@ -71,6 +72,7 @@ export default function ProfileScreen() {
                 afterHeader={
                   <View style={{ marginTop: 8 }}>
                     <WeekHero />
+                    <TrophyShowcase />
                     <WeekCard name={profile.display_name} />
                   </View>
                 }

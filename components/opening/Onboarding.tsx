@@ -13,6 +13,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { GoalDial } from '@/components/craft/GoalDial';
+import { Welcome } from '@/components/opening/Welcome';
 import { ContourTexture, haptics, PressScale } from '@/components/motion';
 import { EmailSignIn } from '@/components/social/EmailSignIn';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
@@ -250,6 +251,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const finished = useRef(false);
   const [exiting, setExiting] = useState(false);
   const goalChoice = useRef<GoalChoice | null>(null);
+  // The goat's hello comes first, before the questions.
+  const [welcomed, setWelcomed] = useState(false);
 
   const finish = () => {
     if (finished.current) return;
@@ -291,6 +294,23 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   const canContinue = step !== 'distance' || band !== null;
   const entering = reduceMotion ? FadeIn.duration(1) : FadeInRight.duration(340).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateX: 28 }] });
+
+  if (!welcomed) {
+    return (
+      <Animated.View
+        accessibilityViewIsModal
+        exiting={reduceMotion ? undefined : FadeOut.duration(260)}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, zIndex: 50 }}
+      >
+        <Welcome
+          onStart={() => {
+            haptics.tapMedium();
+            setWelcomed(true);
+          }}
+        />
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View

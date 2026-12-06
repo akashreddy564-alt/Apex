@@ -13,11 +13,15 @@ interface ButtonProps {
   /** Accessibility label when it differs from the visible text. */
   a11y?: string;
   compact?: boolean;
+  /** `ink`: black, for social and setup actions, so the orange stays for the big moments (start, continue, join). */
+  tone?: 'accent' | 'ink';
 }
 
 /** Bone fill. One per screen. */
-export function PrimaryButton({ label, onPress, disabled, busy, a11y, compact }: ButtonProps) {
+export function PrimaryButton({ label, onPress, disabled, busy, a11y, compact, tone = 'accent' }: ButtonProps) {
   const c = useColors();
+  const fill = tone === 'ink' ? c.fg : c.accent;
+  const ink = tone === 'ink' ? c.bg : c.onAccent;
   const off = disabled || busy;
   return (
     <PressScale
@@ -28,7 +32,7 @@ export function PrimaryButton({ label, onPress, disabled, busy, a11y, compact }:
       disabled={off}
       onPress={onPress}
       style={{ alignItems: 'center', justifyContent: 'center', borderRadius: 16,
-        backgroundColor: c.accent,
+        backgroundColor: fill,
         opacity: off ? 0.5 : 1,
         paddingVertical: compact ? 9 : 14,
         paddingHorizontal: compact ? 16 : 20,
@@ -36,9 +40,9 @@ export function PrimaryButton({ label, onPress, disabled, busy, a11y, compact }:
       }}
     >
       {busy ? (
-        <ContourLoader size="sm" color={c.onAccent} />
+        <ContourLoader size="sm" color={ink} />
       ) : (
-        <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: compact ? 14 : 15 }}>
+        <Text style={{ color: ink, fontFamily: fonts.uiSemibold, fontSize: compact ? 14 : 15 }}>
           {label}
         </Text>
       )}

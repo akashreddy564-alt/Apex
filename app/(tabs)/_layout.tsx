@@ -44,7 +44,7 @@ function JsTabsLayout() {
         tabBarStyle: tabBarStyle(c, false, insets.bottom),
         // Liquid Glass on iOS 26, frosted blur elsewhere. Content scrolls under it; tab screens pad by its height.
         tabBarBackground: () => <TabBarGlass />,
-        tabBarActiveTintColor: c.accent,
+        tabBarActiveTintColor: c.fg,
         tabBarInactiveTintColor: c.fgFaint,
         headerShown: false,
         tabBarLabelStyle: {
@@ -107,14 +107,18 @@ function NativeTabsLayout() {
   const insets = useSafeAreaInsets();
   // The native bar can't be measured from JS; tell the Home tour roughly where Social sits.
   useEffect(() => {
-    const item = (width - 40) / 4;
-    useTour.getState().setRect('social', { x: 20 + item, y: height - insets.bottom - 58, width: item, height: 50 });
+    // iOS 26's floating glass bar: inset about 22 pt from each side, 62 pt tall,
+    // its bottom about 25 pt above the screen's edge on Face ID phones.
+    const side = 22;
+    const item = (width - side * 2) / 4;
+    const barBottom = height - Math.max(insets.bottom - 9, 10);
+    useTour.getState().setRect('social', { x: side + item + 4, y: barBottom - 58, width: item - 8, height: 54 });
   }, [height, insets.bottom, width]);
   return (
     <NativeTabsContext.Provider value>
       <NativeTabs
-        tintColor={c.accent}
-        iconColor={{ default: c.fgFaint, selected: c.accent }}
+        tintColor={c.fg}
+        iconColor={{ default: c.fgFaint, selected: c.fg }}
         labelStyle={{ fontFamily: fonts.uiMedium, fontSize: 11 }}
         minimizeBehavior="onScrollDown"
         // No blurEffect or background: setting either swaps iOS 26 Liquid Glass for the old blur.
