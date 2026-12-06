@@ -90,11 +90,12 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
   const verb = postVerb(post);
   const batch = batchLine(post);
   const where = [batch ? null : post.region, hikeDayLabel(post.hikedAt)].filter(Boolean).join(' · ');
-  const stats = [
+  // A batch's numbers would read as totals for all of them; show only the trails.
+  const stats = (batch ? [] : [
     post.distanceKm != null ? formatDistance(post.distanceKm) : null,
     post.elevationGainM != null ? formatElevation(post.elevationGainM) : null,
     post.durationSeconds != null ? formatCompactDuration(post.durationSeconds) : null,
-  ].filter((stat): stat is string => stat !== null);
+  ]).filter((stat): stat is string => stat !== null);
   const reasons = useMemo(() => {
     if (!feed) return [];
     const name = post.displayName.split(/\s+/)[0] || post.displayName;
@@ -193,10 +194,10 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
         </View>
       ) : null}
 
-      {post.route.length >= 2 || post.photos.length > 0 ? (
+      {(!batch && post.route.length >= 2) || post.photos.length > 0 ? (
         <View className="mt-4">
           <PostMedia
-            route={post.route}
+            route={batch ? [] : post.route}
             photos={post.photos}
             width={width}
             height={full ? Math.round(width * 0.8) : Math.round(width * 0.62)}

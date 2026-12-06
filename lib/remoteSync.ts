@@ -656,6 +656,8 @@ export async function setHikeHidden(logId: string, hidden: boolean): Promise<voi
     // The server's trigger does this too; this makes it immediate.
     await supabase.from('posts').delete().eq('id', logId);
   }
+  // Shown again: it posts again (as of now, with today's ranking).
+  if (!hidden) await pushPost(logId);
 }
 
 async function sendPost(logId: string, batch: string[] = []): Promise<boolean> {

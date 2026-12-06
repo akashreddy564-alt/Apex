@@ -96,8 +96,9 @@ as $$
     p.list_rank, p.list_size,
     apex_private.trail_name_for_viewer(p.above_trail_id),
     apex_private.trail_name_for_viewer(p.below_trail_id),
-    -- Logged more than a day after it was hiked: a past hike.
-    p.hiked_at < p.created_at - interval '1 day',
+    -- Logged by hand more than a day after it was hiked: a past hike. A
+    -- recorded hike that synced late (days without signal) is not one.
+    l.recorded_path is null and p.hiked_at < p.created_at - interval '1 day',
     1 + coalesce((select count(*)::integer from public.hike_logs b
       where b.id = any (p.batch_log_ids) and b.user_id = p.user_id and not b.hidden), 0),
     array(select apex_private.trail_name_for_viewer(b.trail_id) from public.hike_logs b
@@ -155,8 +156,9 @@ as $$
     p.list_rank, p.list_size,
     apex_private.trail_name_for_viewer(p.above_trail_id),
     apex_private.trail_name_for_viewer(p.below_trail_id),
-    -- Logged more than a day after it was hiked: a past hike.
-    p.hiked_at < p.created_at - interval '1 day',
+    -- Logged by hand more than a day after it was hiked: a past hike. A
+    -- recorded hike that synced late (days without signal) is not one.
+    l.recorded_path is null and p.hiked_at < p.created_at - interval '1 day',
     1 + coalesce((select count(*)::integer from public.hike_logs b
       where b.id = any (p.batch_log_ids) and b.user_id = p.user_id and not b.hidden), 0),
     array(select apex_private.trail_name_for_viewer(b.trail_id) from public.hike_logs b
