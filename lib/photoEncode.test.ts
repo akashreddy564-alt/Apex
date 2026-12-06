@@ -9,6 +9,7 @@ import {
   PHOTO_LONG_EDGE,
   jpegHasExifOrGps,
   photoBodyFromBase64,
+  stripJpegMetadata,
   reencodePhoto,
   resizeAction,
   type PhotoManipulator,
@@ -102,8 +103,21 @@ describe('hike photo re-encode', () => {
     assert.equal(prepared.uri.startsWith('data:'), false);
   });
 
-  it('refuses to upload a file that still has EXIF', () => {
-    const dirty = jpegWithGpsExif().toString('base64');
-    assert.throws(() => photoBodyFromBase64(dirty), /EXIF or GPS/);
+  it('cuts EXIF and GPS out of a re-encoded JPEG instead of refusing it', () => {
+    // What iOS hands back: JFIF, then a fresh EXIF block, then the image.
+    const jfif = jpegWithoutMetadata();
+    const exifOnly = jpegWithGpsExif();
+    const withExif = Buffer.concat([jfif.subarray(0, jfif.length - 2), exifOnly.subarray(2, exifOnly.length - 2), Buffer.from([0xff, 0xd9])]);
+    assert.equal(jpegHasExifOrGps(withExif), true);
+    const body = new Uint8Array(photoBodyFromBase64(withExif.toString('base64')));
+    assert.equal(jpegHasExifOrGps(body), false);
+    // Everything else is kept byte for byte.
+    assert.deepEqual(Buffer.from(body), jfif);
+  });
+
+  it('leaves the scan alone, even if image bytes look like a marker', () => {
+    const scan = Buffer.from([0xff, 0xda, 0x00, 0x02, 0xff, 0xe1, 0x12, 0x34, 0xff, 0xd9]);
+    const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8]), scan]);
+    assert.deepEqual(Buffer.from(stripJpegMetadata(jpeg)), jpeg);
   });
 });

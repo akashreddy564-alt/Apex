@@ -1,16 +1,39 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { caughtUpIndex, comparisonTag, hikeDayLabel, mapFeedPost, shouldPost, type MyRankedTrail } from './postRules.ts';
+import { batchLine, caughtUpIndex, comparisonTag, hikeDayLabel, mapFeedPost, postVerb, shouldPost, type MyRankedTrail } from './postRules.ts';
 
 const NOW = new Date('2026-10-25T18:00:00');
 
 describe('shouldPost', () => {
-  it('posts hikes from the last 7 days and not older ones', () => {
-    assert.equal(shouldPost('2026-10-25T09:00:00', NOW), true);
-    assert.equal(shouldPost('2026-10-19T09:00:00', NOW), true);
-    assert.equal(shouldPost('2026-10-17T09:00:00', NOW), false);
-    assert.equal(shouldPost('not a date', NOW), false);
+  it('posts every hike, old or new, unless hidden from the feed', () => {
+    assert.equal(shouldPost({}), true);
+    assert.equal(shouldPost({ hidden: false }), true);
+    assert.equal(shouldPost({ hidden: true }), false);
+  });
+});
+
+describe('unranked, past and batch posts', () => {
+  const base = {
+    post_id: 'p2', author_id: 'a', username: 'maya', trail_name: 'Mount Si', bucket: null, score: null,
+    hiked_at: '2026-03-03T15:00:00Z', posted_at: '2026-10-24T20:00:00Z',
+  };
+  it('keeps a post with no ranking instead of dropping it', () => {
+    const post = mapFeedPost(base);
+    assert.equal(post?.bucket, null);
+    assert.equal(comparisonTag(post!, []), null);
+    assert.deepEqual(postVerb({ ...post!, isPast: false }), { before: ' hiked ', showTrail: true });
+  });
+  it('still drops a bucket it does not know', () => {
+    assert.equal(mapFeedPost({ ...base, bucket: 'amazing' }), null);
+  });
+  it('says past hike and batch', () => {
+    const post = mapFeedPost({ ...base, is_past: true, batch_count: 12, batch_trail_names: ['Rattlesnake Ledge', 'Poo Poo Point'] })!;
+    assert.equal(post.isPast, true);
+    assert.deepEqual(postVerb(post), { before: ' logged 12 past hikes', showTrail: false });
+    assert.equal(batchLine(post), 'Mount Si, Rattlesnake Ledge, Poo Poo Point and 9 more');
+    assert.deepEqual(postVerb({ ...post, batchCount: 1 }), { before: ' logged a past hike at ', showTrail: true });
+    assert.equal(batchLine({ ...post, batchCount: 1 }), null);
   });
 });
 

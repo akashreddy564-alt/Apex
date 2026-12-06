@@ -17,7 +17,6 @@ import {
   withDetails,
   type BacklogItem,
 } from './pastBacklog.ts';
-import { shouldPost } from './postRules.ts';
 import { defaultGoal, weeklyProgress } from './weeklyGoal.ts';
 
 const NOW = new Date(2026, 9, 25, 15, 0, 0);
@@ -81,7 +80,6 @@ test('an undated hike stays out of this week and the feed', () => {
   assert.ok(draft);
   const log = buildPastHikeLog(draft!);
   assert.ok(log);
-  assert.equal(shouldPost(log!.created_at, NOW), false);
   const undated = add('Mount Si', 'si');
   assert.equal(undated.ok, true);
   if (undated.ok) {
@@ -97,7 +95,7 @@ test('an undated hike stays out of this week and the feed', () => {
   );
   assert.equal(progress.hikes, 0);
   assert.equal(whenNote({ kind: 'unset' }, NOW), null);
-  assert.equal(whenNote({ kind: 'day', day: NOW }, NOW), 'Counts this week and can post to friends.');
+  assert.equal(whenNote({ kind: 'day', day: NOW }, NOW), 'Counts toward this week.');
 });
 
 test('a future day is not saved', () => {

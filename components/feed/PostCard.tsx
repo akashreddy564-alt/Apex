@@ -12,7 +12,7 @@ import { useColors } from '@/hooks/useColors';
 import { formatCompactDuration, formatDistance, formatElevation } from '@/lib/format';
 import { useMyRank } from '@/hooks/useMyListOrder';
 import { placementLine } from '@/lib/listPlace';
-import { comparisonTag, hikeDayLabel, type FeedPost, type MyRankedTrail } from '@/lib/postRules';
+import { batchLine, comparisonTag, hikeDayLabel, postVerb, type FeedPost, type MyRankedTrail } from '@/lib/postRules';
 import { postReasons } from '@/lib/reasons';
 import { useSavedTrails } from '@/stores/savedTrailsStore';
 import { PostDetails } from '@/components/feed/PostDetails';
@@ -69,7 +69,7 @@ interface PostCardProps {
 }
 
 /**
- * One friend's ranked hike: who and where with the score, the numbers, the
+ * One friend's hike (ranked or not, or a batch of past ones): who and where with the score, the numbers, the
  * route and photos, their notes, how it compares to yours, then like,
  * comment and save.
  */
@@ -87,12 +87,15 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
   const myRank = post.isMine ? null : rankOf(post.trailId);
   // Your own rank for the same trail says more than "ranked above your X"; show one or the other.
   const tag = myRank == null ? comparisonTag(post, mine) : null;
-  const where = [post.region, hikeDayLabel(post.hikedAt)].filter(Boolean).join(' · ');
-  const stats = [
+  const verb = postVerb(post);
+  const batch = batchLine(post);
+  const where = [batch ? null : post.region, hikeDayLabel(post.hikedAt)].filter(Boolean).join(' · ');
+  // A batch's numbers would read as totals for all of them; show only the trails.
+  const stats = (batch ? [] : [
     post.distanceKm != null ? formatDistance(post.distanceKm) : null,
     post.elevationGainM != null ? formatElevation(post.elevationGainM) : null,
     post.durationSeconds != null ? formatCompactDuration(post.durationSeconds) : null,
-  ].filter((stat): stat is string => stat !== null);
+  ]).filter((stat): stat is string => stat !== null);
   const reasons = useMemo(() => {
     if (!feed) return [];
     const name = post.displayName.split(/\s+/)[0] || post.displayName;
@@ -141,11 +144,18 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
             <Text onPress={post.isMine ? undefined : openPerson} style={{ color: c.fg, fontFamily: fonts.uiSemibold }}>
               {post.isMine ? 'You' : post.displayName}
             </Text>
-            {' ranked '}
-            <Text onPress={openTrail} style={{ color: c.fg, fontFamily: fonts.uiSemibold }}>
-              {post.trailName}
-            </Text>
+            {verb.before}
+            {verb.showTrail ? (
+              <Text onPress={openTrail} style={{ color: c.fg, fontFamily: fonts.uiSemibold }}>
+                {post.trailName}
+              </Text>
+            ) : null}
           </Text>
+          {batch ? (
+            <Text onPress={openTrail} numberOfLines={2} style={{ color: c.fg, fontFamily: fonts.uiMedium, fontSize: 14, marginTop: 3 }}>
+              {batch}
+            </Text>
+          ) : null}
           {placement ? (
             <Text style={{ ...numericStyle('semibold'), color: c.accent, fontSize: 15, marginTop: 3 }}>{placement}</Text>
           ) : null}
@@ -161,7 +171,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
             </Text>
           ) : null}
         </View>
-        <ScoreBadge bucket={post.bucket} count={post.bucketSize} score={post.score} />
+        {post.bucket ? <ScoreBadge bucket={post.bucket} count={post.bucketSize} score={post.score} /> : null}
       </View>
 
       {stats.length > 0 ? (
@@ -184,10 +194,10 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
         </View>
       ) : null}
 
-      {post.route.length >= 2 || post.photos.length > 0 ? (
+      {(!batch && post.route.length >= 2) || post.photos.length > 0 ? (
         <View className="mt-4">
           <PostMedia
-            route={post.route}
+            route={batch ? [] : post.route}
             photos={post.photos}
             width={width}
             height={full ? Math.round(width * 0.8) : Math.round(width * 0.62)}

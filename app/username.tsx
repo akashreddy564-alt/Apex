@@ -14,6 +14,7 @@ import { TermsCheckbox } from '@/components/social/TermsAgreement';
 import { useColors } from '@/hooks/useColors';
 import { profileKey, useMyProfile } from '@/hooks/useProfile';
 import { oldEnough } from '@/lib/age';
+import { canClaimInviter } from '@/lib/invites';
 import { saveProfile } from '@/lib/profile';
 import { useSignIn } from '@/stores/signInStore';
 import {
@@ -99,7 +100,9 @@ export default function UsernameScreen() {
       }
       queryClient.setQueryData(profileKey(uid), result.profile);
       haptics.success();
-      if (router.canGoBack()) router.back();
+      // A new account gets the chance to say who invited them (optional, first 14 days).
+      if (!profile && canClaimInviter(session?.user.created_at)) router.replace('/invited-by');
+      else if (router.canGoBack()) router.back();
       else router.replace('/');
     } finally {
       setBusy(false);

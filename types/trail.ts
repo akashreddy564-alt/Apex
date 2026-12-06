@@ -76,6 +76,8 @@ export interface HikeLog {
   elevation_gain_m?: number | null;
   /** Past hike with no day. Local only; the stamp stays off this week and the feed. */
   date_unknown?: boolean;
+  /** Hidden from the feed: no post. Stats and boards still count it. */
+  hidden?: boolean;
 }
 
 export interface TrailRanking {

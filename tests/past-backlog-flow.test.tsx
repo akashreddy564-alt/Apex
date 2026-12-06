@@ -4,7 +4,6 @@ import { PastBacklogSheet } from '@/components/log/PastBacklogSheet';
 import { usePastBacklog, type PastBacklogModel } from '@/hooks/usePastBacklog';
 import { useTrailComparison, type UseTrailComparisonResult } from '@/hooks/useTrailComparison';
 import { buildPastHikeLog } from '@/lib/pastHike';
-import { shouldPost } from '@/lib/postRules';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 
@@ -84,13 +83,13 @@ it('saves an undated past hike off the feed and refuses a second copy', () => {
 
   act(() => backlog.onBucket(backlog.items[0]!.key, 'fine'));
   const pushed: string[] = [];
-  let savedAt = '';
+  let savedUndated = false;
   let result!: ReturnType<PastBacklogModel['commit']>;
   act(() => {
     result = backlog.commit({
       logPast: (draft) => {
         const log = buildPastHikeLog(draft);
-        savedAt = log?.created_at ?? '';
+        savedUndated = log?.date_unknown === true;
         return log;
       },
       addTrail: () => undefined,
@@ -103,7 +102,9 @@ it('saves an undated past hike off the feed and refuses a second copy', () => {
   expect(result.refused).toBe(false);
   expect(result.steps).toHaveLength(1);
   expect(result.steps[0]?.bucket).toBe('fine');
-  expect(shouldPost(savedAt, new Date())).toBe(false);
+  // Undated, so it never posts (pushPost skips date_unknown) and is left out of the batch.
+  expect(savedUndated).toBe(true);
+  expect(result.logIds).toHaveLength(1);
   expect(pushed).toHaveLength(1);
   expect(backlog.items).toHaveLength(0);
   let again!: ReturnType<PastBacklogModel['commit']>;
