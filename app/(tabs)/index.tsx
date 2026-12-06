@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PostCard } from '@/components/feed/PostCard';
 import { NotificationAsk } from '@/components/habit/NotificationAsk';
 import { TrailWordsCard } from '@/components/social/TrailWordsCard';
+import { TrailWordsTimesCard } from '@/components/social/TrailWordsTimesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
@@ -256,6 +257,7 @@ function Feed() {
               Friends
             </Text>
           ) : null}
+          <TrailWordsTimesCard />
         </View>
       }
       ListEmptyComponent={empty}

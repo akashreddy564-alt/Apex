@@ -1,6 +1,5 @@
 import { milesToKm, toFeet } from './format.ts';
 import { LIMITS, sanitizeOptional } from './sanitize.ts';
-import { shouldPost } from './postRules.ts';
 import {
   hikeTimestamp,
   isFutureDay,
@@ -92,16 +91,12 @@ export function backlogDateLabel(when: BacklogWhen): string {
   return 'No date';
 }
 
-/** A line when this date would move the week or the feed. Null when it would not. */
+/** A line when this date would move the week. Null when it would not. (Every hike posts now.) */
 export function whenNote(when: BacklogWhen, now: Date = new Date()): string | null {
   const stamp = hikeTimestamp(backlogHikeDate(when, now), now, 0);
   const at = Date.parse(stamp);
-  const post = shouldPost(stamp, now);
   const week = Number.isFinite(at) && at >= weekStart(now).getTime() && at <= now.getTime();
-  if (post && week) return 'Counts this week and can post to friends.';
-  if (week) return 'Counts toward this week.';
-  if (post) return 'Can post to friends.';
-  return null;
+  return week ? 'Counts toward this week.' : null;
 }
 
 export function cleanMeasure(raw: string, decimals: boolean): string {

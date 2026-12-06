@@ -18,6 +18,8 @@ interface OutboxEntry {
   kind: OutboxKind;
   id: string;
   attempts: number;
+  /** A post's batch: the other past hikes logged with it. */
+  batch?: string[];
 }
 
 let outbox: OutboxEntry[] = [];
@@ -269,6 +271,7 @@ function mapLog(row: Record<string, unknown>): HikeLog {
     difficulty: row.difficulty == null ? null : String(row.difficulty),
     hike_type: row.hike_type == null ? null : String(row.hike_type),
     elevation_gain_m: optionalNum(row.elevation_gain_m),
+    hidden: row.hidden === true,
   };
 }
 
@@ -432,8 +435,14 @@ async function sendLog(log: HikeLog): Promise<boolean> {
     difficulty: log.difficulty ?? null,
     hike_type: log.hike_type ?? null,
     elevation_gain_m: log.elevation_gain_m == null ? null : Math.round(log.elevation_gain_m),
+    hidden: log.hidden === true,
   };
   let { error } = await supabase.from('hike_logs').upsert(row);
+  if (error && /hidden/.test(error.message)) {
+    // 038 hasn't run yet. Sync the rest.
+    delete row.hidden;
+    ({ error } = await supabase.from('hike_logs').upsert(row));
+  }
   if (error && /elevation_gain_m/.test(error.message)) {
     // 012 hasn't run yet. Sync the rest; the climb goes up on the next send.
     delete row.elevation_gain_m;
@@ -616,49 +625,81 @@ export async function flushOutbox(): Promise<void> {
 }
 
 /**
- * Posts a ranked hike to friends' feeds. The post id is the hike's id, and it
- * keeps the score from now. Past hikes older than a week don't post.
+ * Posts a hike to friends' feeds, ranked or not, once its ranking step is
+ * over. The post id is the hike's id, and it keeps the score from now.
+ * `batch` is the other past hikes logged with it: one post for all of them.
  */
-export async function pushPost(logId: string): Promise<void> {
+export async function pushPost(logId: string, batch: string[] = []): Promise<void> {
   const log = useTrailCache.getState().logs.find((row) => row.id === logId);
-  if (!log || !shouldPost(log.created_at)) return;
+  if (!log || !shouldPost(log) || log.date_unknown) return;
   await loadOutbox();
-  if (await sendPost(logId)) dequeue('post', logId);
-  else enqueue('post', logId);
+  if (await sendPost(logId, batch)) dequeue('post', logId);
+  else enqueuePost(logId, batch);
 }
 
-async function sendPost(logId: string): Promise<boolean> {
-  if (!supabase || !isUuid(logId)) return true;
+function enqueuePost(id: string, batch: string[]): void {
+  if (!outbox.some((entry) => entry.kind === 'post' && entry.id === id)) {
+    outbox.push({ kind: 'post', id, attempts: 0, batch });
+    void saveOutbox();
+  }
+  scheduleRetry();
+}
+
+/** Hides a hike from the feed (or shows it again). Hiding takes its post down. */
+export async function setHikeHidden(logId: string, hidden: boolean): Promise<void> {
+  useTrailCache.getState().updateLog(logId, { hidden });
+  await loadOutbox();
+  if (hidden) dequeue('post', logId);
   const log = useTrailCache.getState().logs.find((row) => row.id === logId);
-  if (!log || !isUuid(log.trail_id)) return true;
+  if (log) await pushLog(log);
+  if (hidden && supabase && isUuid(logId)) {
+    // The server's trigger does this too; this makes it immediate.
+    await supabase.from('posts').delete().eq('id', logId);
+  }
+}
+
+async function sendPost(logId: string, batch: string[] = []): Promise<boolean> {
+  if (!supabase || !isUuid(logId)) return true;
+  const { logs } = useTrailCache.getState();
+  const log = logs.find((row) => row.id === logId);
+  if (!log || !isUuid(log.trail_id) || !shouldPost(log)) return true;
   const rankings = useRankingStore.getState().rankings;
+  // The trail's ranking, if it has one. A skipped or unranked hike posts without.
   const ranking = rankings.find(
     (row) => row.trail_id === log.trail_id && row.hike_type === DEFAULT_HIKE_TYPE,
   );
-  if (!ranking) return true;
   const uid = await userId();
   if (!uid) return false;
-  // The post points at the hike, so the hike goes up first.
+  // The post points at the hike (and its batch), so they go up first.
   if (!(await sendLog(log))) return false;
   dequeue('log', log.id);
-  const bucketSize = rankings.filter(
-    (row) => row.bucket === ranking.bucket && row.hike_type === ranking.hike_type,
-  ).length;
+  const batchIds: string[] = [];
+  for (const id of batch) {
+    const other = logs.find((row) => row.id === id);
+    if (!other || other.id === log.id || !isUuid(other.id) || !shouldPost(other) || other.date_unknown) continue;
+    if (!(await sendLog(other))) return false;
+    dequeue('log', other.id);
+    batchIds.push(other.id);
+  }
+  const bucketSize = ranking
+    ? rankings.filter((row) => row.bucket === ranking.bucket && row.hike_type === ranking.hike_type).length
+    : 1;
   // Where it landed on the whole list right now: "#2 of 14, just above Angels Landing".
   // Counted over the list the server holds, so it matches what friends see on your page.
-  const placement = listPlacement(serverListRows(rankings), ranking.trail_id);
+  const placement = ranking ? listPlacement(serverListRows(rankings), ranking.trail_id) : null;
   const row = {
     id: log.id,
     user_id: uid,
     trail_id: log.trail_id,
-    bucket: ranking.bucket,
-    score: Math.round(ranking.score * 100) / 100,
+    bucket: ranking?.bucket ?? null,
+    score: ranking ? Math.round(ranking.score * 100) / 100 : null,
     bucket_size: Math.max(1, bucketSize),
     hiked_at: log.created_at,
     list_rank: placement?.rank ?? null,
     list_size: placement?.size ?? null,
     above_trail_id: placement?.aboveTrailId ?? null,
     below_trail_id: placement?.belowTrailId ?? null,
+    batch_log_ids: batchIds,
   };
   // Re-ranking later never rewrites what friends already saw.
   const send = (body: typeof row) => supabase!.from('posts').upsert(body, { onConflict: 'id', ignoreDuplicates: true });
@@ -671,7 +712,7 @@ async function sendPost(logId: string): Promise<boolean> {
 }
 
 async function sendOutboxEntry(entry: OutboxEntry): Promise<boolean> {
-  if (entry.kind === 'post') return sendPost(entry.id);
+  if (entry.kind === 'post') return sendPost(entry.id, entry.batch ?? []);
   if (entry.kind === 'logDelete') return sendLogDelete(entry.id);
   if (entry.kind === 'trail') {
     const trail = useTrailCache.getState().trails.find((row) => row.id === entry.id);

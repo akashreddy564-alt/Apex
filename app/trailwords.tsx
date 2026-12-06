@@ -10,6 +10,7 @@ import { haptics } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
 import { useDailyGame } from '@/hooks/useDaily';
+import { useTrailWordsToday } from '@/hooks/useTrailWordsToday';
 import { puzzleNumber } from '@/lib/daily/date';
 import { buildPuzzle, formatTime, lineCells, SIZE, wordAt, type Cell } from '@/lib/trailwords/puzzle';
 import { withAlpha } from '@/theme/color';
@@ -33,6 +34,8 @@ export default function TrailWordsScreen() {
   const game = useDailyGame('trailwords');
   const puzzle = useMemo(() => buildPuzzle(game.today), [game.today]);
   const solvedTime = game.best;
+  const today = useTrailWordsToday();
+  const [feedShare, setFeedShare] = useState<'idle' | 'sending' | 'error'>('idle');
 
   const [found, setFound] = useState<string[]>([]);
   const [seconds, setSeconds] = useState(0);
@@ -244,8 +247,30 @@ export default function TrailWordsScreen() {
           <Text style={{ color: c.onAccent, fontFamily: fonts.ui, fontSize: 14, opacity: 0.9 }}>
             {game.streak} day streak. A new grid lands at midnight.
           </Text>
+          {today.signedIn && today.day === game.today ? (
+            <View style={{ marginTop: 10 }}>
+              {/* Posts your time to friends' feeds, in today's Trail Words card. */}
+              <SecondaryButton
+                label={today.shared ? 'Shared to your feed ✓' : feedShare === 'sending' ? 'Sharing…' : 'Share to feed'}
+                disabled={today.shared || feedShare === 'sending'}
+                onPress={() => {
+                  setFeedShare('sending');
+                  today
+                    .share(time)
+                    .then(() => {
+                      haptics.success();
+                      setFeedShare('idle');
+                    })
+                    .catch(() => setFeedShare('error'));
+                }}
+              />
+              {feedShare === 'error' ? (
+                <Text style={{ color: c.onAccent, fontFamily: fonts.ui, fontSize: 13, marginTop: 6 }}>Couldn’t share. Try again in a moment.</Text>
+              ) : null}
+            </View>
+          ) : null}
           <View style={{ marginTop: 10 }}>
-            <SecondaryButton label="Share your time" onPress={() => void share()} />
+            <SecondaryButton label="Send your time" onPress={() => void share()} />
           </View>
         </Animated.View>
       ) : null}

@@ -53,7 +53,7 @@ import { streakGrid } from '@/lib/streakGrid';
 import { shouldRequestNotificationPermission } from '@/lib/notificationPermission';
 import { recordingLinkPlan } from '@/lib/recordingLink';
 import { startPlan } from '@/lib/pendingStartPlan';
-import { deleteLog, pushLog, pushTrail } from '@/lib/remoteSync';
+import { deleteLog, pushLog, pushPost, pushTrail } from '@/lib/remoteSync';
 import { matchTrails } from '@/lib/trailMatch';
 import { buildUserTrail } from '@/lib/userTrail';
 import {
@@ -97,6 +97,17 @@ function hikeClock(totalSeconds: number): string {
   return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+/** A batch of past hikes as one post: the most recently hiked leads, the rest ride along. */
+function batchPostOf(logIds: string[]): { primary: string; batch: string[] } | null {
+  const { logs } = useTrailCache.getState();
+  // A hike with no day can't say when it was; it stays off the feed.
+  const dated = logIds.filter((id) => logs.some((log) => log.id === id && !log.date_unknown));
+  if (dated.length === 0) return null;
+  const when = (id: string) => Date.parse(logs.find((log) => log.id === id)?.created_at ?? '') || 0;
+  const [primary, ...batch] = [...dated].sort((a, b) => when(b) - when(a));
+  return { primary: primary!, batch };
+}
+
 export default function LogScreen() {
   const c = useColors();
   const scroll = useRef<ScrollView>(null);
@@ -137,8 +148,13 @@ export default function LogScreen() {
   const [batch, setBatch] = useState<{ steps: RankStep[]; index: number } | null>(null);
   // A recorded hike gets a details step (terrain, who with, gear) once ranking closes.
   const detailsPending = useRef<string | null>(null);
+  // What posts to friends once the ranking step closes, ranked or skipped.
+  const postAfterClose = useRef<{ primary: string; batch: string[] } | null>(null);
   const [detailsLogId, setDetailsLogId] = useState<string | null>(null);
   const closeRanking = useCallback(() => {
+    const post = postAfterClose.current;
+    postAfterClose.current = null;
+    if (post) void pushPost(post.primary, post.batch);
     batchRef.current = null;
     setBatch(null);
     setModalOpen(false);
@@ -307,6 +323,7 @@ export default function LogScreen() {
     if (!log) return;
     haptics.success();
     detailsPending.current = log.id;
+    postAfterClose.current = { primary: log.id, batch: [] };
     comparison.start(log.trail_id, log.id);
     const fly = shouldFly({
       coords: log.recorded_path?.coordinates,
@@ -432,6 +449,7 @@ export default function LogScreen() {
     const log = tracker.logPast({ ...draft, trailId });
     if (!log) return;
     haptics.success();
+    postAfterClose.current = { primary: log.id, batch: [] };
     comparison.start(log.trail_id, log.id);
     setDetailOpen(false);
     setPastOpen(false);
@@ -449,13 +467,17 @@ export default function LogScreen() {
         void pushLog(log);
       },
     });
+    // The whole batch is one post, led by its most recent hike.
+    const batchPost = batchPostOf(result.logIds);
     if (result.refused || result.steps.length === 0) {
+      if (batchPost) void pushPost(batchPost.primary, batchPost.batch);
       if (!result.refused && result.saved > 0) {
         haptics.success();
         setPastOpen(false);
       }
       return;
     }
+    postAfterClose.current = batchPost;
     const run = { steps: result.steps, index: 0 };
     batchRef.current = run;
     setBatch(run);
@@ -745,7 +767,12 @@ export default function LogScreen() {
                         message={`${trail?.name ?? 'This hike'} comes off your log and your friends’ feeds. This can’t be undone.`}
                         onDelete={() => void deleteLog(log.id)}
                       >
-                      <View style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised, backgroundColor: c.surface }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${trail?.name ?? 'Trail'} details`}
+                        onPress={() => setDetailsLogId(log.id)}
+                        style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised, backgroundColor: c.surface }}
+                      >
                         <View className="flex-row items-baseline justify-between gap-3">
                           <Text style={{ flex: 1, fontFamily: fonts.uiMedium, fontSize: 15, color: c.fg }} numberOfLines={1}>
                             {trail?.name ?? 'Trail'}
@@ -759,8 +786,11 @@ export default function LogScreen() {
                             {log.notes}
                           </Text>
                         ) : null}
+                        {log.hidden ? (
+                          <Text style={{ fontFamily: fonts.ui, fontSize: 12, color: c.fgFaint, marginTop: 4 }}>Hidden from feed</Text>
+                        ) : null}
                         <PhotoStrip photos={log.photos} />
-                      </View>
+                      </Pressable>
                       </SwipeToDelete>
                     );
                   })
