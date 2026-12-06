@@ -81,15 +81,20 @@ export function Welcome({ onStart }: { onStart: () => void }) {
           />
           <Rect x={0} y={H * 0.86} width={W} height={H * 0.14 + 1} fill="url(#welcome-fade)" />
         </Svg>
-        {/* Speech bubble, once the goat is up. */}
+        {/* Speech bubble, once the goat is up: up and left of its head, away from the sun, its tail pointing down at the goat. */}
         <Animated.View
           entering={reduceMotion ? FadeIn.duration(1) : FadeIn.delay(1300).duration(300)}
-          style={{ position: 'absolute', top: Math.max(insets.top + 12, peakY - goat * 0.9), right: 14, alignItems: 'flex-start' }}
+          style={{
+            position: 'absolute',
+            top: Math.max(insets.top + 12, peakY - goat * 0.9),
+            right: W - peakX + goat * 0.1,
+            alignItems: 'flex-end',
+          }}
         >
           <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 }}>
             <Text style={{ color: '#1C211E', fontFamily: fonts.uiSemibold, fontSize: 14 }}>Hey, trail friend!</Text>
           </View>
-          <View style={{ width: 12, height: 12, backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }], marginTop: -7, marginLeft: 14 }} />
+          <View style={{ width: 12, height: 12, backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }], marginTop: -7, marginRight: 16 }} />
         </Animated.View>
       </View>
 

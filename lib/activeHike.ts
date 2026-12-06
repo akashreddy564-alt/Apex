@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { activeAltitudeCorrector } from '@/lib/altitude';
 import { haversineMeters } from '@/lib/geo';
-import { applyAltitudeStep, applyRecordingEvent, splitClock } from '@/lib/hikeStats';
+import { applyAltitudeStep, applyRecordingEvent, isRealMove, splitClock } from '@/lib/hikeStats';
 
 const KEY = 'apex-active-hike';
 
@@ -187,8 +187,11 @@ export function applyFix(hike: PersistedHike, fix: LocationFix): PersistedHike {
   const last = hike.points[hike.points.length - 1];
   if (last && last.timestamp === fix.timestamp) return hike;
 
-  let distanceM = hike.distanceM;
-  if (last) distanceM += haversineMeters(last, fix);
+  // Standing still, GPS drifts a few metres each fix. That drift isn't
+  // distance: keep the last point until you've really moved off it.
+  const step = last ? haversineMeters(last, fix) : 0;
+  const moved = !last || isRealMove(step, fix.accuracy);
+  const distanceM = hike.distanceM + (moved ? step : 0);
 
   const smoothedAltitude = activeAltitudeCorrector.correct(hike.smoothedAltitude, {
     altitude: fix.altitude,
@@ -207,7 +210,7 @@ export function applyFix(hike: PersistedHike, fix: LocationFix): PersistedHike {
 
   return {
     ...hike,
-    points: [...hike.points, fix],
+    points: moved ? [...hike.points, fix] : hike.points,
     distanceM,
     elevationGainM: climb.elevationGainM,
     elevationLossM: climb.elevationLossM,

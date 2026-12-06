@@ -12,7 +12,7 @@ import type { HikeLog, PairwiseComparison, Trail, TrailRanking } from '@/types/t
 
 const OUTBOX_KEY = 'apex-sync-outbox';
 
-type OutboxKind = 'trail' | 'log' | 'ranking' | 'comparison' | 'post';
+type OutboxKind = 'trail' | 'log' | 'logDelete' | 'ranking' | 'comparison' | 'post';
 
 interface OutboxEntry {
   kind: OutboxKind;
@@ -23,6 +23,8 @@ interface OutboxEntry {
 let outbox: OutboxEntry[] = [];
 let outboxLoaded = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
+/** Hikes deleted this run, so a pull already in flight can't bring one back. */
+const deletedThisRun = new Set<string>();
 
 export interface SyncResult {
   ok: boolean;
@@ -113,7 +115,13 @@ export async function pullRemote(): Promise<SyncResult> {
   const remoteTrails = (trailsRes.data ?? [])
     .map((row) => mapTrail(row as Record<string, unknown>))
     .filter((trail): trail is Trail => trail !== null);
-  const remoteLogs = (logsRes.data ?? []).map((row) => mapLog(row as Record<string, unknown>));
+  await loadOutbox();
+  const dirty = new Set(outbox.map((entry) => `${entry.kind}:${entry.id}`));
+  // A hike deleted here whose delete hasn't reached the server yet stays gone.
+  const deleted = new Set([...dirtyIds(dirty, 'logDelete'), ...deletedThisRun]);
+  const remoteLogs = (logsRes.data ?? [])
+    .map((row) => mapLog(row as Record<string, unknown>))
+    .filter((log) => !deleted.has(log.id));
   const remoteRanks = (ranksRes.data ?? [])
     .map((row) => mapRanking(row as Record<string, unknown>))
     .filter((row): row is TrailRanking => row !== null);
@@ -121,8 +129,6 @@ export async function pullRemote(): Promise<SyncResult> {
     .map((row) => mapPair(row as Record<string, unknown>))
     .filter((row): row is PairwiseComparison => row !== null);
 
-  await loadOutbox();
-  const dirty = new Set(outbox.map((entry) => `${entry.kind}:${entry.id}`));
   const local = useTrailCache.getState();
   const dirtyTrails = dirtyIds(dirty, 'trail');
   const logs = mergeById(local.logs, remoteLogs, dirtyIds(dirty, 'log'));
@@ -287,6 +293,28 @@ export async function pushLog(log: HikeLog): Promise<void> {
   else enqueue('log', log.id);
 }
 
+/**
+ * Deletes one of your hikes: off this phone now, and off the server (its feed
+ * post goes with it). Offline, the delete waits in the outbox.
+ */
+export async function deleteLog(id: string): Promise<void> {
+  deletedThisRun.add(id);
+  useTrailCache.getState().removeLog(id);
+  await loadOutbox();
+  dequeue('log', id);
+  dequeue('post', id);
+  if (await sendLogDelete(id)) dequeue('logDelete', id);
+  else enqueue('logDelete', id);
+}
+
+async function sendLogDelete(id: string): Promise<boolean> {
+  if (!supabase || !isUuid(id)) return true;
+  const uid = await userId();
+  if (!uid) return false;
+  const { error } = await supabase.from('hike_logs').delete().eq('id', id).eq('user_id', uid);
+  return !error;
+}
+
 export async function pushRanking(ranking: TrailRanking): Promise<void> {
   await pushRankings([ranking]);
 }
@@ -441,8 +469,11 @@ async function sendComparison(comparison: PairwiseComparison): Promise<boolean> 
         : challengerWins
           ? comparison.opponent_trail_id
           : comparison.challenger_trail_id,
+    // A hike deleted since has no row to point at; the comparison still counts.
     context_log_id:
-      comparison.context_log_id && isUuid(comparison.context_log_id)
+      comparison.context_log_id &&
+      isUuid(comparison.context_log_id) &&
+      useTrailCache.getState().logs.some((log) => log.id === comparison.context_log_id)
         ? comparison.context_log_id
         : null,
     created_at: comparison.created_at,
@@ -605,6 +636,7 @@ async function sendPost(logId: string): Promise<boolean> {
 
 async function sendOutboxEntry(entry: OutboxEntry): Promise<boolean> {
   if (entry.kind === 'post') return sendPost(entry.id);
+  if (entry.kind === 'logDelete') return sendLogDelete(entry.id);
   if (entry.kind === 'trail') {
     const trail = useTrailCache.getState().trails.find((row) => row.id === entry.id);
     return trail ? sendTrail(trail) : true;

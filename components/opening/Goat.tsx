@@ -26,6 +26,7 @@ const EYE = '#2A211D';
 const NOSE = '#4B3933';
 const SCARF = '#C8552E';
 const SCARF_SHADE = '#A8431F';
+const SCARF_LIGHT = '#E07A50';
 
 function Eye({ cx, blink }: { cx: number; blink: SharedValue<number> }) {
   const lid = useAnimatedProps(() => ({ ry: 7.5 * blink.value }));
@@ -76,17 +77,22 @@ export function Goat({ size = 200, play = true }: { size?: number; play?: boolea
       {/* Waving foreleg, behind the body so its shoulder tucks in. Pivots at the shoulder. */}
       <Animated.View style={[{ position: 'absolute', left: 128 * s, top: 118 * s, width: 60 * s, height: 70 * s, transformOrigin: '10% 85%' }, arm]}>
         <Svg width={60 * s} height={70 * s} viewBox="0 0 60 70">
-          <Path d="M8 64 C12 46 22 30 34 18" stroke={FUR_SHADE} strokeWidth={21} strokeLinecap="round" fill="none" />
-          <Path d="M8 64 C12 46 22 30 34 18" stroke={FUR} strokeWidth={18} strokeLinecap="round" fill="none" />
+          {/* A tapered leg: thick at the shoulder, slimmer at the hoof. */}
+          <Path d="M-2 70 C0 52 14 32 26 20 L44 26 C34 40 24 56 20 72Z" fill={FUR_SHADE} />
+          <Path d="M0 70 C2 53 15 34 27 23 L41 28 C32 41 23 56 18 71Z" fill={FUR} />
           {/* Cloven hoof */}
-          <Path d="M27 14 C29 5 41 3 45 10 C46 14 44 18 40 19 L31 21 C28 20 26 17 27 14Z" fill={HORN} />
-          <Path d="M36 6 L37 19" stroke={FUR} strokeWidth={1.4} opacity={0.6} />
+          <Path d="M25 20 C27 9 41 6 46 14 C48 19 45 24 41 25 L30 27 C26 26 24 23 25 20Z" fill={HORN} />
+          <Path d="M36 9 L37 25" stroke={FUR} strokeWidth={1.4} opacity={0.6} />
         </Svg>
       </Animated.View>
       <Svg width={size} height={size} viewBox="0 0 200 200">
-        {/* Body and chest */}
-        <Path d="M52 200 C50 160 66 138 100 136 C134 138 150 160 148 200Z" fill={FUR} />
-        <Path d="M78 200 C80 172 88 156 100 152 C112 156 120 172 122 200Z" fill={FUR_SHADE} opacity={0.55} />
+        {/* Body and chest, with shoulders broad enough to wave from. */}
+        <Path d="M42 200 C42 168 60 148 100 146 C140 148 158 168 158 200Z" fill={FUR} />
+        <Path d="M76 200 C78 176 88 162 100 158 C112 162 122 176 124 200Z" fill={FUR_SHADE} opacity={0.5} />
+        {/* Back of the scarf, going round behind the neck. */}
+        <Path d="M70 128 C84 120 116 120 130 128 L132 140 C116 132 84 132 68 140Z" fill={SCARF_SHADE} />
+        {/* Neck */}
+        <Path d="M82 118 C82 132 80 142 76 154 L124 154 C120 142 118 132 118 118Z" fill={FUR} />
         {/* Horns, swept back */}
         <Path d="M78 62 C70 40 76 22 92 16 C84 30 84 44 90 58Z" fill={HORN} />
         <Path d="M122 62 C130 40 124 22 108 16 C116 30 116 44 110 58Z" fill={HORN} />
@@ -114,13 +120,18 @@ export function Goat({ size = 200, play = true }: { size?: number; play?: boolea
         <Path d="M120 80 C116 77 111 77 108 79" stroke={HORN} strokeWidth={2.2} strokeLinecap="round" fill="none" />
         <Eye cx={86} blink={blink} />
         <Eye cx={114} blink={blink} />
-        {/* Little beard */}
-        <Path d="M96 130 C96 140 99 146 100 150 C101 146 104 140 104 130Z" fill={FUR_SHADE} />
-        {/* Trail scarf, knotted at the side */}
-        <Path d="M66 134 C82 146 118 146 134 134 L138 146 C118 160 82 160 62 146Z" fill={SCARF} />
-        <Path d="M66 134 C82 146 118 146 134 134 L135 138 C118 150 82 150 65 138Z" fill={SCARF_SHADE} />
-        <Path d="M124 146 L136 172 L124 168 L118 176 L114 150Z" fill={SCARF} />
-        <Circle cx={121} cy={148} r={5} fill={SCARF_SHADE} />
+        {/* Front of the scarf, wrapped snug under the chin and dipping with the neck. */}
+        <Path d="M66 134 C80 148 120 148 134 134 L136 150 C120 166 80 166 64 150Z" fill={SCARF} />
+        <Path d="M66 134 C80 148 120 148 134 134 L134.6 139 C120 153 80 153 65.4 139Z" fill={SCARF_SHADE} opacity={0.7} />
+        <Path d="M72 151 C86 160 114 160 128 151" stroke={SCARF_LIGHT} strokeWidth={1.6} strokeLinecap="round" fill="none" opacity={0.8} />
+        {/* Little beard, over the scarf */}
+        <Path d="M95 132 C95 142 98 150 100 156 C102 150 105 142 105 132Z" fill={FUR_SHADE} />
+        {/* Knot on the side, two tails hanging over the shoulder */}
+        <Path d="M76 156 L62 192 L72 190 L76 196 L84 158Z" fill={SCARF_SHADE} />
+        <Path d="M72 154 L52 184 L62 186 L64 193 L82 158Z" fill={SCARF} />
+        <Path d="M54 184 L52 189 M58 185 L56 190 M62 186 L61 191" stroke={SCARF} strokeWidth={1.6} strokeLinecap="round" />
+        <Ellipse cx={77} cy={153} rx={8} ry={7} fill={SCARF_SHADE} />
+        <Ellipse cx={76} cy={151.5} rx={5} ry={4} fill={SCARF} />
       </Svg>
     </Animated.View>
   );

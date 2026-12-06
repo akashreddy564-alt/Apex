@@ -31,6 +31,7 @@ import { LocationExplainer } from '@/components/log/LocationExplainer';
 import { PastBacklogSheet } from '@/components/log/PastBacklogSheet';
 import { PastHikeSheet } from '@/components/log/PastHikeSheet';
 import { RecordSession } from '@/components/log/RecordSession';
+import { SwipeToDelete } from '@/components/log/SwipeToDelete';
 import { TrailAssignSheet } from '@/components/log/TrailAssignSheet';
 import { HikeDetailsSheet } from '@/components/log/HikeDetailsSheet';
 import { PairwiseModal } from '@/components/ranking/PairwiseModal';
@@ -52,7 +53,7 @@ import { streakGrid } from '@/lib/streakGrid';
 import { shouldRequestNotificationPermission } from '@/lib/notificationPermission';
 import { recordingLinkPlan } from '@/lib/recordingLink';
 import { startPlan } from '@/lib/pendingStartPlan';
-import { pushLog, pushTrail } from '@/lib/remoteSync';
+import { deleteLog, pushLog, pushTrail } from '@/lib/remoteSync';
 import { matchTrails } from '@/lib/trailMatch';
 import { buildUserTrail } from '@/lib/userTrail';
 import {
@@ -730,7 +731,44 @@ export default function LogScreen() {
         ) : (
           <>
             <View style={{ marginTop: 18 }}>
-              <StreakGrid grid={craft.grid} streakWeeks={craft.streak.weeks} atRisk={craft.streak.atRisk} />
+              <Eyebrow>Log history</Eyebrow>
+              <View style={{ ...card, marginTop: 12, paddingVertical: logs.length === 0 ? 16 : 4 }}>
+                {logs.length === 0 ? (
+                  <Text style={{ fontFamily: fonts.ui, fontSize: 13, color: c.fgFaint }}>No hikes logged yet.</Text>
+                ) : (
+                  logs.map((log, i) => {
+                    const trail = trails.find((t) => t.id === log.trail_id);
+                    return (
+                      <SwipeToDelete
+                        key={log.id}
+                        title="Delete this hike?"
+                        message={`${trail?.name ?? 'This hike'} comes off your log and your friends’ feeds. This can’t be undone.`}
+                        onDelete={() => {
+                          haptics.success();
+                          void deleteLog(log.id);
+                        }}
+                      >
+                      <View style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised, backgroundColor: c.surface }}>
+                        <View className="flex-row items-baseline justify-between gap-3">
+                          <Text style={{ flex: 1, fontFamily: fonts.uiMedium, fontSize: 15, color: c.fg }} numberOfLines={1}>
+                            {trail?.name ?? 'Trail'}
+                          </Text>
+                          <Text style={{ ...numericStyle(), fontSize: 13, color: c.fgMuted }}>
+                            {formatDuration(log.duration_seconds)}
+                          </Text>
+                        </View>
+                        {log.notes ? (
+                          <Text style={{ fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fgFaint, marginTop: 4 }} numberOfLines={2}>
+                            {log.notes}
+                          </Text>
+                        ) : null}
+                        <PhotoStrip photos={log.photos} />
+                      </View>
+                      </SwipeToDelete>
+                    );
+                  })
+                )}
+              </View>
             </View>
             <View style={{ marginTop: 26 }}>
               <View style={{ marginBottom: 12 }}>
@@ -746,42 +784,11 @@ export default function LogScreen() {
                 onOpen={craft.trail ? () => router.push(`/trail/${craft.trail?.id}`) : undefined}
               />
             </View>
+            <View style={{ marginTop: 26 }}>
+              <StreakGrid grid={craft.grid} streakWeeks={craft.streak.weeks} atRisk={craft.streak.atRisk} />
+            </View>
           </>
         )}
-
-        <View style={{ marginTop: 26 }}>
-          <Eyebrow>Log history</Eyebrow>
-          <View style={{ ...card, marginTop: 12, paddingVertical: logs.length === 0 ? 16 : 4 }}>
-            {logs.length === 0 ? (
-              <Text style={{ fontFamily: fonts.ui, fontSize: 13, color: c.fgFaint }}>No hikes logged yet.</Text>
-            ) : (
-              logs.map((log, i) => {
-                const trail = trails.find((t) => t.id === log.trail_id);
-                return (
-                  <View
-                    key={log.id}
-                    style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised }}
-                  >
-                    <View className="flex-row items-baseline justify-between gap-3">
-                      <Text style={{ flex: 1, fontFamily: fonts.uiMedium, fontSize: 15, color: c.fg }} numberOfLines={1}>
-                        {trail?.name ?? 'Trail'}
-                      </Text>
-                      <Text style={{ ...numericStyle(), fontSize: 13, color: c.fgMuted }}>
-                        {formatDuration(log.duration_seconds)}
-                      </Text>
-                    </View>
-                    {log.notes ? (
-                      <Text style={{ fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fgFaint, marginTop: 4 }} numberOfLines={2}>
-                        {log.notes}
-                      </Text>
-                    ) : null}
-                    <PhotoStrip photos={log.photos} />
-                  </View>
-                );
-              })
-            )}
-          </View>
-        </View>
         </View>
         )}
       </Animated.ScrollView>

@@ -6,8 +6,10 @@ import {
   applyAltitudeStep,
   applyRecordingEvent,
   formatPace,
+  isRealMove,
   nextRecordingPhase,
   paceSecondsPerKm,
+  recentPaceSecondsPerKm,
   recordingPhase,
   splitClock,
   totalSeconds,
@@ -86,4 +88,30 @@ test('background recording is off in Expo Go and on the web', () => {
   assert.equal(backgroundRecordingAvailable('web', 'bare'), false);
   assert.equal(backgroundRecordingAvailable('ios', 'bare'), true);
   assert.equal(backgroundRecordingAvailable('android', 'standalone'), true);
+});
+
+test('isRealMove ignores GPS wander under the fix accuracy or 5 m', () => {
+  assert.equal(isRealMove(3, null), false);
+  assert.equal(isRealMove(6, null), true);
+  assert.equal(isRealMove(8, 12), false);
+  assert.equal(isRealMove(13, 12), true);
+  // A poor fix can't swallow real steps: the floor caps at 15 m.
+  assert.equal(isRealMove(16, 25), true);
+});
+
+test('recentPaceSecondsPerKm is null standing still and real pace walking', () => {
+  const base = 1_000_000;
+  // ~1.11 m per 0.00001° latitude; 10 points, 10 s apart, ~11 m each: ~100 m (9 steps) in 90 s.
+  const walking = Array.from({ length: 10 }, (_, i) => ({ latitude: 47 + i * 0.0001, longitude: -121, timestamp: base + i * 10_000 }));
+  const now = base + 90_000;
+  const pace = recentPaceSecondsPerKm(walking, now);
+  assert.ok(pace != null && pace > 860 && pace < 940, `pace ${pace}`);
+  // Stand still for two minutes: no new points, so the window is empty.
+  assert.equal(recentPaceSecondsPerKm(walking, now + 120_000), null);
+  // A couple of metres of wander is not pace.
+  const still = [
+    { latitude: 47, longitude: -121, timestamp: base },
+    { latitude: 47.00001, longitude: -121, timestamp: base + 30_000 },
+  ];
+  assert.equal(recentPaceSecondsPerKm(still, base + 60_000), null);
 });
