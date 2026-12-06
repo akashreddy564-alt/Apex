@@ -1,7 +1,7 @@
 import { Check, Lock } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/social/Buttons';
 import { PersonRow } from '@/components/social/PersonRow';
@@ -11,7 +11,8 @@ import { SignInGate } from '@/components/social/SignInGate';
 import { useAuth } from '@/hooks/useAuth';
 import { useColors } from '@/hooks/useColors';
 import { useFriendships, usePeopleSearch } from '@/hooks/useFriends';
-import { useInviteProgress, useInviteToken } from '@/hooks/useInviteProgress';
+import { useInviteProgress, useInviteToken, useResetInviteLink } from '@/hooks/useInviteProgress';
+import { apiError } from '@/lib/apiError';
 import { canClaimInviter, inviteUrl, isUnlocked, progressLine, REWARDS } from '@/lib/invites';
 import type { Profile } from '@/lib/profile';
 import { withAlpha } from '@/theme/color';
@@ -149,6 +150,20 @@ function Rewards({ profile }: { profile: Profile }) {
 
 function Invite({ profile }: { profile: Profile }) {
   const c = useColors();
+  const reset = useResetInviteLink();
+  const confirmReset = () =>
+    Alert.alert(
+      'Reset your invite link?',
+      'Your old link and QR code will only send you a friend request. Anyone who already joined with it stays your friend.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: () => reset.mutate(undefined, { onError: (e) => Alert.alert('Couldn’t reset', apiError(e).message) }),
+        },
+      ],
+    );
   // A web link, so a phone without Apex lands on the App Store page instead of nothing.
   const link = inviteUrl(profile.id, useInviteToken());
   return (
@@ -167,6 +182,17 @@ function Invite({ profile }: { profile: Profile }) {
         >
           @{profile.username}
         </Text>
+        <Pressable
+          accessibilityRole="button"
+          onPress={confirmReset}
+          disabled={reset.isPending}
+          hitSlop={8}
+          style={({ pressed }) => ({ marginTop: 14, minHeight: 32, justifyContent: 'center', opacity: pressed || reset.isPending ? 0.6 : 1 })}
+        >
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>
+            {reset.isPending ? 'Resetting…' : 'Shared it too widely? Reset link'}
+          </Text>
+        </Pressable>
       </View>
     </View>
   );

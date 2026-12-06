@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/hooks/useAuth';
 import { friendshipsKey } from '@/hooks/useFriends';
-import { claimInviter, fetchInviteProgress, fetchInviteToken } from '@/lib/inviteRemote';
+import { claimInviter, fetchInviteProgress, fetchInviteToken, rotateInviteToken } from '@/lib/inviteRemote';
 import { NO_PROGRESS, type InviteProgress } from '@/lib/invites';
 
 export const inviteProgressKey = (uid: string | null) => ['inviteProgress', uid] as const;
@@ -26,12 +26,25 @@ export function useInviteProgress(): { progress: InviteProgress; loading: boolea
   return { progress: query.data ?? NO_PROGRESS, loading: !ready || (uid !== null && query.isLoading), signedIn: uid !== null };
 }
 
+export const inviteTokenKey = (uid: string | null) => ['inviteToken', uid] as const;
+
+/** A new link: the old one stops making friends. */
+export function useResetInviteLink() {
+  const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const uid = session?.user.id ?? null;
+  return useMutation({
+    mutationFn: rotateInviteToken,
+    onSuccess: (token) => queryClient.setQueryData(inviteTokenKey(uid), token),
+  });
+}
+
 /** Your invite link's secret, for the share link and QR. Null signed out or before 039. */
 export function useInviteToken(): string | null {
   const { session } = useAuth();
   const uid = session?.user.id ?? null;
   const query = useQuery({
-    queryKey: ['inviteToken', uid],
+    queryKey: inviteTokenKey(uid),
     queryFn: fetchInviteToken,
     enabled: uid !== null,
     staleTime: Infinity,

@@ -73,6 +73,31 @@ begin
 end;
 $$;
 
+-- A link shared too widely: a new token, so the old link stops making friends
+-- (it still works as a friend request). Friends already made stay; unfriend
+-- anyone unwanted (the bell shows each one).
+create or replace function public.rotate_invite_token()
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  uid uuid := auth.uid();
+  result text;
+begin
+  if uid is null then raise exception 'Not signed in'; end if;
+  if not exists (select 1 from public.profiles where id = uid) then
+    raise exception 'Pick a username first';
+  end if;
+  insert into public.invite_tokens (user_id, token)
+  values (uid, encode(extensions.gen_random_bytes(12), 'hex'))
+  on conflict (user_id) do update set token = excluded.token, created_at = now()
+  returning token into result;
+  return result;
+end;
+$$;
+
 -- ---------------------------------------------------------------------------
 -- What counts as a recorded hike: a GPS track with at least 500 m in it.
 -- recorded_path is geography, so st_length is in metres.
@@ -227,7 +252,9 @@ $$;
 revoke all on function public.claim_inviter(uuid, text) from public, anon;
 revoke all on function public.my_invite_progress() from public, anon;
 revoke all on function public.my_invite_token() from public, anon;
+revoke all on function public.rotate_invite_token() from public, anon;
 
 grant execute on function public.claim_inviter(uuid, text) to authenticated;
 grant execute on function public.my_invite_progress() to authenticated;
 grant execute on function public.my_invite_token() to authenticated;
+grant execute on function public.rotate_invite_token() to authenticated;

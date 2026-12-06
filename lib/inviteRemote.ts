@@ -24,6 +24,15 @@ export async function fetchInviteToken(): Promise<string | null> {
   return typeof data === 'string' ? data : null;
 }
 
+/** A new invite token: the old link stops making friends (it still sends a request). */
+export async function rotateInviteToken(): Promise<string> {
+  if (!supabase) throw new Error('Invites need the online version of Apex.');
+  const { data, error } = await supabase.rpc('rotate_invite_token');
+  if (missing(error)) throw new Error('This isn’t ready yet. Try again after the next update.');
+  if (error) throw apiError(error);
+  return String(data);
+}
+
 /** Says who invited you. With their link's token you become friends; without it they get a request. */
 export async function claimInviter({ inviter, token }: { inviter: string; token: string | null }): Promise<ClaimResult> {
   if (!supabase) throw new Error('Invites need the online version of Apex.');
