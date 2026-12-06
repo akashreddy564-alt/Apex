@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useAuth } from '@/hooks/useAuth';
 import { friendshipsKey } from '@/hooks/useFriends';
-import { claimInviter, fetchInviteProgress } from '@/lib/inviteRemote';
+import { claimInviter, fetchInviteProgress, fetchInviteToken } from '@/lib/inviteRemote';
 import { NO_PROGRESS, type InviteProgress } from '@/lib/invites';
 
 export const inviteProgressKey = (uid: string | null) => ['inviteProgress', uid] as const;
@@ -12,7 +12,7 @@ export const inviteProgressKey = (uid: string | null) => ['inviteProgress', uid]
  * 039) it's zero, so every reward shows locked.
  */
 export function useInviteProgress(): { progress: InviteProgress; loading: boolean; signedIn: boolean } {
-  const { session } = useAuth();
+  const { session, ready } = useAuth();
   const uid = session?.user.id ?? null;
   const query = useQuery({
     queryKey: inviteProgressKey(uid),
@@ -20,7 +20,23 @@ export function useInviteProgress(): { progress: InviteProgress; loading: boolea
     enabled: uid !== null,
     staleTime: 60_000,
   });
-  return { progress: query.data ?? NO_PROGRESS, loading: uid !== null && query.isPending, signedIn: uid !== null };
+  // Loading until the session is known too: a signed-in phone starts with no
+  // session for a moment, and screens shouldn't decide on "0 friends" then.
+  // isLoading (not isPending): offline with nothing cached settles on zero.
+  return { progress: query.data ?? NO_PROGRESS, loading: !ready || (uid !== null && query.isLoading), signedIn: uid !== null };
+}
+
+/** Your invite link's secret, for the share link and QR. Null signed out or before 039. */
+export function useInviteToken(): string | null {
+  const { session } = useAuth();
+  const uid = session?.user.id ?? null;
+  const query = useQuery({
+    queryKey: ['inviteToken', uid],
+    queryFn: fetchInviteToken,
+    enabled: uid !== null,
+    staleTime: Infinity,
+  });
+  return query.data ?? null;
 }
 
 /** "Who invited you?": names them, and refreshes friends and the badge. */

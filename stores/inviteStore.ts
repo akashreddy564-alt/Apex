@@ -2,14 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { isFlyoverStyleId, type FlyoverStyleId, type PendingInviter } from '@/lib/invites';
+import { isFlyoverStyleId, isInviteToken, type FlyoverStyleId, type PendingInviter } from '@/lib/invites';
 
 interface InviteState {
   /** An invite link opened before you had an account: prefills "Who invited you?". */
   pendingInviter: PendingInviter | null;
   /** Your flyover map pick. Only used while the server says it's unlocked (`effectiveStyle`). */
   flyoverStyle: FlyoverStyleId;
-  rememberInviter: (id: string) => void;
+  rememberInviter: (id: string, token: string | null) => void;
   clearInviter: () => void;
   setFlyoverStyle: (style: FlyoverStyleId) => void;
 }
@@ -17,7 +17,9 @@ interface InviteState {
 function parsePending(raw: unknown): PendingInviter | null {
   if (!raw || typeof raw !== 'object') return null;
   const r = raw as Record<string, unknown>;
-  return typeof r.id === 'string' && typeof r.at === 'number' ? { id: r.id, at: r.at } : null;
+  return typeof r.id === 'string' && typeof r.at === 'number'
+    ? { id: r.id, token: isInviteToken(r.token) ? r.token : null, at: r.at }
+    : null;
 }
 
 /** On this phone only. The invite itself, and every count, live on the server (migration 039). */
@@ -26,7 +28,7 @@ export const useInvites = create<InviteState>()(
     (set) => ({
       pendingInviter: null,
       flyoverStyle: 'satellite',
-      rememberInviter: (id) => set({ pendingInviter: { id, at: Date.now() } }),
+      rememberInviter: (id, token) => set({ pendingInviter: { id, token, at: Date.now() } }),
       clearInviter: () => set({ pendingInviter: null }),
       setFlyoverStyle: (flyoverStyle) => set({ flyoverStyle }),
     }),

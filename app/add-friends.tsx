@@ -11,7 +11,7 @@ import { SignInGate } from '@/components/social/SignInGate';
 import { useAuth } from '@/hooks/useAuth';
 import { useColors } from '@/hooks/useColors';
 import { useFriendships, usePeopleSearch } from '@/hooks/useFriends';
-import { useInviteProgress } from '@/hooks/useInviteProgress';
+import { useInviteProgress, useInviteToken } from '@/hooks/useInviteProgress';
 import { canClaimInviter, inviteUrl, isUnlocked, progressLine, REWARDS } from '@/lib/invites';
 import type { Profile } from '@/lib/profile';
 import { withAlpha } from '@/theme/color';
@@ -71,9 +71,9 @@ function Search() {
   );
 }
 
-function shareInvite(profile: Profile) {
+function shareInvite(profile: Profile, token: string | null) {
   void Share.share({
-    message: `Hike with me on Apex. I’m @${profile.username}. ${inviteUrl(profile.id)}`,
+    message: `Hike with me on Apex. I’m @${profile.username}. ${inviteUrl(profile.id, token)}`,
   });
 }
 
@@ -86,6 +86,7 @@ function Rewards({ profile }: { profile: Profile }) {
   const router = useRouter();
   const { session } = useAuth();
   const { progress, loading } = useInviteProgress();
+  const token = useInviteToken();
   const line = progressLine(progress);
   // New here (first 14 days) and haven't said who invited you yet.
   const canName = !loading && !progress.invitedBy && canClaimInviter(session?.user.created_at);
@@ -130,7 +131,7 @@ function Rewards({ profile }: { profile: Profile }) {
         })}
       </View>
       <View style={{ marginTop: 14 }}>
-        <PrimaryButton tone="ink" label="Share invite link" onPress={() => shareInvite(profile)} />
+        <PrimaryButton tone="ink" label="Share invite link" onPress={() => shareInvite(profile, token)} />
       </View>
       {canName ? (
         <Pressable
@@ -149,7 +150,7 @@ function Rewards({ profile }: { profile: Profile }) {
 function Invite({ profile }: { profile: Profile }) {
   const c = useColors();
   // A web link, so a phone without Apex lands on the App Store page instead of nothing.
-  const link = inviteUrl(profile.id);
+  const link = inviteUrl(profile.id, useInviteToken());
   return (
     <View className="mt-4 rounded-2xl bg-surface px-5 py-6">
       <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>In person</Text>

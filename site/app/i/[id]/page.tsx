@@ -8,12 +8,21 @@ import { APP_STORE_ID, APP_STORE_URL } from "@/lib/appStore";
 
 /** Invite ids are profile ids. Anything else isn't an invite. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The inviter's secret (migration 039): with it, Apex makes you friends straight away. */
+const TOKEN = /^[0-9a-f]{24}$/;
 
-type Props = { params: Promise<{ id: string }> };
+type Props = { params: Promise<{ id: string }>; searchParams: Promise<{ t?: string | string[] }> };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { id } = await params;
-  const valid = UUID.test(id);
+/** apex://friend/<id>, with the token when the link carried a well-formed one. */
+async function appLink({ params, searchParams }: Props): Promise<string | null> {
+  const [{ id }, { t }] = await Promise.all([params, searchParams]);
+  if (!UUID.test(id)) return null;
+  const token = typeof t === "string" && TOKEN.test(t) ? t : null;
+  return `apex://friend/${id.toLowerCase()}${token ? `?t=${token}` : ""}`;
+}
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const open = await appLink(props);
   return {
     title: "You’re invited to Apex",
     description: "A friend wants to hike with you on Apex. Record your hikes, fly back over them in 3D and rank every trail.",
@@ -25,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       images: [{ url: "/screens/light-07-trail-page.png", width: 780, height: 1688, alt: "The Apex trail page" }],
     },
     // Safari's Apex banner: "Open" goes straight to the friend when Apex is installed.
-    itunes: valid ? { appId: APP_STORE_ID, appArgument: `apex://friend/${id.toLowerCase()}` } : { appId: APP_STORE_ID },
+    itunes: open ? { appId: APP_STORE_ID, appArgument: open } : { appId: APP_STORE_ID },
   };
 }
 
@@ -43,16 +52,11 @@ function Step({ n, children }: { n: number; children: ReactNode }) {
   );
 }
 
-/**
- * An invite link: hikeapex.com/i/<inviter id>. Apex installed: "Open in Apex"
- * opens their page. Not yet: the App Store, then back here, so Apex knows
- * who sent you (no universal links until the next store build).
- */
 /** The two buttons are the only part that needs the id, so the rest of the page is a static shell. */
-async function Buttons({ params }: Props) {
-  const { id } = await params;
-  if (!UUID.test(id)) notFound();
-  return <ButtonRow open={`apex://friend/${id.toLowerCase()}`} />;
+async function Buttons(props: Props) {
+  const open = await appLink(props);
+  if (!open) notFound();
+  return <ButtonRow open={open} />;
 }
 
 function ButtonRow({ open }: { open: string | null }) {
@@ -80,7 +84,7 @@ function ButtonRow({ open }: { open: string | null }) {
  * opens their page. Not yet: the App Store, then back here, so Apex knows
  * who sent you (no universal links until the next store build).
  */
-export default function InvitePage({ params }: Props) {
+export default function InvitePage({ params, searchParams }: Props) {
   return (
     <div className="flex min-h-svh flex-col bg-paper text-ink">
       <header className="mx-auto flex w-full max-w-xl items-center px-5 py-5">
@@ -99,7 +103,7 @@ export default function InvitePage({ params }: Props) {
         </p>
 
         <Suspense fallback={<ButtonRow open={null} />}>
-          <Buttons params={params} />
+          <Buttons params={params} searchParams={searchParams} />
         </Suspense>
         <section aria-labelledby="new-here" className="mt-10 rounded-3xl bg-raised/60 px-5 py-6">
           <h2 className="font-display font-bold text-[1.25rem] tracking-[-0.02em]" id="new-here">

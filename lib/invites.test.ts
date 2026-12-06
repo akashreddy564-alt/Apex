@@ -5,8 +5,8 @@ import {
   archiveDays,
   canClaimInviter,
   effectiveStyle,
+  inviteFromUrl,
   inviteUrl,
-  inviterFromUrl,
   isArchiveDay,
   isUnlocked,
   nextReward,
@@ -20,23 +20,30 @@ import {
 
 const ID = '3f1b6c1e-8d2a-4b9e-9f00-0a1b2c3d4e5f';
 
+const TOKEN = '0123456789abcdef01234567';
+
 describe('inviteUrl', () => {
-  it('points at the site page by id', () => {
+  it('points at the site page by id, with the token when there is one', () => {
     assert.equal(inviteUrl(ID), `https://hikeapex.com/i/${ID}`);
+    assert.equal(inviteUrl(ID, TOKEN), `https://hikeapex.com/i/${ID}?t=${TOKEN}`);
+    assert.equal(inviteUrl(ID, 'not a token'), `https://hikeapex.com/i/${ID}`);
   });
 });
 
-describe('inviterFromUrl', () => {
+describe('inviteFromUrl', () => {
   it('reads the app link, the dev link and the site link', () => {
-    assert.equal(inviterFromUrl(`apex://friend/${ID}`), ID);
-    assert.equal(inviterFromUrl(`exp://192.168.1.4:8081/--/friend/${ID.toUpperCase()}`), ID);
-    assert.equal(inviterFromUrl(`https://hikeapex.com/i/${ID}?ref=x`), ID);
+    assert.deepEqual(inviteFromUrl(`apex://friend/${ID}?t=${TOKEN}`), { id: ID, token: TOKEN });
+    assert.deepEqual(inviteFromUrl(`exp://192.168.1.4:8081/--/friend/${ID.toUpperCase()}`), { id: ID, token: null });
+    assert.deepEqual(inviteFromUrl(`https://hikeapex.com/i/${ID}?ref=x&t=${TOKEN}`), { id: ID, token: TOKEN });
+  });
+  it('drops a malformed token but keeps the person', () => {
+    assert.deepEqual(inviteFromUrl(`apex://friend/${ID}?t=<script>`), { id: ID, token: null });
   });
   it('ignores other links', () => {
-    assert.equal(inviterFromUrl('apex://account'), null);
-    assert.equal(inviterFromUrl('apex://friend/not-an-id'), null);
-    assert.equal(inviterFromUrl(`apex://friend/${ID}extra`), null);
-    assert.equal(inviterFromUrl(null), null);
+    assert.equal(inviteFromUrl('apex://account'), null);
+    assert.equal(inviteFromUrl('apex://friend/not-an-id'), null);
+    assert.equal(inviteFromUrl(`apex://friend/${ID}extra`), null);
+    assert.equal(inviteFromUrl(null), null);
   });
 });
 
@@ -114,15 +121,19 @@ describe('who invited you', () => {
   });
   it('uses a recent link, never your own', () => {
     const at = now.getTime();
-    assert.equal(usablePendingInviter({ id: ID, at }, 'me', at + 1000), ID);
-    assert.equal(usablePendingInviter({ id: ID, at }, ID, at), null);
-    assert.equal(usablePendingInviter({ id: ID, at }, 'me', at + 15 * 86_400_000), null);
+    const pending = { id: ID, token: TOKEN, at };
+    assert.deepEqual(usablePendingInviter(pending, 'me', at + 1000), pending);
+    assert.equal(usablePendingInviter(pending, ID, at), null);
+    assert.equal(usablePendingInviter(pending, 'me', at + 15 * 86_400_000), null);
     assert.equal(usablePendingInviter(null, 'me'), null);
   });
   it('parses the claim result', () => {
     assert.equal(parseClaimResult('already'), 'already');
     assert.equal(parseClaimResult('too_late'), 'too_late');
     assert.equal(parseClaimResult('claimed'), 'claimed');
+    assert.equal(parseClaimResult('requested'), 'requested');
+    // Unknown: never claim friendship the server didn't confirm.
+    assert.equal(parseClaimResult('???'), 'requested');
   });
 });
 

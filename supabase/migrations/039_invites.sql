@@ -3,10 +3,16 @@
 -- and runs after 038 (feed).
 --
 -- Someone who joins through your link says who invited them (claim_inviter).
--- That makes you friends straight away, but the invite only counts toward
--- your rewards once they record a real hike: a GPS track at least 500 m
--- long, not a typed-in past hike. The count is kept here, on the server,
--- and the app only reads it (my_invite_progress). Rewards are cosmetic.
+-- The invite only counts toward your rewards once they record a real hike:
+-- a GPS track at least 500 m long, not a typed-in past hike. The count is
+-- kept here, on the server, and the app only reads it (my_invite_progress).
+-- Rewards are cosmetic.
+--
+-- Friends straight away only with proof you sent the link: your invite
+-- token (my_invite_token), a secret carried in the link. Profile ids aren't
+-- secret (username search returns them), so a claim without the token
+-- only sends you a friend request; nobody becomes your friend, and sees
+-- your hikes, without your say.
 
 create table if not exists public.invites (
   inviter uuid not null references public.profiles (id) on delete cascade,
@@ -33,6 +39,39 @@ create policy "invites_select_own"
 
 revoke all on public.invites from anon, authenticated;
 grant select on public.invites to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Invite tokens: one secret per person, put in their invite link.
+-- Nobody reads the table directly.
+-- ---------------------------------------------------------------------------
+create table if not exists public.invite_tokens (
+  user_id uuid primary key references public.profiles (id) on delete cascade,
+  token text not null unique default encode(extensions.gen_random_bytes(12), 'hex'),
+  created_at timestamptz not null default now()
+);
+
+alter table public.invite_tokens enable row level security;
+revoke all on public.invite_tokens from anon, authenticated;
+
+create or replace function public.my_invite_token()
+returns text
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  uid uuid := auth.uid();
+  result text;
+begin
+  if uid is null then raise exception 'Not signed in'; end if;
+  if not exists (select 1 from public.profiles where id = uid) then
+    raise exception 'Pick a username first';
+  end if;
+  insert into public.invite_tokens (user_id) values (uid) on conflict (user_id) do nothing;
+  select t.token into result from public.invite_tokens t where t.user_id = uid;
+  return result;
+end;
+$$;
 
 -- ---------------------------------------------------------------------------
 -- What counts as a recorded hike: a GPS track with at least 500 m in it.
@@ -82,10 +121,12 @@ create trigger hike_logs_count_invite
 
 -- ---------------------------------------------------------------------------
 -- claim_inviter: "who invited you?". Once per person, never yourself, and
--- only within 14 days of making your account. Also makes you two friends.
--- Returns 'claimed', 'already' (you've already named someone) or 'too_late'.
+-- only within 14 days of making your account. With the inviter's token (from
+-- their link) you become friends; without it, they get a friend request.
+-- Returns 'claimed' (friends), 'requested' (invite recorded, request sent or
+-- already waiting), 'already' (you've already named someone) or 'too_late'.
 -- ---------------------------------------------------------------------------
-create or replace function public.claim_inviter(inviter uuid)
+create or replace function public.claim_inviter(inviter uuid, token text default null)
 returns text
 language plpgsql
 security definer
@@ -96,6 +137,7 @@ declare
   joined timestamptz;
   existing public.friendships%rowtype;
   hiked boolean;
+  linked boolean;
 begin
   if uid is null then raise exception 'Not signed in'; end if;
   if claim_inviter.inviter is null then raise exception 'Pick who invited you'; end if;
@@ -126,25 +168,40 @@ begin
   on conflict (invitee) do nothing;
   if not found then return 'already'; end if;
 
-  -- Friends, whichever way any earlier request went (010's one-row-per-pair rule).
+  -- Their link's secret: proof they meant to invite you.
+  linked := claim_inviter.token is not null and exists (
+    select 1 from public.invite_tokens t
+    where t.user_id = claim_inviter.inviter and t.token = claim_inviter.token
+  );
+
+  -- One row per pair (010), whichever way any earlier request went.
   select * into existing from public.friendships f
   where (f.requester_id = uid and f.addressee_id = claim_inviter.inviter)
      or (f.requester_id = claim_inviter.inviter and f.addressee_id = uid)
   for update;
 
   if found then
-    if existing.status <> 'accepted' then
+    if existing.status = 'accepted' then return 'claimed'; end if;
+    -- Accept only what the inviter agreed to: their link, or a request they sent you.
+    if linked or existing.requester_id = claim_inviter.inviter then
       update public.friendships
       set status = 'accepted', accepted_at = now()
       where requester_id = existing.requester_id and addressee_id = existing.addressee_id;
+      return 'claimed';
     end if;
-  else
-    -- The inviter "asked" (they sent the link); the bell tells them you joined.
-    insert into public.friendships (requester_id, addressee_id, status, accepted_at)
-    values (claim_inviter.inviter, uid, 'accepted', now());
+    return 'requested';
   end if;
 
-  return 'claimed';
+  if linked then
+    -- They "asked" by sending the link; the bell tells them you joined.
+    insert into public.friendships (requester_id, addressee_id, status, accepted_at)
+    values (claim_inviter.inviter, uid, 'accepted', now());
+    return 'claimed';
+  end if;
+
+  -- No link: an ordinary friend request for them to accept.
+  insert into public.friendships (requester_id, addressee_id) values (uid, claim_inviter.inviter);
+  return 'requested';
 end;
 $$;
 
@@ -167,8 +224,10 @@ as $$
   where auth.uid() is not null;
 $$;
 
-revoke all on function public.claim_inviter(uuid) from public, anon;
+revoke all on function public.claim_inviter(uuid, text) from public, anon;
 revoke all on function public.my_invite_progress() from public, anon;
+revoke all on function public.my_invite_token() from public, anon;
 
-grant execute on function public.claim_inviter(uuid) to authenticated;
+grant execute on function public.claim_inviter(uuid, text) to authenticated;
 grant execute on function public.my_invite_progress() to authenticated;
+grant execute on function public.my_invite_token() to authenticated;

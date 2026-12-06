@@ -7,9 +7,20 @@
 
 export const INVITE_SITE = 'https://hikeapex.com';
 
-/** The link you share: a page on the site with "Open in Apex" and the App Store button. */
-export function inviteUrl(id: string): string {
-  return `${INVITE_SITE}/i/${id}`;
+const TOKEN = /^[0-9a-f]{24}$/;
+
+/** Your invite token (migration 039): the secret in your link that makes whoever uses it your friend. */
+export function isInviteToken(value: unknown): value is string {
+  return typeof value === 'string' && TOKEN.test(value);
+}
+
+/**
+ * The link you share: a page on the site with "Open in Apex" and the App
+ * Store button. With your token, whoever joins through it becomes your
+ * friend straight away; without it (before 039), they send you a request.
+ */
+export function inviteUrl(id: string, token?: string | null): string {
+  return `${INVITE_SITE}/i/${id}${isInviteToken(token) ? `?t=${token}` : ''}`;
 }
 
 export type RewardId = 'topo' | 'dusk' | 'archive';
@@ -150,6 +161,8 @@ export function canClaimInviter(accountCreatedAt: string | null | undefined, now
 
 export interface PendingInviter {
   id: string;
+  /** The secret from their link, if it had one. */
+  token: string | null;
   /** When the link was opened (ms). */
   at: number;
 }
@@ -159,26 +172,30 @@ export function usablePendingInviter(
   pending: PendingInviter | null | undefined,
   myId: string | null,
   now: number = Date.now(),
-): string | null {
+): PendingInviter | null {
   if (!pending || !pending.id || pending.id === myId) return null;
   if (now - pending.at > CLAIM_DAYS * 86_400_000) return null;
-  return pending.id;
+  return pending;
 }
 
 /**
- * The inviter in a link that opened Apex: `apex://friend/<id>` from the site's
- * "Open in Apex" button (or the site link itself). Null for anything else.
+ * The inviter in a link that opened Apex: `apex://friend/<id>?t=<token>` from
+ * the site's "Open in Apex" button (or the site link itself). Null for
+ * anything else; the token is null when missing or malformed.
  */
-export function inviterFromUrl(url: string | null | undefined): string | null {
+export function inviteFromUrl(url: string | null | undefined): { id: string; token: string | null } | null {
   if (!url) return null;
   const match = /\/(?:friend|i)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(url);
-  return match ? match[1]!.toLowerCase() : null;
+  if (!match) return null;
+  const t = /[?&]t=([^&#]*)/.exec(url)?.[1]?.toLowerCase() ?? null;
+  return { id: match[1]!.toLowerCase(), token: isInviteToken(t) ? t : null };
 }
 
-export type ClaimResult = 'claimed' | 'already' | 'too_late';
+/** 'claimed': friends now. 'requested': recorded, and they have a friend request to accept. */
+export type ClaimResult = 'claimed' | 'requested' | 'already' | 'too_late';
 
 export function parseClaimResult(raw: unknown): ClaimResult {
-  return raw === 'claimed' || raw === 'already' || raw === 'too_late' ? raw : 'claimed';
+  return raw === 'claimed' || raw === 'requested' || raw === 'already' || raw === 'too_late' ? raw : 'requested';
 }
 
 // ---------------------------------------------------------------------------

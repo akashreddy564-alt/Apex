@@ -57,9 +57,10 @@ function Choice({ person, selected, onPress }: { person: PersonSummary; selected
 /**
  * "Who invited you?": right after a new account picks its username, or from
  * Add friends in the first 14 days. Optional. Filled in from an invite link
- * opened before sign-up, otherwise a username search. Naming someone makes
- * you friends, gives you the Trail buddy badge, and your first recorded hike
- * counts toward their rewards (all on the server, migration 039).
+ * opened before sign-up, otherwise a username search. Naming someone gives
+ * you the Trail buddy badge and your first recorded hike counts toward their
+ * rewards. With their link's token you're friends at once; without it they
+ * get a friend request, so nobody is friended without saying so (039).
  */
 export default function InvitedByScreen() {
   const c = useColors();
@@ -68,7 +69,7 @@ export default function InvitedByScreen() {
   const pending = useInvites((s) => s.pendingInviter);
   const clearInviter = useInvites((s) => s.clearInviter);
   const linked = usablePendingInviter(pending, uid);
-  const { person: linkedPerson, loading: linkedLoading } = usePerson(linked ?? undefined);
+  const { person: linkedPerson, loading: linkedLoading } = usePerson(linked?.id);
   const [query, setQuery] = useState('');
   const { people, searching, error: searchError } = usePeopleSearch(query);
   const [picked, setPicked] = useState<PersonSummary | null>(null);
@@ -91,10 +92,12 @@ export default function InvitedByScreen() {
   const confirm = () => {
     if (!chosen) return;
     setMessage(null);
-    claim.mutate(chosen.id, {
+    // Their link's secret goes only with the person from that link.
+    const token = linked && linked.id === chosen.id ? linked.token : null;
+    claim.mutate({ inviter: chosen.id, token }, {
       onSuccess: (result) => {
         clearInviter();
-        if (result === 'claimed') {
+        if (result === 'claimed' || result === 'requested') {
           haptics.success();
           leave();
         } else if (result === 'already') setMessage('You’ve already said who invited you.');
@@ -128,8 +131,8 @@ export default function InvitedByScreen() {
           Who invited you?
         </Text>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 8, lineHeight: 21 }}>
-          You’ll be friends straight away and get a Trail buddy badge. Your first recorded hike helps them unlock new
-          flyovers.
+          You get a Trail buddy badge, and your first recorded hike helps them unlock new flyovers. From their link
+          you’re friends straight away; otherwise they get a friend request.
         </Text>
 
         {!open ? (

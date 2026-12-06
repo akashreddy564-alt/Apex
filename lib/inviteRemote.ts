@@ -15,10 +15,19 @@ export async function fetchInviteProgress(): Promise<InviteProgress> {
   return parseInviteProgress(data);
 }
 
-/** Says who invited you. Also makes you friends (server side). */
-export async function claimInviter(inviter: string): Promise<ClaimResult> {
+/** Your invite link's secret. Null before migration 039 (the link still works, as a friend request). */
+export async function fetchInviteToken(): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.rpc('my_invite_token');
+  if (missing(error)) return null;
+  if (error) throw apiError(error);
+  return typeof data === 'string' ? data : null;
+}
+
+/** Says who invited you. With their link's token you become friends; without it they get a request. */
+export async function claimInviter({ inviter, token }: { inviter: string; token: string | null }): Promise<ClaimResult> {
   if (!supabase) throw new Error('Invites need the online version of Apex.');
-  const { data, error } = await supabase.rpc('claim_inviter', { inviter });
+  const { data, error } = await supabase.rpc('claim_inviter', { inviter, token });
   if (missing(error)) throw new Error('This isn’t ready yet. Try again after the next update.');
   if (error) throw apiError(error);
   return parseClaimResult(data);

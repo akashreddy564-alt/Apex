@@ -117,7 +117,7 @@ export default function FlyoverScreen() {
   }, [coords, stats]);
 
   // The map look: your pick, while the server's invite count still unlocks it.
-  const { progress } = useInviteProgress();
+  const { progress, loading: styleLoading } = useInviteProgress();
   const savedStyle = useInvites((s) => s.flyoverStyle);
   const setFlyoverStyle = useInvites((s) => s.setFlyoverStyle);
   const style = effectiveStyle(savedStyle, progress.counted);
@@ -128,7 +128,11 @@ export default function FlyoverScreen() {
   const writer = useRef<ReturnType<typeof videoWriter> | null>(null);
   const clock = useRef<number | null>(null);
 
-  const html = useMemo(() => (playPlan && MAPBOX_TOKEN ? flyoverHtml(MAPBOX_TOKEN, playPlan, 'play', style) : null), [playPlan, style]);
+  // Wait for the unlock check, so an unlocked style doesn't start on satellite and restart.
+  const html = useMemo(
+    () => (!styleLoading && playPlan && MAPBOX_TOKEN ? flyoverHtml(MAPBOX_TOKEN, playPlan, 'play', style) : null),
+    [playPlan, style, styleLoading],
+  );
   const exportHtml = useMemo(
     () => (phase === 'exporting' && sharePlan && MAPBOX_TOKEN ? flyoverHtml(MAPBOX_TOKEN, sharePlan, 'export', style) : null),
     [phase, sharePlan, style],
@@ -151,9 +155,9 @@ export default function FlyoverScreen() {
 
   // Nothing to fly (no route, no token): go straight on.
   useEffect(() => {
-    if (!html) leave();
+    if (!html && !styleLoading) leave();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [html]);
+  }, [html, styleLoading]);
 
   useEffect(() => () => {
     if (clock.current !== null) cancelAnimationFrame(clock.current);
