@@ -1,5 +1,5 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Share2, X } from 'lucide-react-native';
+import { Lock, Share2, X } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
@@ -8,9 +8,12 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { FlyoverView } from '@/components/flyover/FlyoverView';
 import { haptics, PressScale } from '@/components/motion';
+import { useInviteProgress } from '@/hooks/useInviteProgress';
 import { flyoverHtml } from '@/lib/flyover/page';
+import { effectiveStyle, FLYOVER_STYLES, styleUnlocked, unlockHint, type FlyoverStyleId } from '@/lib/invites';
 import { cueLabels, flyoverPlan, trimEnds, type Cue, type FlyoverPlan } from '@/lib/flyover/plan';
 import { videoWriter } from '@/lib/flyover/saveVideo';
+import { useInvites } from '@/stores/inviteStore';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts, numericStyle } from '@/theme/tokens';
 
@@ -28,6 +31,58 @@ function Stat({ value, label }: { value: string; label: string }) {
       <Text style={{ color: BONE, opacity: 0.7, fontFamily: fonts.uiMedium, fontSize: 11, letterSpacing: 1.2, marginTop: 2 }}>
         {label}
       </Text>
+    </View>
+  );
+}
+
+/**
+ * Map looks for the replay. Topo, Dusk and Night are invite rewards; a locked
+ * one says what unlocks it and opens Add friends.
+ */
+function StylePicker({ current, counted, onPick, onLocked }: {
+  current: FlyoverStyleId;
+  counted: number;
+  onPick: (id: FlyoverStyleId) => void;
+  onLocked: () => void;
+}) {
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel="Map style" style={{ flexDirection: 'row', gap: 6, justifyContent: 'center', flexWrap: 'wrap' }}>
+      {FLYOVER_STYLES.map((option) => {
+        const open = styleUnlocked(option.id, counted);
+        const on = option.id === current;
+        return (
+          <Pressable
+            key={option.id}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: on, disabled: !open }}
+            accessibilityLabel={open ? option.label : `${option.label}, locked. Needs ${unlockHint(option.reward!)} to join and hike`}
+            onPress={() => {
+              haptics.select();
+              if (!open) onLocked();
+              else if (!on) onPick(option.id);
+            }}
+            style={({ pressed }) => ({
+              minHeight: 44,
+              paddingHorizontal: 12,
+              borderRadius: 22,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: on ? BONE : 'rgba(250,250,250,0.12)',
+              opacity: pressed ? 0.75 : 1,
+            })}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              {open ? null : <Lock size={12} color={BONE} strokeWidth={2.2} />}
+              <Text style={{ color: on ? INK : open ? WHITE : BONE, fontFamily: fonts.uiSemibold, fontSize: 14, opacity: open ? 1 : 0.8 }}>
+                {option.label}
+              </Text>
+            </View>
+            {open ? null : (
+              <Text style={{ color: BONE, opacity: 0.6, fontFamily: fonts.ui, fontSize: 10, marginTop: 1 }}>{unlockHint(option.reward!)}</Text>
+            )}
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -61,17 +116,31 @@ export default function FlyoverScreen() {
     return trimmed ? flyoverPlan(trimmed, stats) : null;
   }, [coords, stats]);
 
+  // The map look: your pick, while the server's invite count still unlocks it.
+  const { progress } = useInviteProgress();
+  const savedStyle = useInvites((s) => s.flyoverStyle);
+  const setFlyoverStyle = useInvites((s) => s.setFlyoverStyle);
+  const style = effectiveStyle(savedStyle, progress.counted);
+
   const [phase, setPhase] = useState<Phase>('loading');
   const [cue, setCue] = useState<Cue | null>(null);
   const [exported, setExported] = useState(0);
   const writer = useRef<ReturnType<typeof videoWriter> | null>(null);
   const clock = useRef<number | null>(null);
 
-  const html = useMemo(() => (playPlan && MAPBOX_TOKEN ? flyoverHtml(MAPBOX_TOKEN, playPlan, 'play') : null), [playPlan]);
+  const html = useMemo(() => (playPlan && MAPBOX_TOKEN ? flyoverHtml(MAPBOX_TOKEN, playPlan, 'play', style) : null), [playPlan, style]);
   const exportHtml = useMemo(
-    () => (phase === 'exporting' && sharePlan && MAPBOX_TOKEN ? flyoverHtml(MAPBOX_TOKEN, sharePlan, 'export') : null),
-    [phase, sharePlan],
+    () => (phase === 'exporting' && sharePlan && MAPBOX_TOKEN ? flyoverHtml(MAPBOX_TOKEN, sharePlan, 'export', style) : null),
+    [phase, sharePlan, style],
   );
+
+  // Fly it again in the new look.
+  const pickStyle = (next: FlyoverStyleId) => {
+    if (clock.current !== null) cancelAnimationFrame(clock.current);
+    setCue(null);
+    setPhase('loading');
+    setFlyoverStyle(next);
+  };
 
   const leave = () => {
     if (clock.current !== null) cancelAnimationFrame(clock.current);
@@ -149,7 +218,7 @@ export default function FlyoverScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: INK }}>
-      <FlyoverView html={html} onMessage={onPlayMessage} />
+      <FlyoverView key={style} html={html} onMessage={onPlayMessage} />
       {exportHtml ? (
         // Renders frame by frame behind the progress screen below.
         <View style={{ position: 'absolute', inset: 0 }}>
@@ -225,6 +294,9 @@ export default function FlyoverScreen() {
 
           {done ? (
             <View style={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 20, gap: 10 }}>
+              <View style={{ marginBottom: 6 }}>
+                <StylePicker current={style} counted={progress.counted} onPick={pickStyle} onLocked={() => router.push('/add-friends')} />
+              </View>
               {phase === 'failed' ? (
                 <Text style={{ color: BONE, fontFamily: fonts.ui, fontSize: 13, textAlign: 'center' }}>
                   This phone couldn’t make the video. The flyover still plays here.

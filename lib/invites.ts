@@ -1,0 +1,214 @@
+/**
+ * Invite rewards (plan 2026-12-06, Part B). A friend who joins through your
+ * link counts once they record their first hike; the count comes from the
+ * server (migration 039, `my_invite_progress`), never from this phone.
+ * Pure, so node tests can run it (relative imports only).
+ */
+
+export const INVITE_SITE = 'https://hikeapex.com';
+
+/** The link you share: a page on the site with "Open in Apex" and the App Store button. */
+export function inviteUrl(id: string): string {
+  return `${INVITE_SITE}/i/${id}`;
+}
+
+export type RewardId = 'topo' | 'dusk' | 'archive';
+
+export interface Reward {
+  id: RewardId;
+  /** Friends who've hiked, needed to unlock it. */
+  friends: number;
+  /** "Topo flyovers": what it unlocks, as a noun. */
+  name: string;
+  /** One line on what you get. */
+  detail: string;
+}
+
+/** The ladder, lowest first. Owner's choice (2026-12-06). */
+export const REWARDS: readonly Reward[] = [
+  { id: 'topo', friends: 1, name: 'Topo flyovers', detail: 'Fly your hike over a trail map.' },
+  { id: 'dusk', friends: 3, name: 'Dusk and Night flyovers', detail: 'Golden hour and starlight over your route.' },
+  { id: 'archive', friends: 5, name: 'Trail Words archive', detail: 'Play any past day’s grid.' },
+];
+
+export interface InviteProgress {
+  /** Friends who joined through you and recorded a hike. */
+  counted: number;
+  /** Joined through you, no recorded hike yet. */
+  pending: number;
+  /** Who invited you, if anyone: you're their Trail buddy. */
+  invitedBy: string | null;
+}
+
+export const NO_PROGRESS: InviteProgress = { counted: 0, pending: 0, invitedBy: null };
+
+function count(value: unknown): number {
+  const n = typeof value === 'number' ? value : Number(value ?? 0);
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** One row from `my_invite_progress()` (an array of one, or nothing when signed out). */
+export function parseInviteProgress(raw: unknown): InviteProgress {
+  const row = Array.isArray(raw) ? raw[0] : raw;
+  if (!row || typeof row !== 'object') return NO_PROGRESS;
+  const r = row as Record<string, unknown>;
+  return {
+    counted: count(r.counted),
+    pending: count(r.pending),
+    invitedBy: typeof r.invited_by === 'string' && r.invited_by.length > 0 ? r.invited_by : null,
+  };
+}
+
+export function isUnlocked(reward: RewardId, counted: number): boolean {
+  const r = REWARDS.find((x) => x.id === reward);
+  return r != null && counted >= r.friends;
+}
+
+/** The next reward still to win, or null once you have them all. */
+export function nextReward(counted: number): Reward | null {
+  return REWARDS.find((r) => counted < r.friends) ?? null;
+}
+
+/**
+ * The progress card's line: "2 of 3 friends hiked · next: Dusk and Night
+ * flyovers". Pending friends are mentioned so a fresh invite doesn't look lost.
+ */
+export function progressLine(p: InviteProgress): { headline: string; detail: string } {
+  const next = nextReward(p.counted);
+  const waiting =
+    p.pending > 0 ? ` ${p.pending} ${p.pending === 1 ? 'friend has' : 'friends have'} joined and ${p.pending === 1 ? 'hasn’t' : 'haven’t'} hiked yet.` : '';
+  if (!next) {
+    return {
+      headline: `${p.counted} friends hiked · everything unlocked`,
+      detail: `Topo, Dusk and Night flyovers and the Trail Words archive are yours.${waiting}`,
+    };
+  }
+  const friends = next.friends === 1 ? 'friend' : 'friends';
+  return {
+    headline: `${p.counted} of ${next.friends} ${friends} hiked · next: ${next.name}`,
+    detail: `A friend counts when they join with your link and record their first hike.${waiting}`,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Flyover map styles
+// ---------------------------------------------------------------------------
+
+export type FlyoverStyleId = 'satellite' | 'topo' | 'dusk' | 'night';
+
+export interface FlyoverStyleOption {
+  id: FlyoverStyleId;
+  label: string;
+  /** The reward that unlocks it; null is free for everyone. */
+  reward: RewardId | null;
+}
+
+export const FLYOVER_STYLES: readonly FlyoverStyleOption[] = [
+  { id: 'satellite', label: 'Satellite', reward: null },
+  { id: 'topo', label: 'Topo', reward: 'topo' },
+  { id: 'dusk', label: 'Dusk', reward: 'dusk' },
+  { id: 'night', label: 'Night', reward: 'dusk' },
+];
+
+export function isFlyoverStyleId(value: unknown): value is FlyoverStyleId {
+  return FLYOVER_STYLES.some((s) => s.id === value);
+}
+
+export function styleUnlocked(id: FlyoverStyleId, counted: number): boolean {
+  const option = FLYOVER_STYLES.find((s) => s.id === id);
+  return option != null && (option.reward == null || isUnlocked(option.reward, counted));
+}
+
+/** "3 friends" under a locked style: how many friends need to have hiked. */
+export function unlockHint(reward: RewardId): string {
+  const r = REWARDS.find((x) => x.id === reward)!;
+  return `${r.friends} ${r.friends === 1 ? 'friend' : 'friends'}`;
+}
+
+/**
+ * The style to fly: your saved pick if you still have it unlocked, otherwise
+ * satellite. Checked against the server's count each time, so a saved pick
+ * alone never unlocks anything.
+ */
+export function effectiveStyle(saved: unknown, counted: number): FlyoverStyleId {
+  return isFlyoverStyleId(saved) && styleUnlocked(saved, counted) ? saved : 'satellite';
+}
+
+// ---------------------------------------------------------------------------
+// "Who invited you?"
+// ---------------------------------------------------------------------------
+
+/** You can name who invited you for 14 days after making your account (the server checks too). */
+export const CLAIM_DAYS = 14;
+
+export function canClaimInviter(accountCreatedAt: string | null | undefined, now: Date = new Date()): boolean {
+  if (!accountCreatedAt) return false;
+  const made = Date.parse(accountCreatedAt);
+  if (!Number.isFinite(made)) return false;
+  return now.getTime() - made < CLAIM_DAYS * 86_400_000;
+}
+
+export interface PendingInviter {
+  id: string;
+  /** When the link was opened (ms). */
+  at: number;
+}
+
+/** A link opened before sign-up prefills the step, if it's recent and not your own. */
+export function usablePendingInviter(
+  pending: PendingInviter | null | undefined,
+  myId: string | null,
+  now: number = Date.now(),
+): string | null {
+  if (!pending || !pending.id || pending.id === myId) return null;
+  if (now - pending.at > CLAIM_DAYS * 86_400_000) return null;
+  return pending.id;
+}
+
+/**
+ * The inviter in a link that opened Apex: `apex://friend/<id>` from the site's
+ * "Open in Apex" button (or the site link itself). Null for anything else.
+ */
+export function inviterFromUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const match = /\/(?:friend|i)\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i.exec(url);
+  return match ? match[1]!.toLowerCase() : null;
+}
+
+export type ClaimResult = 'claimed' | 'already' | 'too_late';
+
+export function parseClaimResult(raw: unknown): ClaimResult {
+  return raw === 'claimed' || raw === 'already' || raw === 'too_late' ? raw : 'claimed';
+}
+
+// ---------------------------------------------------------------------------
+// Trail Words archive
+// ---------------------------------------------------------------------------
+
+/** Trail Words started here; the archive goes no further back. */
+export const TRAILWORDS_FIRST_DAY = '2026-01-01';
+
+function keyOf(date: Date): string {
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${m}-${d}`;
+}
+
+/** Past days, newest first: yesterday back to the first day, at most `limit`. */
+export function archiveDays(today: string, limit = 60): string[] {
+  const [y, m, d] = today.split('-').map(Number);
+  const day = new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);
+  const out: string[] = [];
+  while (out.length < limit) {
+    day.setDate(day.getDate() - 1);
+    const key = keyOf(day);
+    if (key < TRAILWORDS_FIRST_DAY) break;
+    out.push(key);
+  }
+  return out;
+}
+
+/** A past day you may open: a real date, before today, not before the first day. */
+export function isArchiveDay(date: string, today: string): boolean {
+  return /^\d{4}-\d{2}-\d{2}$/.test(date) && date < today && date >= TRAILWORDS_FIRST_DAY;
+}
