@@ -100,7 +100,7 @@ export async function pullRemote(): Promise<SyncResult> {
   if (!supabase) return { ok: true, message: 'Local mode' };
   const uid = await userId();
   if (!uid) return { ok: true, message: 'Signed out' };
-  await reidUnsyncedLogs();
+  await reidUnsyncedLogs(uid);
 
   const [trailsRes, logsRes, ranksRes, pairsRes] = await Promise.all([
     // Your trails and friends' trails. Catalog rows are fetched as needed (023).
@@ -173,9 +173,16 @@ export async function pullRemote(): Promise<SyncResult> {
  * sync skipped them and they lived on this phone alone. Give each a real id
  * and send it.
  */
-async function reidUnsyncedLogs(): Promise<void> {
+async function reidUnsyncedLogs(uid: string): Promise<void> {
   const { logs } = useTrailCache.getState();
   if (logs.every((log) => isUuid(log.id))) return;
+  // Only the account that claimed this phone's hikes gets them, the same rule
+  // as uploadLocalOnce: a second account signing in never receives them.
+  try {
+    if ((await AsyncStorage.getItem(LOCAL_OWNER_KEY)) !== uid) return;
+  } catch {
+    return;
+  }
   const renamed = new Map<string, string>();
   const next = logs.map((log) => {
     if (isUuid(log.id)) return log;

@@ -125,13 +125,53 @@ export function jpegHasExifOrGps(bytes: Uint8Array): boolean {
   return false;
 }
 
-/** Bytes that are safe to upload. Throws while EXIF or GPS is still present. */
+/**
+ * The same JPEG with its metadata segments cut out: APP1 (EXIF, XMP), APP13
+ * (IPTC) and comments. Pixels, JFIF, colour profile and the scan are kept
+ * byte for byte. iOS writes a fresh EXIF block (orientation, colour space)
+ * into every re-encoded JPEG, so re-encoding alone never leaves it clean.
+ * Not a JPEG, or one it can't walk: returned as it came.
+ */
+export function stripJpegMetadata(bytes: Uint8Array): Uint8Array {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
+  const keep: Uint8Array[] = [bytes.subarray(0, 2)];
+  let i = 2;
+  while (i + 4 <= bytes.length) {
+    if (bytes[i] !== 0xff) return bytes;
+    const marker = bytes[i + 1] ?? 0;
+    // Fill bytes before a marker.
+    if (marker === 0xff) {
+      i += 1;
+      continue;
+    }
+    if (marker === 0xda || marker === 0xd9) break;
+    const length = ((bytes[i + 2] ?? 0) << 8) | (bytes[i + 3] ?? 0);
+    if (length < 2 || i + 2 + length > bytes.length) return bytes;
+    const drop = marker === 0xe1 || marker === 0xed || marker === 0xfe;
+    if (!drop) keep.push(bytes.subarray(i, i + 2 + length));
+    i += 2 + length;
+  }
+  // From the start of scan (or the end marker) on, it's image data: kept whole.
+  if (i < bytes.length) keep.push(bytes.subarray(i));
+  const out = new Uint8Array(keep.reduce((n, part) => n + part.length, 0));
+  let at = 0;
+  for (const part of keep) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
+/**
+ * Bytes that are safe to upload: metadata cut out, then checked. Throws only
+ * if EXIF or GPS somehow survives.
+ */
 export function photoBodyFromBase64(base64: string): ArrayBuffer {
-  const body = base64ToArrayBuffer(base64);
-  if (jpegHasExifOrGps(new Uint8Array(body))) {
+  const body = stripJpegMetadata(new Uint8Array(base64ToArrayBuffer(base64)));
+  if (jpegHasExifOrGps(body)) {
     throw new Error('Photo still has EXIF or GPS metadata.');
   }
-  return body;
+  return body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength) as ArrayBuffer;
 }
 
 async function defaultManipulate(
