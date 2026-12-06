@@ -21,3 +21,14 @@ test('a trail name cannot close the script element', () => {
   assert.equal(html.split('</script>').length - 1, 2); // mapbox-gl and the page script, nothing from the name
   assert.ok(html.includes('\\u003c/script>'));
 });
+
+test('the map style follows the pick, satellite by default', () => {
+  const plan = flyoverPlan(coords, { name: 'Mount Si', distanceKm: 3, gainM: 290, durationSeconds: 3600 });
+  assert.ok(plan);
+  assert.ok(flyoverHtml('pk.test', plan, 'play').includes('satellite-v9'));
+  assert.ok(flyoverHtml('pk.test', plan, 'play', 'topo').includes('outdoors-v12'));
+  const night = flyoverHtml('pk.test', plan, 'play', 'night');
+  assert.ok(night.includes('mapbox://styles/mapbox/standard'));
+  assert.ok(night.includes('"lightPreset":"night"'));
+  assert.ok(flyoverHtml('pk.test', plan, 'export', 'dusk').includes('"lightPreset":"dusk"'));
+});

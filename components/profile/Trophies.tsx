@@ -6,6 +6,8 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { challengeTone } from '@/components/home/ChallengesCard';
 import { useColors } from '@/hooks/useColors';
 import { useMyChallenges } from '@/hooks/useChallenges';
+import { usePerson } from '@/hooks/useFriends';
+import { useInviteProgress } from '@/hooks/useInviteProgress';
 import type { ChallengeMetric } from '@/lib/challenges';
 import { trophyCase, trophyLabel, type Trophy } from '@/lib/trophies';
 import { useTrailCache } from '@/stores/trailCache';
@@ -62,6 +64,44 @@ export function Medal({ metric, earned, fraction = 0, size = 72 }: { metric: Cha
   );
 }
 
+/** Two peaks side by side on the medal: you and the friend who brought you. */
+function BuddyMedal({ size = 72 }: { size?: number }) {
+  const c = useColors();
+  return (
+    <Svg width={size} height={size * 1.2} viewBox="0 0 80 96">
+      <Path d="M28 58 L20 92 L30 86 L36 94 L40 62Z" fill={c.streak} />
+      <Path d="M52 58 L60 92 L50 86 L44 94 L40 62Z" fill={withAlpha(c.streak, 0.75)} />
+      <Circle cx={40} cy={34} r={31} fill={GOLD_DARK} />
+      <Circle cx={40} cy={34} r={28} fill={GOLD} />
+      <Circle cx={40} cy={34} r={22} fill={c.streak} />
+      <Path d="M20 45 L31 27 L42 45Z" fill="#FFFFFF" />
+      <Path d="M36 45 L48 24 L60 45Z" fill="#FFFFFF" opacity={0.8} />
+      <Path d="M28 31 L31 27 L34 31Z M45 29 L48 24 L51 29Z" fill={c.streak} opacity={0.35} />
+    </Svg>
+  );
+}
+
+/** You joined through a friend's invite (migration 039): a badge for good, linking to them. */
+function TrailBuddyTile({ inviterId }: { inviterId: string }) {
+  const c = useColors();
+  const router = useRouter();
+  const { person } = usePerson(inviterId);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={person ? `Trail buddy. You joined with ${person.display_name}'s invite.` : 'Trail buddy badge'}
+      onPress={() => router.push({ pathname: '/friend/[id]', params: { id: inviterId } })}
+      style={({ pressed }) => ({ width: 92, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
+    >
+      <BuddyMedal />
+      <Text style={{ marginTop: 6, color: c.fg, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1 }}>TRAIL BUDDY</Text>
+      <Text numberOfLines={2} style={{ marginTop: 2, color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 11, textAlign: 'center' }}>
+        {person ? `with @${person.username}` : 'Joined by invite'}
+      </Text>
+    </Pressable>
+  );
+}
+
 function TrophyTile({ trophy }: { trophy: Trophy }) {
   const c = useColors();
   const router = useRouter();
@@ -89,6 +129,7 @@ export function TrophyShowcase() {
   const { joined } = useMyChallenges();
   const trophies = useMemo(() => trophyCase(joined, logs), [joined, logs]);
   const won = trophies.filter((t) => t.earned).length;
+  const { progress } = useInviteProgress();
   return (
     <View style={[cardStyle(c), { marginHorizontal: 16, marginTop: 14, paddingHorizontal: 0 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 16 }}>
@@ -96,6 +137,7 @@ export function TrophyShowcase() {
         <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{won === 0 ? 'Finish a challenge to win one' : `${won} won`}</Text>
       </View>
       <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, gap: 4 }}>
+        {progress.invitedBy ? <TrailBuddyTile inviterId={progress.invitedBy} /> : null}
         {trophies.map((t) => (
           <TrophyTile key={t.challenge.key} trophy={t} />
         ))}

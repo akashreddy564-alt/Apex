@@ -10,9 +10,44 @@
  * {type:'error', reason}.
  * Pure, so node tests can run it (no `@/` imports).
  */
+import type { FlyoverStyleId } from '../invites.ts';
 import type { FlyoverPlan } from './plan.ts';
 
 export type FlyoverMode = 'play' | 'export';
+
+interface MapLook {
+  url: string;
+  /** Mapbox Standard's import config (the light preset). */
+  config?: Record<string, Record<string, unknown>>;
+  /** Our own fog; Standard's light presets bring their own, so null leaves it alone. */
+  fog: Record<string, unknown> | null;
+  /** A dark route line for a light map (Topo), the bone glow on dark ones. */
+  darkLine: boolean;
+}
+
+const DARK_FOG = { range: [0.8, 9], color: '#1b1d22', 'high-color': '#0b0c10', 'horizon-blend': 0.2, 'space-color': '#050507', 'star-intensity': 0.15 };
+
+/** Satellite is everyone's; Topo, Dusk and Night are invite rewards (lib/invites.ts). */
+export const MAP_LOOKS: Record<FlyoverStyleId, MapLook> = {
+  satellite: { url: 'mapbox://styles/mapbox/satellite-v9', fog: DARK_FOG, darkLine: false },
+  topo: {
+    url: 'mapbox://styles/mapbox/outdoors-v12',
+    fog: { range: [0.8, 9], color: '#e8e4da', 'high-color': '#a9c3dd', 'horizon-blend': 0.12, 'space-color': '#cfdcea', 'star-intensity': 0 },
+    darkLine: true,
+  },
+  dusk: {
+    url: 'mapbox://styles/mapbox/standard',
+    config: { basemap: { lightPreset: 'dusk', showPointOfInterestLabels: false, showTransitLabels: false } },
+    fog: null,
+    darkLine: false,
+  },
+  night: {
+    url: 'mapbox://styles/mapbox/standard',
+    config: { basemap: { lightPreset: 'night', showPointOfInterestLabels: false, showTransitLabels: false } },
+    fog: null,
+    darkLine: false,
+  },
+};
 
 const MAPBOX_GL = 'https://api.mapbox.com/mapbox-gl-js/v3.9.4';
 const MP4_MUXER = 'https://cdn.jsdelivr.net/npm/mp4-muxer@5.1.3/build/mp4-muxer.js';
@@ -29,8 +64,8 @@ function scriptJson(value: unknown): string {
     .replace(new RegExp('\\u2029', 'g'), '\\u2029');
 }
 
-export function flyoverHtml(token: string, plan: FlyoverPlan, mode: FlyoverMode): string {
-  const config = scriptJson({ token, plan, mode, chunk: CHUNK });
+export function flyoverHtml(token: string, plan: FlyoverPlan, mode: FlyoverMode, style: FlyoverStyleId = 'satellite'): string {
+  const config = scriptJson({ token, plan, mode, chunk: CHUNK, look: MAP_LOOKS[style] ?? MAP_LOOKS.satellite });
   return `<!doctype html>
 <html>
 <head>
@@ -55,6 +90,7 @@ ${mode === 'export' ? `<script src="${MP4_MUXER}"></script>` : ''}
 <script>
 (function () {
   var C = ${config};
+  var look = C.look;
   var plan = C.plan, P = plan.points, cues = plan.cues, N = P.length;
   function send(msg) {
     var s = JSON.stringify(msg);
@@ -88,7 +124,7 @@ ${mode === 'export' ? `<script src="${MP4_MUXER}"></script>` : ''}
   var peakPt = plan.peak >= 0 ? P[plan.peak] : P[N - 1];
 
   var map = new mapboxgl.Map({
-    container: 'map', style: 'mapbox://styles/mapbox/satellite-v9', center: P[0], zoom: 13, pitch: 65,
+    container: 'map', style: look.url, config: look.config, center: P[0], zoom: 13, pitch: 65,
     interactive: false, attributionControl: true, preserveDrawingBuffer: C.mode === 'export', antialias: true, fadeDuration: 0,
   });
 
@@ -149,7 +185,7 @@ ${mode === 'export' ? `<script src="${MP4_MUXER}"></script>` : ''}
   map.on('style.load', function () {
     map.addSource('dem', { type: 'raster-dem', url: 'mapbox://mapbox.mapbox-terrain-dem-v1', tileSize: 512, maxzoom: 14 });
     map.setTerrain({ source: 'dem', exaggeration: 1.35 });
-    map.setFog({ range: [0.8, 9], color: '#1b1d22', 'high-color': '#0b0c10', 'horizon-blend': 0.2, 'space-color': '#050507', 'star-intensity': 0.15 });
+    if (look.fog) map.setFog(look.fog);
     map.addSource('route', { type: 'geojson', lineMetrics: true, data: { type: 'Feature', geometry: { type: 'LineString', coordinates: P.map(function (p) { return [p[0], p[1]]; }) } } });
     var grad = ['interpolate', ['linear'], ['line-progress'], 0, '#9C9584', 0.55, '#EDE6D6', 1, '#FFFFFF'];
     // The glow brightens on steep stretches.
@@ -162,13 +198,21 @@ ${mode === 'export' ? `<script src="${MP4_MUXER}"></script>` : ''}
       glowGrad.push(s[0], 'rgb(' + v + ',' + Math.round(149 + 106 * s[1]) + ',' + Math.round(132 + 123 * s[1]) + ')');
     });
     if (glowGrad.length < 7) glowGrad = grad;
+    // Topo is a light map: a dark rust line reads on it where bone would vanish.
+    var headColor = '#FFFFFF', haloColor = '#EDE6D6';
+    if (look.darkLine) {
+      grad = ['interpolate', ['linear'], ['line-progress'], 0, '#C2672B', 1, '#8E3B24'];
+      glowGrad = grad;
+      headColor = '#8E3B24';
+      haloColor = '#C2672B';
+    }
     map.addLayer({ id: 'glow', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-width': 16, 'line-blur': 12, 'line-opacity': 0.55, 'line-gradient': glowGrad, 'line-trim-offset': [0, 1] } });
     map.addLayer({ id: 'core', type: 'line', source: 'route', layout: { 'line-cap': 'round', 'line-join': 'round' },
       paint: { 'line-width': 4, 'line-gradient': grad, 'line-trim-offset': [0, 1] } });
     map.addSource('head', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: P[0] } } });
-    map.addLayer({ id: 'head-halo', type: 'circle', source: 'head', paint: { 'circle-radius': 18, 'circle-color': '#EDE6D6', 'circle-opacity': 0.3, 'circle-blur': 0.9, 'circle-pitch-alignment': 'map' } });
-    map.addLayer({ id: 'head', type: 'circle', source: 'head', paint: { 'circle-radius': 5, 'circle-color': '#FFFFFF', 'circle-stroke-color': '#EDE6D6', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'map' } });
+    map.addLayer({ id: 'head-halo', type: 'circle', source: 'head', paint: { 'circle-radius': 18, 'circle-color': haloColor, 'circle-opacity': 0.3, 'circle-blur': 0.9, 'circle-pitch-alignment': 'map' } });
+    map.addLayer({ id: 'head', type: 'circle', source: 'head', paint: { 'circle-radius': 5, 'circle-color': headColor, 'circle-stroke-color': haloColor, 'circle-stroke-width': 2, 'circle-pitch-alignment': 'map' } });
     if (plan.peak >= 0) {
       map.addSource('peak', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Point', coordinates: [peakPt[0], peakPt[1]] } } });
       map.addLayer({ id: 'peak', type: 'circle', source: 'peak', paint: { 'circle-radius': 4, 'circle-color': '#09090B', 'circle-stroke-color': '#EDE6D6', 'circle-stroke-width': 2, 'circle-pitch-alignment': 'map' } });

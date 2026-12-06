@@ -22,6 +22,7 @@ import { vars } from 'nativewind';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Onboarding } from '@/components/opening/Onboarding';
+import { useInviteLinks } from '@/hooks/useInviteLinks';
 import { OpeningScreen } from '@/components/opening/OpeningScreen';
 import { PeakIntro } from '@/components/opening/PeakIntro';
 import { useAuthLinks } from '@/hooks/useAuthLinks';
@@ -78,6 +79,7 @@ function AfterOnboarding() {
 /** Reminders need the router, so they start once the navigator is up. */
 function NudgeKeeper() {
   useNudges();
+  useInviteLinks();
   usePrefetchFeed();
   return null;
 }
@@ -196,6 +198,7 @@ export default function RootLayout() {
               <Stack.Screen name="trails" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen name="account" options={{ title: 'Settings' }} />
               <Stack.Screen name="username" options={{ title: '', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="invited-by" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="add-friends" options={{ title: 'Add friends', headerBackTitle: 'Social' }} />
               <Stack.Screen name="friend-requests" options={{ title: 'Friend requests', headerBackTitle: 'Social' }} />
               {/* Photo pagers swipe sideways on these two; back is the edge swipe. */}
@@ -213,6 +216,7 @@ export default function RootLayout() {
               <Stack.Screen name="goal" options={{ title: 'Weekly goal', headerBackTitle: 'Back' }} />
               <Stack.Screen name="peakline" options={{ title: 'Peak Line', headerBackTitle: 'Home' }} />
               <Stack.Screen name="trailwords" options={{ title: 'Trail Words', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="trailwords-archive" options={{ title: 'Past grids', headerBackTitle: 'Back' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen
                 name="flyover/[logId]"

@@ -1,3 +1,4 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Check } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
@@ -10,8 +11,10 @@ import { haptics } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
 import { useDailyGame } from '@/hooks/useDaily';
+import { useInviteProgress } from '@/hooks/useInviteProgress';
 import { useTrailWordsToday } from '@/hooks/useTrailWordsToday';
 import { puzzleNumber } from '@/lib/daily/date';
+import { isArchiveDay, isUnlocked } from '@/lib/invites';
 import { buildPuzzle, formatTime, lineCells, SIZE, wordAt, type Cell } from '@/lib/trailwords/puzzle';
 import { withAlpha } from '@/theme/color';
 import { fonts, numericStyle, tabletColumn } from '@/theme/tokens';
@@ -25,15 +28,26 @@ function parseDraft(raw: unknown): Draft | null {
   return { found: d.found.filter((w): w is string => typeof w === 'string'), seconds: d.seconds };
 }
 
-/** Trail Words: today's word search. Drag across a word (or tap its first and last letters). */
+/**
+ * Trail Words: today's word search. Drag across a word (or tap its first and
+ * last letters). `?date=` plays a past grid from the archive (an invite
+ * reward): no streak, no saved draft, nothing recorded.
+ */
 export default function TrailWordsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
   const { width } = useWindowDimensions();
+  const router = useRouter();
   const game = useDailyGame('trailwords');
-  const puzzle = useMemo(() => buildPuzzle(game.today), [game.today]);
-  const solvedTime = game.best;
+  const { date } = useLocalSearchParams<{ date?: string }>();
+  const invites = useInviteProgress();
+  const past = date && isArchiveDay(date, game.today) && isUnlocked('archive', invites.progress.counted) ? date : null;
+  // Wait for the unlock check before picking the grid, so it never flips under you.
+  const deciding = Boolean(date) && invites.loading;
+  const day = past ?? game.today;
+  const puzzle = useMemo(() => buildPuzzle(day), [day]);
+  const solvedTime = past ? null : game.best;
   const today = useTrailWordsToday();
   const [feedShare, setFeedShare] = useState<'idle' | 'sending' | 'error'>('idle');
 
@@ -51,14 +65,14 @@ export default function TrailWordsScreen() {
 
   // Pick up where they left off today.
   useEffect(() => {
-    if (!game.ready || restored.current) return;
+    if (!game.ready || deciding || restored.current) return;
     restored.current = true;
-    const draft = parseDraft(game.draft);
+    const draft = past ? null : parseDraft(game.draft);
     if (draft) {
       setFound(draft.found.filter((w) => puzzle.words.some((p) => p.word === w)));
       setSeconds(draft.seconds);
     }
-  }, [game.draft, game.ready, puzzle.words]);
+  }, [deciding, game.draft, game.ready, past, puzzle.words]);
 
   const done = solvedTime != null || found.length === puzzle.words.length;
 
@@ -85,11 +99,13 @@ export default function TrailWordsScreen() {
     setFound(next);
     if (next.length === puzzle.words.length) {
       haptics.success();
-      game.finish(seconds, 'low');
-      game.clearDraft();
+      if (!past) {
+        game.finish(seconds, 'low');
+        game.clearDraft();
+      }
     } else {
       haptics.tapMedium();
-      game.saveDraft({ found: next, seconds } satisfies Draft);
+      if (!past) game.saveDraft({ found: next, seconds } satisfies Draft);
     }
     return true;
   };
@@ -153,18 +169,20 @@ export default function TrailWordsScreen() {
 
   const time = solvedTime ?? seconds;
   const share = () =>
-    sharePostcard(`Trail Words #${puzzleNumber(game.today)} · all ${puzzle.words.length} words in ${formatTime(time)} 🥾\nhikeapex.com`);
+    sharePostcard(`Trail Words #${puzzleNumber(day)} · all ${puzzle.words.length} words in ${formatTime(time)} 🥾\nhikeapex.com`);
+
+  if (deciding) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
   return (
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={[tabletColumn, { padding: 16, paddingBottom: insets.bottom + 32 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <View>
-          <Text style={{ color: c.climb, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>DAILY · #{puzzleNumber(game.today)}</Text>
+          <Text style={{ color: c.climb, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>{past ? 'PAST GRID' : 'DAILY'} · #{puzzleNumber(day)}</Text>
           <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, marginTop: 4 }}>Find {puzzle.words.length} trail words</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
           <Text style={{ color: c.fg, fontSize: 22, ...numericStyle('semibold') }}>{formatTime(time)}</Text>
-          <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 12 }}>{game.streak} day streak</Text>
+          {past ? null : <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 12 }}>{game.streak} day streak</Text>}
         </View>
       </View>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 6 }}>
@@ -245,9 +263,9 @@ export default function TrailWordsScreen() {
           <Text style={{ color: c.onAccent, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>SOLVED</Text>
           <Text style={{ color: c.onAccent, fontFamily: fonts.displayExtraBold, fontSize: 24 }}>All {puzzle.words.length} in {formatTime(time)}</Text>
           <Text style={{ color: c.onAccent, fontFamily: fonts.ui, fontSize: 14, opacity: 0.9 }}>
-            {game.streak} day streak. A new grid lands at midnight.
+            {past ? 'A past grid: your streak stays as it was.' : `${game.streak} day streak. A new grid lands at midnight.`}
           </Text>
-          {today.signedIn && today.day === game.today ? (
+          {!past && today.signedIn && today.day === game.today ? (
             <View style={{ marginTop: 10 }}>
               {/* Posts your time to friends' feeds, in today's Trail Words card. */}
               <SecondaryButton
@@ -274,6 +292,12 @@ export default function TrailWordsScreen() {
           </View>
         </Animated.View>
       ) : null}
+
+      {past ? null : (
+        <View style={{ marginTop: 18 }}>
+          <SecondaryButton label="Past grids" onPress={() => router.push('/trailwords-archive')} />
+        </View>
+      )}
     </ScrollView>
   );
 }
