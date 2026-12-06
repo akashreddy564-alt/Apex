@@ -273,12 +273,12 @@ export function Record() {
 
   return (
     <section
-      className={scrollMode ? "relative h-[240svh]" : "relative overflow-hidden py-28 sm:py-36"}
+      className={scrollMode ? "relative h-[240svh]" : "relative overflow-hidden py-20 sm:py-36"}
       id="record"
       ref={ref}
     >
       <div className={scrollMode ? "sticky top-0 flex h-svh items-center overflow-hidden" : undefined}>
-      <div className="mx-auto grid w-full max-w-7xl gap-14 px-5 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-20">
+      <div className="mx-auto grid w-full max-w-7xl gap-10 px-5 sm:gap-14 sm:px-8 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-20">
         <div>
           <Step n={1} />
           <h2 className={`${H2} text-ink`}>

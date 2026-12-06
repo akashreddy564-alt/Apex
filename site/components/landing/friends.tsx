@@ -59,8 +59,8 @@ export function Friends() {
   const [left, setLeft] = useState(NOTES.length);
 
   return (
-    <section className="relative overflow-hidden bg-raised/60 py-28 sm:py-40" id="friends">
-      <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-2">
+    <section className="relative overflow-hidden bg-raised/60 py-20 sm:py-40" id="friends">
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 sm:gap-14 sm:px-8 lg:grid-cols-2">
         <div>
           <h2 className={`${H2} text-ink`}>
             <WordsStagger inView stagger={0.06} speed={0.6}>

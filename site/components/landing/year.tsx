@@ -32,7 +32,7 @@ export function Year() {
   const data = DATA;
   const total = data.filter(Boolean).length;
   return (
-    <section className="relative overflow-hidden bg-forest py-28 text-paper sm:py-36" id="year">
+    <section className="relative overflow-hidden bg-forest py-20 text-paper sm:py-36" id="year">
       <ContourField />
       <div className="relative mx-auto max-w-7xl px-5 sm:px-8">
         <div className="grid gap-8 lg:grid-cols-[1.25fr_0.75fr] lg:items-end">
