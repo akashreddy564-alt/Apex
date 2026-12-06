@@ -8,15 +8,72 @@ import { rngFor } from '../daily/random.ts';
 export const SIZE = 9;
 export const WORD_COUNT = 8;
 
-/** 4–8 letters so every one fits the grid with room to cross. */
-export const WORDS = [
-  'SUMMIT', 'RIDGE', 'TRAIL', 'CAIRN', 'BLAZE', 'SADDLE', 'SWITCHBACK', 'CANYON', 'MEADOW', 'GLACIER',
-  'BOULDER', 'CREEK', 'FOREST', 'PINE', 'CEDAR', 'ASPEN', 'BOOTS', 'COMPASS', 'LANTERN', 'CAMPFIRE',
-  'TENT', 'VISTA', 'CLIMB', 'SCREE', 'TALUS', 'ALPINE', 'MOSS', 'FERN', 'LAKE', 'RIVER',
-  'SPRING', 'FALLS', 'GORGE', 'BLUFF', 'MESA', 'PEAK', 'TRAILHEAD', 'HIKER', 'PACK', 'WATER',
-  'SUNRISE', 'DUSK', 'MARMOT', 'ELK', 'BEAR', 'HAWK', 'EAGLE', 'TREK', 'RANGER', 'SNOW',
-  'MAP', 'GEAR', 'SHELTER', 'BRIDGE', 'SUMMITS', 'OUTLOOK', 'TUNDRA', 'WILD', 'PATH', 'GRANITE',
-].filter((w) => w.length >= 4 && w.length <= SIZE);
+/**
+ * The word list, 4–9 letters so every one fits the grid with room to cross.
+ * No word sits inside another (SUMMIT in SUMMITS), or finding one finds both;
+ * the filter below drops any later word that would.
+ */
+const RAW_WORDS = [
+  'SUMMIT', 'RIDGE', 'TRAIL', 'CAIRN', 'BLAZE', 'SADDLE', 'CANYON', 'MEADOW', 'GLACIER', 'BOULDER',
+  'CREEK', 'FOREST', 'PINE', 'CEDAR', 'ASPEN', 'BOOTS', 'COMPASS', 'LANTERN', 'CAMPFIRE', 'TENT',
+  'VISTA', 'CLIMB', 'SCREE', 'TALUS', 'ALPINE', 'MOSS', 'FERN', 'LAKE', 'RIVER', 'SPRING',
+  'FALLS', 'GORGE', 'BLUFF', 'MESA', 'PEAK', 'HIKER', 'PACK', 'WATER', 'SUNRISE', 'DUSK',
+  'MARMOT', 'BEAR', 'HAWK', 'EAGLE', 'TREK', 'RANGER', 'SNOW', 'GEAR', 'SHELTER', 'BRIDGE',
+  'OUTLOOK', 'TUNDRA', 'WILD', 'PATH', 'GRANITE', 'SWITCH', 'BASALT', 'SANDSTONE', 'LIMESTONE', 'QUARTZ',
+  'CANTEEN', 'KINDLING', 'EMBER', 'SMORES', 'HAMMOCK', 'TARP', 'STOVE', 'FILTER', 'POLES', 'GAITERS',
+  'CRAMPON', 'ICEAXE', 'ROPE', 'HARNESS', 'CARABINER', 'HELMET', 'HEADLAMP', 'BEANIE', 'FLEECE', 'PONCHO',
+  'BLISTER', 'SOCKS', 'TRAILMIX', 'GRANOLA', 'JERKY', 'APPLE', 'THERMOS', 'COCOA', 'BIVY', 'QUILT',
+  'PILLOW', 'SLEEPING', 'CAMPSITE', 'PERMIT', 'FERRY', 'PORTAGE', 'CANOE', 'KAYAK', 'PADDLE', 'RAPIDS',
+  'EDDY', 'DELTA', 'MARSH', 'BOG', 'POND', 'TARN', 'FJORD', 'ISLAND', 'COVE', 'DUNE',
+  'PRAIRIE', 'STEPPE', 'BADLANDS', 'BUTTE', 'ARCH', 'HOODOO', 'SPIRE', 'PINNACLE', 'CRAG', 'LEDGE',
+  'CHIMNEY', 'COL', 'NOTCH', 'GAP', 'PASS', 'SLOPE', 'BENCH', 'TERRACE', 'PLATEAU', 'VALLEY',
+  'HOLLOW', 'GLEN', 'DELL', 'GROVE', 'THICKET', 'CANOPY', 'UNDERGROWTH', 'SAPLING', 'STUMP', 'BRANCH',
+  'ACORN', 'PINECONE', 'BIRCH', 'MAPLE', 'SPRUCE', 'FIR', 'HEMLOCK', 'REDWOOD', 'SEQUOIA', 'JUNIPER',
+  'SAGE', 'CACTUS', 'YUCCA', 'LICHEN', 'MUSHROOM', 'BERRY', 'HUCKLE', 'THISTLE', 'CLOVER', 'LUPINE',
+  'POPPY', 'DAISY', 'WILLOW', 'ALDER', 'OAK', 'ELM', 'IVY', 'BRAMBLE', 'MOOSE', 'BISON',
+  'DEER', 'FAWN', 'FOX', 'WOLF', 'COYOTE', 'LYNX', 'COUGAR', 'BOBCAT', 'BADGER', 'BEAVER',
+  'OTTER', 'MINK', 'PIKA', 'CHIPMUNK', 'SQUIRREL', 'RAVEN', 'OWL', 'FALCON', 'OSPREY', 'HERON',
+  'LOON', 'GROUSE', 'WREN', 'FINCH', 'JAY', 'SALMON', 'TROUT', 'FROG', 'NEWT', 'LIZARD',
+  'SNAKE', 'BUTTERFLY', 'BEETLE', 'FIREFLY', 'CRICKET', 'DRAGONFLY', 'SUNSET', 'TWILIGHT', 'DAWN', 'MOONRISE',
+  'STARS', 'COMET', 'GALAXY', 'AURORA', 'RAINBOW', 'THUNDER', 'LIGHTNING', 'DRIZZLE', 'FOG', 'MIST',
+  'BREEZE', 'GUST', 'FROST', 'HAIL', 'SLEET', 'BLIZZARD', 'POWDER', 'CORNICE', 'AVALANCHE', 'MORAINE',
+  'CREVASSE', 'SNOWFIELD', 'ICEFALL', 'GLISSADE', 'SCRAMBLE', 'BOULDERING', 'SUMMITED', 'ASCENT', 'DESCENT', 'TRAVERSE',
+  'LOOP', 'SPUR', 'FORK', 'JUNCTION', 'MARKER', 'SIGNPOST', 'BOARDWALK', 'STEPS', 'LADDER', 'CABLE',
+  'HUT', 'CABIN', 'LODGE', 'LOOKOUT', 'TOWER', 'BEACON', 'ROUTE', 'BEARING', 'CONTOUR', 'ELEVATION',
+  'ALTITUDE', 'GRADIENT', 'MILEAGE', 'PACE', 'STRIDE', 'RHYTHM', 'BREATH', 'STAMINA', 'GRIT', 'WANDER',
+  'EXPLORE', 'ROAM', 'RAMBLE', 'JOURNEY', 'VOYAGE', 'NOMAD', 'SCOUT', 'GUIDE', 'BUDDY', 'CREW',
+];
+export const WORDS: readonly string[] = RAW_WORDS.filter((w, i, all) => {
+  if (w.length < 4 || w.length > SIZE || !/^[A-Z]+$/.test(w)) return false;
+  // A palindrome (KAYAK) reads the same both ways, so it would count twice.
+  if ([...w].reverse().join('') === w) return false;
+  // First copy wins; a later word that contains, or sits inside, an earlier one goes.
+  return all.slice(0, i).every((v) => v.length < 4 || v.length > SIZE || (!v.includes(w) && !w.includes(v)));
+});
+
+/** Days since 2026-01-01 for a `YYYY-MM-DD` key. */
+function dayNumber(date: string): number {
+  const [y, m, d] = date.split('-').map(Number);
+  return Math.floor((Date.UTC(y!, (m ?? 1) - 1, d ?? 1) - Date.UTC(2026, 0, 1)) / 86_400_000);
+}
+
+/**
+ * The day's eight words. The list is shuffled once per cycle and dealt eight
+ * a day, so no word comes back until every word has had its day.
+ */
+export function wordsFor(date: string): string[] {
+  const perCycle = Math.floor(WORDS.length / WORD_COUNT);
+  const day = dayNumber(date);
+  const cycle = Math.floor(day / perCycle);
+  const slot = ((day % perCycle) + perCycle) % perCycle;
+  const deck = [...WORDS];
+  const rng = rngFor(String(cycle), 'trailwords-deck');
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [deck[i], deck[j]] = [deck[j]!, deck[i]!];
+  }
+  return deck.slice(slot * WORD_COUNT, slot * WORD_COUNT + WORD_COUNT);
+}
 
 export type Cell = readonly [row: number, col: number];
 
@@ -55,19 +112,7 @@ export function buildPuzzle(date: string): Puzzle {
 
 function deal_(date: string, rng: () => number): Puzzle {
   const grid: (string | null)[][] = Array.from({ length: SIZE }, () => Array<string | null>(SIZE).fill(null));
-  const pool = [...new Set(WORDS)];
-  // Shuffle, then place the longest first: they're the hardest to fit.
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [pool[i], pool[j]] = [pool[j]!, pool[i]!];
-  }
-  const chosen: string[] = [];
-  for (const w of pool) {
-    if (chosen.length === WORD_COUNT) break;
-    // No word inside another (SUMMIT in SUMMITS), or finding one finds both.
-    if (chosen.some((c) => c.includes(w) || w.includes(c))) continue;
-    chosen.push(w);
-  }
+  const chosen = wordsFor(date);
   chosen.sort((a, b) => b.length - a.length);
 
   const words: Placed[] = [];

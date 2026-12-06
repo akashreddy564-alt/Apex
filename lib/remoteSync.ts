@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { dropUnreadableFriendTrails, isFriendTrail } from '@/lib/friendTrails';
-import { asLineString, isUuid, lineStringToEwkt } from '@/lib/geo';
+import { asLineString, isUuid, lineStringToEwkt, newId } from '@/lib/geo';
 import { isMissingNeighbour, listPlacement, serverListRows } from '@/lib/listPlace';
 import { shouldPost } from '@/lib/postRules';
 import { DEFAULT_HIKE_TYPE, withStoredScores } from '@/lib/ranking';
@@ -100,6 +100,7 @@ export async function pullRemote(): Promise<SyncResult> {
   if (!supabase) return { ok: true, message: 'Local mode' };
   const uid = await userId();
   if (!uid) return { ok: true, message: 'Signed out' };
+  await reidUnsyncedLogs();
 
   const [trailsRes, logsRes, ranksRes, pairsRes] = await Promise.all([
     // Your trails and friends' trails. Catalog rows are fetched as needed (023).
@@ -165,6 +166,34 @@ export async function pullRemote(): Promise<SyncResult> {
     ok: true,
     message: trails.length === 0 ? 'No remote trails yet' : `${trails.length} trails`,
   };
+}
+
+/**
+ * Past hikes used to get a `log-<time>` id. The server only takes UUIDs, so
+ * sync skipped them and they lived on this phone alone. Give each a real id
+ * and send it.
+ */
+async function reidUnsyncedLogs(): Promise<void> {
+  const { logs } = useTrailCache.getState();
+  if (logs.every((log) => isUuid(log.id))) return;
+  const renamed = new Map<string, string>();
+  const next = logs.map((log) => {
+    if (isUuid(log.id)) return log;
+    const id = newId();
+    renamed.set(log.id, id);
+    return { ...log, id };
+  });
+  useTrailCache.setState({ logs: next });
+  const { comparisons } = useRankingStore.getState();
+  if (comparisons.some((row) => row.context_log_id && renamed.has(row.context_log_id))) {
+    useRankingStore.setState({
+      comparisons: comparisons.map((row) =>
+        row.context_log_id && renamed.has(row.context_log_id) ? { ...row, context_log_id: renamed.get(row.context_log_id)! } : row,
+      ),
+    });
+  }
+  await loadOutbox();
+  for (const id of renamed.values()) enqueue('log', id);
 }
 
 /** Catalog trails a hike or ranking points at but this phone hasn't seen yet. */

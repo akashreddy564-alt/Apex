@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { buildPuzzle, formatTime, lineCells, occurrences, SIZE, WORD_COUNT, wordAt } from './puzzle.ts';
+import { buildPuzzle, formatTime, lineCells, occurrences, SIZE, WORD_COUNT, WORDS, wordAt, wordsFor } from './puzzle.ts';
 
 describe('buildPuzzle', () => {
   it('is the same puzzle for the same date', () => {
@@ -48,3 +48,22 @@ describe('lineCells', () => {
 });
 
 it('formats time', () => assert.equal(formatTime(67), '1:07'));
+
+describe('wordsFor', () => {
+  it('never repeats a word until the whole list has been used', () => {
+    const perCycle = Math.floor(WORDS.length / WORD_COUNT);
+    assert.ok(perCycle >= 30, `only ${perCycle} days per cycle`);
+    const seen = new Set<string>();
+    const day = new Date(Date.UTC(2026, 0, 1));
+    for (let i = 0; i < perCycle; i++) {
+      for (const w of wordsFor(day.toISOString().slice(0, 10))) {
+        assert.ok(!seen.has(w), `${w} repeated on day ${i}`);
+        seen.add(w);
+      }
+      day.setUTCDate(day.getUTCDate() + 1);
+    }
+  });
+  it('has no word inside another', () => {
+    for (const a of WORDS) for (const b of WORDS) if (a !== b) assert.ok(!a.includes(b), `${b} in ${a}`);
+  });
+});

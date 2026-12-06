@@ -743,10 +743,7 @@ export default function LogScreen() {
                         key={log.id}
                         title="Delete this hike?"
                         message={`${trail?.name ?? 'This hike'} comes off your log and your friends’ feeds. This can’t be undone.`}
-                        onDelete={() => {
-                          haptics.success();
-                          void deleteLog(log.id);
-                        }}
+                        onDelete={() => void deleteLog(log.id)}
                       >
                       <View style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised, backgroundColor: c.surface }}>
                         <View className="flex-row items-baseline justify-between gap-3">
