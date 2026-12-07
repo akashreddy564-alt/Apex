@@ -40,6 +40,8 @@ import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
 import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
+import { useUpdateRequired } from '@/hooks/useUpdateRequired';
+import { UpdateRequired } from '@/components/opening/UpdateRequired';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
@@ -255,9 +257,16 @@ export default function RootLayout() {
             ) : null}
             {onboarding ? <Onboarding onDone={onOnboardingDone} /> : null}
             {onboardingShown.current && introDone ? <AfterOnboarding /> : null}
+            {/* An out-of-date build: covers everything until it's updated (042). */}
+            <UpdateGate />
           </BottomSheetModalProvider>
         </PersistQueryClientProvider>
       </View>
     </GestureHandlerRootView>
   );
+}
+
+/** Inside the query provider, so it can read the minimum build. */
+function UpdateGate() {
+  return useUpdateRequired() ? <UpdateRequired /> : null;
 }
