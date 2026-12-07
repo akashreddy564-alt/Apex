@@ -1,8 +1,8 @@
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { AppState, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Svg, { Path } from 'react-native-svg';
 
@@ -72,12 +72,31 @@ export function NearbyTrails() {
   const [located, setLocated] = useState(false);
   const [asked, setAsked] = useState(0);
 
-  // Runs again once onboarding (which asks for location) is done, and after "Near me".
+  // Checks again whenever Home comes back into view or the app returns from the
+  // background, so allowing location in Settings switches this to trails near you.
+  useFocusEffect(useCallback(() => setAsked((n) => n + 1), []));
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setAsked((n) => n + 1);
+    });
+    return () => sub.remove();
+  }, []);
+
+  // Runs again once onboarding (which asks for location) is done, after "Near me", and on the checks above.
   useEffect(() => {
     let live = true;
     void (async () => {
       const here = await knownPosition();
-      if (!here || !live) return;
+      if (!live) return;
+      if (!here) {
+        // Location turned off since: back to Apex-wide picks.
+        if (located) {
+          setLocated(false);
+          setTrails(CATALOG_TRAILS.slice(0, COUNT));
+          setHikers(new Map());
+        }
+        return;
+      }
       setLocated(true);
       const popular = await popularNear(here[0], here[1]);
       if (!live) return;
@@ -100,6 +119,7 @@ export function NearbyTrails() {
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `located` is read, not a trigger.
   }, [seen, asked]);
 
   const nearMe = useCallback(async () => {
