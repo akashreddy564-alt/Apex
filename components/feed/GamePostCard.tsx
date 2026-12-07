@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { haptics, PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
+import { DoubleTapLike } from '@/components/feed/PostCard';
 import { useColors } from '@/hooks/useColors';
 import { switchbackNumber } from '@/lib/daily/date';
 import { gamePostLine, type GamePost } from '@/lib/gamePostRules';
@@ -156,10 +157,10 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
     </View>
   );
 
-  if (full || !onOpen) return body;
+  // Double-tap anywhere to like, like a hike post; a single tap opens the comments.
   return (
-    <Pressable accessibilityHint="Opens the comments" onPress={() => onOpen(post)}>
+    <DoubleTapLike post={post} onLike={onLike} onOpen={full ? undefined : onOpen} openHint="Opens the comments">
       {body}
-    </Pressable>
+    </DoubleTapLike>
   );
 }

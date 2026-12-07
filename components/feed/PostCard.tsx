@@ -269,15 +269,17 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
  * that pops in the middle. A single tap still opens the hike; it waits a
  * moment to be sure it isn't the first half of a double tap.
  */
-function DoubleTapLike({
+export function DoubleTapLike<P extends { liked: boolean }>({
   post,
   onLike,
   onOpen,
+  openHint = 'Opens the full hike',
   children,
 }: {
-  post: FeedPost;
-  onLike: (post: FeedPost) => void;
-  onOpen?: (post: FeedPost, focusComment?: boolean) => void;
+  post: P;
+  onLike: (post: P) => void;
+  onOpen?: (post: P, focusComment?: boolean) => void;
+  openHint?: string;
   children: ReactNode;
 }) {
   const c = useColors();
@@ -309,7 +311,7 @@ function DoubleTapLike({
         // Screen readers get the same two things as touch: open, and a Like action.
         accessible={Boolean(onOpen)}
         accessibilityRole={onOpen ? 'button' : undefined}
-        accessibilityHint={onOpen ? 'Opens the full hike' : undefined}
+        accessibilityHint={onOpen ? openHint : undefined}
         onAccessibilityTap={onOpen ? () => onOpen(post) : undefined}
         accessibilityActions={onOpen ? [{ name: 'like', label: post.liked ? 'Unlike' : 'Like' }] : undefined}
         onAccessibilityAction={(e) => {

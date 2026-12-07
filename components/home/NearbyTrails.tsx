@@ -3,6 +3,7 @@ import { MapPin } from 'lucide-react-native';
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import Svg, { Path } from 'react-native-svg';
 
 import { useColors } from '@/hooks/useColors';
@@ -10,6 +11,7 @@ import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { CATALOG_TRAILS } from '@/lib/catalog';
 import { catalogNear, knownPosition, popularNear } from '@/lib/catalogRemote';
 import { formatOptionalDistance } from '@/lib/format';
+import { mapCoverUrl } from '@/lib/trailCover';
 import { withAlpha } from '@/theme/color';
 import { useOnboarding } from '@/stores/onboardingStore';
 import { fonts } from '@/theme/tokens';
@@ -18,8 +20,15 @@ import type { Trail } from '@/types/trail';
 const COUNT = 8;
 /** catalog_near caps its radius at 5 km (migration 023). */
 const RADIUS_M = 5000;
-const CARD_W = 148;
-const MAP_H = 74;
+const CARD_W = 168;
+const MAP_H = 112;
+const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+
+/** A label-free satellite shot of the trail with its line drawn on (Mapbox static). */
+function satellite(trail: Trail): string | null {
+  if (!trail.path || (trail.path.coordinates?.length ?? 0) < 2) return null;
+  return mapCoverUrl(trail.path, MAPBOX_TOKEN, { width: CARD_W, height: MAP_H }, 16);
+}
 
 function metres(a: [number, number], b: [number, number]): number {
   const kx = 111_320 * Math.cos((a[1] * Math.PI) / 180);
@@ -143,7 +152,17 @@ export function NearbyTrails() {
           >
             <View style={{ width: CARD_W, borderRadius: 16, borderWidth: 1, borderColor: withAlpha(c.climb, 0.25), backgroundColor: c.surface, overflow: 'hidden' }}>
               <View style={{ height: MAP_H, backgroundColor: withAlpha(c.climb, 0.12) }}>
-                {routes.get(trail.id) ? (
+                {/* Satellite, with the trail drawn on it; the plain line until it loads, or without a map key. */}
+                {satellite(trail) ? (
+                  <Image
+                    source={{ uri: satellite(trail)! }}
+                    style={{ width: CARD_W, height: MAP_H }}
+                    contentFit="cover"
+                    transition={200}
+                    cachePolicy="disk"
+                    accessibilityIgnoresInvertColors
+                  />
+                ) : routes.get(trail.id) ? (
                   <Svg width={CARD_W} height={MAP_H}>
                     <Path d={routes.get(trail.id)!} stroke={c.climb} strokeWidth={2.5} fill="none" strokeLinejoin="round" strokeLinecap="round" />
                   </Svg>
