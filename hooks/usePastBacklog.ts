@@ -14,6 +14,7 @@ import {
   summaryLine,
   withDetails,
   type BacklogItem,
+  type BacklogPatch,
   type BacklogSummary,
   type BacklogWhen,
 } from '@/lib/pastBacklog';
@@ -69,7 +70,7 @@ export interface PastBacklogModel {
   onRankAgain: (key: string) => void;
   onKeep: (key: string) => void;
   onWhen: (key: string, when: BacklogWhen) => void;
-  onPatch: (key: string, patch: Partial<Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText'>>) => void;
+  onPatch: (key: string, patch: BacklogPatch) => void;
   commit: (io: BacklogCommitIo) => CommitResult;
   discard: () => void;
 }
@@ -197,7 +198,7 @@ export function usePastBacklog(): PastBacklogModel {
   }, []);
 
   const onPatch = useCallback(
-    (key: string, patch: Partial<Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText'>>) => {
+    (key: string, patch: BacklogPatch) => {
       setItems((current) => current.map((item) => (item.key === key ? withDetails(item, patch) : item)));
     },
     [],

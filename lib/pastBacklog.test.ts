@@ -158,3 +158,26 @@ function sample(now: Date): BacklogItem {
   if (!added.ok) throw new Error('sample');
   return { ...added.item, when: { kind: 'day', day: now } };
 }
+
+test('a past hike keeps its photos, gear, conditions and time', () => {
+  const added = add('Mount Si', 'si');
+  assert.equal(added.ok, true);
+  if (!added.ok) return;
+  const item = withDetails(added.item, {
+    hours: 3,
+    minutes: 45,
+    photos: ['photo-1'],
+    chips: ['Rocky', 'Muddy'],
+    gear: ['Poles'],
+    companions: ['Maya'],
+  });
+  const draft = itemToDraft(item, NOW, { logId: 'log-9', trailId: 'si' });
+  assert.ok(draft);
+  assert.equal(draft!.hours, 3);
+  assert.equal(draft!.minutes, 45);
+  assert.deepEqual(draft!.photos, ['photo-1']);
+  assert.deepEqual(draft!.terrain, ['Rocky']);
+  assert.deepEqual(draft!.conditions, ['Muddy']);
+  assert.deepEqual(draft!.gear, ['Poles']);
+  assert.deepEqual(draft!.companions, ['Maya']);
+});
