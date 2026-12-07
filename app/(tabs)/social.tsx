@@ -1,10 +1,11 @@
 import { useRouter, useScrollToTop } from 'expo-router';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { UserPlus } from 'lucide-react-native';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
-import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
+import Animated, { FadeIn, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { haptics } from '@/components/motion';
 import { TopoHeader } from '@/components/motion/TopoHeader';
 import { withAlpha } from '@/theme/color';
 
@@ -21,22 +22,90 @@ import { useAvatarPaths } from '@/hooks/useAvatarPaths';
 import { useMyFollowing } from '@/hooks/useFollows';
 import { displayXL, fonts, tabletColumn } from '@/theme/tokens';
 
-const TILE = 64;
+const TILE = 66;
+const RING = 2.5;
 
-/** The people you follow, as tiles: their hikes and lists are what fill Home. */
+type Tab = 'board' | 'challenges' | 'groups' | 'orgs';
+const TABS: { value: Tab; label: string }[] = [
+  { value: 'board', label: 'Leaderboard' },
+  { value: 'challenges', label: 'Challenges' },
+  { value: 'groups', label: 'Groups' },
+  { value: 'orgs', label: 'School & work' },
+];
+
+/** Section title with an optional action on the right, the same everywhere on Social. */
+function SectionHead({ title, count, action, onAction }: { title: string; count?: number; action?: string; onAction?: () => void }) {
+  const c = useColors();
+  return (
+    <View className="mx-4 flex-row items-baseline justify-between">
+      <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 20 }}>
+        {title}
+        {count ? <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 15 }}>{`  ${count}`}</Text> : null}
+      </Text>
+      {action && onAction ? (
+        <Pressable accessibilityRole="button" onPress={onAction} hitSlop={10}>
+          <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>{action}</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** Pill tabs (Strava-style) that split Social into one thing at a time instead of a long stack. */
+function Pills({ value, onChange }: { value: Tab; onChange: (tab: Tab) => void }) {
+  const c = useColors();
+  return (
+    <ScrollView
+      horizontal
+      scrollsToTop={false}
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
+    >
+      {TABS.map((tab) => {
+        const on = tab.value === value;
+        return (
+          <Pressable
+            key={tab.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => {
+              haptics.select();
+              onChange(tab.value);
+            }}
+            style={{
+              height: 36,
+              paddingHorizontal: 16,
+              borderRadius: 18,
+              justifyContent: 'center',
+              backgroundColor: on ? c.fg : c.surface,
+              borderWidth: 1,
+              borderColor: on ? c.fg : c.raised,
+            }}
+          >
+            <Text style={{ color: on ? c.bg : c.fg2, fontFamily: fonts.uiSemibold, fontSize: 14 }}>{tab.label}</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/**
+ * Social, laid out like the apps people know: the people you follow as an
+ * Instagram-style row up top, suggestions under it, then one tab at a time
+ * (leaderboard, challenges, groups, school and work) instead of a long stack.
+ */
 function FriendsSection() {
   const c = useColors();
   const router = useRouter();
   const { people, loading } = useMyFollowing();
   const photos = useAvatarPaths(people.map((p) => p.id));
+  const [tab, setTab] = useState<Tab>('board');
 
   return (
     <View>
-      <View className="mx-4 mt-7 flex-row items-baseline justify-between">
-        <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>Following</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.push('/add-friends')} hitSlop={10}>
-          <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>Find hikers</Text>
-        </Pressable>
+      <View className="mt-6">
+        <SectionHead title="Following" count={people.length} action="Find hikers" onAction={() => router.push('/add-friends')} />
       </View>
 
       <ScrollView
@@ -44,20 +113,28 @@ function FriendsSection() {
         // Only the page scroller answers a tap on the status bar.
         scrollsToTop={false}
         showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ paddingHorizontal: 16, gap: 14, paddingTop: 12 }}
+        contentContainerStyle={{ paddingHorizontal: 16, gap: 14, paddingTop: 14 }}
       >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Find hikers to follow"
           onPress={() => router.push('/add-friends')}
           className="items-center active:opacity-80"
-          style={{ width: TILE }}
+          style={{ width: TILE + RING * 2 + 4 }}
         >
           <View
-            className="items-center justify-center border border-dashed border-border-strong"
-            style={{ width: TILE, height: TILE, borderRadius: TILE / 2 }}
+            style={{
+              width: TILE + RING * 2 + 4,
+              height: TILE + RING * 2 + 4,
+              borderRadius: (TILE + RING * 2 + 4) / 2,
+              backgroundColor: c.surface,
+              borderWidth: 1,
+              borderColor: c.raised,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
           >
-            <UserPlus size={22} strokeWidth={1.6} color={c.fg2} />
+            <UserPlus size={24} strokeWidth={1.7} color={c.fg} />
           </View>
           <Text numberOfLines={1} style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 12, marginTop: 6 }}>
             Find
@@ -72,10 +149,15 @@ function FriendsSection() {
               accessibilityLabel={name}
               onPress={() => router.push({ pathname: '/friend/[id]', params: { id: person.id } })}
               className="items-center active:opacity-80"
-              style={{ width: TILE }}
+              style={{ width: TILE + RING * 2 + 4 }}
             >
-              <Avatar name={name} size={TILE} path={photos.get(person.id)} />
-              <Text numberOfLines={1} style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 12, marginTop: 6 }}>
+              {/* The ring, like a story: the trail colours around their photo. */}
+              <View style={{ padding: RING, borderRadius: 999, backgroundColor: c.accent }}>
+                <View style={{ padding: 2, borderRadius: 999, backgroundColor: c.bg }}>
+                  <Avatar name={name} size={TILE} path={photos.get(person.id)} />
+                </View>
+              </View>
+              <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiMedium, fontSize: 12, marginTop: 6 }}>
                 {name.split(/\s+/)[0]}
               </Text>
             </Pressable>
@@ -89,15 +171,27 @@ function FriendsSection() {
         </Text>
       ) : null}
 
-      {/* Beli-style: people your follows follow, and people who follow you. */}
+      {/* Instagram's "Suggested for you": people your follows follow, and people who follow you. */}
       <PeopleYouMayKnow />
 
-      {/* School and work up top: it's what makes Social yours. */}
-      <OrganizationsSection />
-      {/* This month's challenges, under school and work: join them, race the people you follow, earn the trophies. */}
-      <ChallengesCard />
-      {people.length > 0 ? <FriendsBoard /> : null}
-      <GroupsSection />
+      <View className="mt-8" style={{ borderTopWidth: 1, borderTopColor: c.raised, paddingTop: 16 }}>
+        <Pills value={tab} onChange={setTab} />
+      </View>
+
+      <Animated.View key={tab} entering={FadeIn.duration(180)}>
+        {tab === 'board' ? (
+          people.length > 0 ? (
+            <FriendsBoard />
+          ) : (
+            <Text className="mx-4 mt-6" style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>
+              Follow a few hikers and you’ll see whose trails rank highest and who climbed the most this week.
+            </Text>
+          )
+        ) : null}
+        {tab === 'challenges' ? <ChallengesCard defaultOpen /> : null}
+        {tab === 'groups' ? <GroupsSection /> : null}
+        {tab === 'orgs' ? <OrganizationsSection /> : null}
+      </Animated.View>
     </View>
   );
 }

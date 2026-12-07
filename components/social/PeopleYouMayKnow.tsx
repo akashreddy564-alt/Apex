@@ -23,7 +23,7 @@ export function PeopleYouMayKnow() {
 
   return (
     <Animated.View entering={FadeIn.duration(260)}>
-      <Text className="mx-4 mt-7" style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>
+      <Text className="mx-4 mt-8" style={{ color: c.fg, fontFamily: fonts.display, fontSize: 20 }}>
         People you may know
       </Text>
       <ScrollView

@@ -24,7 +24,7 @@ export function challengeTone(c: Palette, metric: ChallengeMetric): string {
 }
 
 /** This month's three challenges on Home: your progress, and whether you've joined. */
-export function ChallengesCard() {
+export function ChallengesCard({ defaultOpen = false }: { defaultOpen?: boolean } = {}) {
   const c = useColors();
   const router = useRouter();
   const logs = useTrailCache((s) => s.logs);
@@ -36,7 +36,7 @@ export function ChallengesCard() {
   const left = daysLeft(challenges[0]!, now);
 
   const label = { color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 } as const;
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const turn = useSharedValue(0);
   useEffect(() => {
     turn.value = withTiming(open ? 1 : 0, { duration: 220 });
@@ -51,7 +51,7 @@ export function ChallengesCard() {
   return (
     <Animated.View
       layout={LinearTransition.duration(240)}
-      style={[cardStyle(c), { marginHorizontal: 16, marginTop: 12, paddingVertical: 12 }]}
+      style={[cardStyle(c), { marginHorizontal: 16, marginTop: 16, paddingVertical: 12 }]}
       accessibilityLabel={`${challenges[0]!.month} challenges`}
     >
       {/* Folded by default: one row, so the feed below stays in view. */}
