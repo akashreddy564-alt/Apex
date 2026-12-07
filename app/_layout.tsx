@@ -40,7 +40,8 @@ import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
 import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
-import { useAppUpdates } from '@/hooks/useAppUpdates';
+import { useUpdateRequired } from '@/hooks/useUpdateRequired';
+import { UpdateRequired } from '@/components/opening/UpdateRequired';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
@@ -107,8 +108,6 @@ export default function RootLayout() {
   }, [appearance]);
 
   const [hikeReady] = useState(() => hydrateHike());
-  // A new instant update loads before anything shows (at most a moment's wait).
-  const updateSettled = useAppUpdates(hikeReady);
   const opening = useOpeningPlace(hikeReady);
   const [photoShown, setPhotoShown] = useState(false);
   const [openingDone, setOpeningDone] = useState(false);
@@ -150,12 +149,12 @@ export default function RootLayout() {
 
   useEffect(() => {
     // Onboarding doesn't wait for the opening photo; the intro after it does.
-    if (updateSettled && fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
+    if (fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
       SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [updateSettled, fontsSettled, onboarding, onboardingLoaded, openingSettled]);
+  }, [fontsSettled, onboarding, onboardingLoaded, openingSettled]);
 
-  if (!updateSettled || !fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
+  if (!fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
     return null;
   }
 
@@ -258,9 +257,16 @@ export default function RootLayout() {
             ) : null}
             {onboarding ? <Onboarding onDone={onOnboardingDone} /> : null}
             {onboardingShown.current && introDone ? <AfterOnboarding /> : null}
+            {/* An out-of-date build: covers everything until it's updated (042). */}
+            <UpdateGate />
           </BottomSheetModalProvider>
         </PersistQueryClientProvider>
       </View>
     </GestureHandlerRootView>
   );
+}
+
+/** Inside the query provider, so it can read the minimum build. */
+function UpdateGate() {
+  return useUpdateRequired() ? <UpdateRequired /> : null;
 }
