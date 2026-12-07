@@ -76,7 +76,7 @@ export function Leaderboard({
             <Text style={{ ...numericStyle('semibold'), width: 22, color: c.fgMuted, fontFamily: fonts.uiSemibold, fontSize: 14 }}>
               {row.place}
             </Text>
-            <Avatar name={row.displayName} size={34} />
+            <Avatar name={row.displayName} userId={row.userId} size={34} />
             <View className="flex-1">
               <View className="flex-row items-baseline justify-between gap-2">
                 <Text numberOfLines={1} style={{ flexShrink: 1, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>

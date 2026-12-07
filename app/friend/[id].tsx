@@ -8,7 +8,6 @@ import { Skeleton } from '@/components/motion';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { ProfileAvatar } from '@/components/profile/ProfileAvatar';
 import { FollowButton } from '@/components/social/FollowButton';
-import { RelationButton } from '@/components/social/RelationButton';
 import { SignInGate } from '@/components/social/SignInGate';
 import { useColors } from '@/hooks/useColors';
 import { useLike, usePersonPosts } from '@/hooks/useFeed';
@@ -55,7 +54,7 @@ function EmptyShelf({ title, body, locked = false }: { title: string; body: stri
   );
 }
 
-/** Their ranked hikes, newest first. Friends and yourself only. */
+/** Their hikes, newest first. Yours, and people you follow. */
 function TheirHikes({ id, name, posts, loading, error, onMore }: {
   id: string;
   name: string;
@@ -101,18 +100,14 @@ function TheirHikes({ id, name, posts, loading, error, onMore }: {
 /** `afterHeader`: shown under the name, buttons and note (Profile puts your week there). */
 export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: ReactNode }) {
   const c = useColors();
-  const { person, friendCount, loading, error } = usePerson(id);
+  const { person, loading, error } = usePerson(id);
   const { relationTo } = useFriendships();
   const router = useRouter();
   const safety = useSafetyMenu(() => (router.canGoBack() ? router.back() : router.replace('/social')));
   const { counts } = useFollowCounts(id);
-  // Friends and followers both see someone's hikes.
+  // Follow-only (040): following someone shows their hikes and their ranked list.
   const canSee = person ? ['friend', 'self'].includes(relationTo(person.id)) || counts?.iFollow === true : false;
-  // Rankings (the list and taste match) are friends only: mutual follows or an
-  // accepted request (migrations 028/029). A one-way follower sees hikes.
-  const canSeeList = person
-    ? ['friend', 'self'].includes(relationTo(person.id)) || (counts?.iFollow === true && counts?.followsMe === true)
-    : false;
+  const canSeeList = canSee;
   const hikes = usePersonPosts(id, canSee);
   const list = usePersonRankings(id, canSeeList);
   const taste = useTasteMatch(id, canSeeList);
@@ -135,16 +130,7 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
   }
 
   const relation = relationTo(person.id);
-  const note =
-    relation === 'incoming'
-      ? `${person.display_name} wants to be friends.`
-      : relation === 'outgoing'
-        ? 'Request sent. You’ll see their hikes once they accept.'
-        : relation === 'none'
-          ? counts?.iFollow
-            ? 'You see their list and hikes. Friends also share boards and groups.'
-            : 'Follow to see their ranked list and hikes. Friends also share boards and groups.'
-          : null;
+  const note = relation !== 'self' && !counts?.iFollow ? `Follow ${person.display_name.split(/\s+/)[0] || person.display_name} to see their hikes and ranked list.` : null;
   const first = person.display_name.split(/\s+/)[0] || person.display_name;
 
   return (
@@ -170,14 +156,8 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
       <OrgLabel personId={person.id} size={14} center style={{ marginTop: 6 }} />
       {relation !== 'self' ? <TasteLine match={taste.data} firstName={first} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
-        {friendCount !== null ? (
-          <Text style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 14 }}>
-            {friendCount} {friendCount === 1 ? 'friend' : 'friends'}
-          </Text>
-        ) : null}
         {counts ? (
           <>
-            <Text style={{ color: c.fgFaint, fontSize: 14 }}>·</Text>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${counts.followers} followers`}
@@ -207,7 +187,6 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
         {relation !== 'self' ? (
           <FollowButton personId={person.id} name={person.display_name} following={counts?.iFollow === true} />
         ) : null}
-        <RelationButton personId={person.id} name={person.display_name} username={person.username} relation={relation} compact={false} />
       </View>
       {note ? (
         <Text
@@ -231,9 +210,6 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
         </View>
         {!canSee ? (
           <EmptyShelf locked title={`Follow ${first} to see their hikes`} body="Their ranked list, flyovers and every hike they log show up here." />
-        ) : null}
-        {canSee && !canSeeList ? (
-          <Text style={{ marginTop: 10, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>Their ranked list shows once you follow each other.</Text>
         ) : null}
       {canSeeList ? (
         <View className="mt-4 self-stretch">

@@ -2,17 +2,19 @@ import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
 import { Bell, CircleCheck, Search } from 'lucide-react-native';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { GamePostCard } from '@/components/feed/GamePostCard';
 import { PostCard } from '@/components/feed/PostCard';
 import { NotificationAsk } from '@/components/habit/NotificationAsk';
 import { TrailWordsCard } from '@/components/social/TrailWordsCard';
 import { TrailWordsTimesCard } from '@/components/social/TrailWordsTimesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { Wordmark } from '@/components/brand/Wordmark';
+import { useMyFollowing } from '@/hooks/useFollows';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { WeekHero } from '@/components/home/WeekHero';
@@ -23,11 +25,12 @@ import { SymbolIcon } from '@/components/SymbolIcon';
 import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { useFeed, useLike } from '@/hooks/useFeed';
-import { useFriendships } from '@/hooks/useFriends';
+import { useGameLike, useGamePosts } from '@/hooks/useGamePosts';
 import { useMyRankedTrails } from '@/hooks/useMyRankedTrails';
 import { useUnreadCount } from '@/hooks/useNotifications';
 import { useMyProfile } from '@/hooks/useProfile';
 import { caughtUpIndex, fetchComments, type FeedPost } from '@/lib/feed';
+import { mergeFeed, type FeedItem, type GamePost } from '@/lib/gamePostRules';
 import { fonts, tabletColumn } from '@/theme/tokens';
 import { riseIn, Skeleton } from '@/components/motion';
 import { TopoHeader } from '@/components/motion/TopoHeader';
@@ -44,7 +47,7 @@ function CaughtUp({ end = false }: { end?: boolean }) {
       <CircleCheck size={30} strokeWidth={1.5} color={c.accent} />
       <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15, marginTop: 10 }}>You’re all caught up</Text>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 3 }}>
-        {end ? 'That’s every hike from you and your friends.' : 'You’ve seen everything new. Older hikes are below.'}
+        {end ? 'That’s every hike from you and the people you follow.' : 'You’ve seen everything new. Older hikes are below.'}
       </Text>
     </View>
   );
@@ -103,21 +106,21 @@ function Header() {
 function EmptyFeed() {
   const c = useColors();
   const router = useRouter();
-  const { friends, loading } = useFriendships();
-  const noFriends = !loading && friends.length === 0;
+  const { people, loading } = useMyFollowing();
+  const noOne = !loading && people.length === 0;
   return (
     <View className="mx-4 mt-6 rounded-2xl bg-surface px-5 py-7">
       <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 19 }}>
-        {noFriends ? 'Hike with friends' : 'No hikes yet'}
+        {noOne ? 'Follow the people you hike with' : 'No hikes yet'}
       </Text>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21, marginTop: 6 }}>
-        {noFriends
-          ? 'Add the people you hike with. Their ranked hikes show up here, and yours show up for them.'
-          : 'When you or your friends rank a hike, it shows up here.'}
+        {noOne
+          ? 'Their hikes and ranked lists show up here, and yours show up for anyone who follows you.'
+          : 'When you or people you follow log a hike, it shows up here.'}
       </Text>
       <View className="mt-5">
-        {noFriends ? (
-          <PrimaryButton tone="ink" label="Add friends" onPress={() => router.push('/add-friends')} />
+        {noOne ? (
+          <PrimaryButton tone="ink" label="Find hikers" onPress={() => router.push('/add-friends')} />
         ) : (
           <SecondaryButton label="Browse trails" onPress={() => router.push('/trails')} />
         )}
@@ -133,10 +136,13 @@ function Feed() {
   const tabInset = useTabBarInset();
   const { posts, loading, refreshing, error, refetch, loadMore, loadingMore, hasMore } = useFeed();
   const like = useLike();
+  const games = useGamePosts();
+  const gameLike = useGameLike();
+  const items = useMemo(() => mergeFeed(posts, games.posts, hasMore), [posts, games.posts, hasMore]);
   const safety = useSafetyMenu();
   const mine = useMyRankedTrails();
   const lastFetch = useRef(0);
-  const list = useRef<FlatList<FeedPost>>(null);
+  const list = useRef<FlatList<FeedItem<FeedPost>>>(null);
   // A second tap on Home scrolls back to the newest post.
   useScrollToTop(list);
   const scrollY = useSharedValue(0);
@@ -147,7 +153,7 @@ function Feed() {
   // What they'd seen when they last left Home. Read on arrival, so the marker
   // stays put while they scroll; written whenever they leave.
   const [seenUpTo, setSeenUpTo] = useState<string | null>(null);
-  const newest = posts[0]?.postedAt ?? null;
+  const newest = items[0]?.at ?? null;
   const newestRef = useRef(newest);
   newestRef.current = newest;
   const markSeen = useCallback(() => {
@@ -166,7 +172,7 @@ function Feed() {
     }, [markSeen]),
   );
   const marker = caughtUpIndex(
-    posts.map((post) => post.postedAt),
+    items.map((item) => item.at),
     seenUpTo,
   );
 
@@ -186,6 +192,14 @@ function Feed() {
       router.push({ pathname: '/post/[id]', params: focusComment ? { id: post.id, comment: '1' } : { id: post.id } });
     },
     [queryClient, router],
+  );
+  const openGame = useCallback(
+    (post: GamePost, focusComment?: boolean) =>
+      router.push({
+        pathname: '/game-post',
+        params: { owner: post.ownerId, game: post.game, day: post.day, ...(focusComment ? { comment: '1' } : {}) },
+      }),
+    [router],
   );
 
   let empty = null;
@@ -218,22 +232,26 @@ function Feed() {
       onScroll={onScroll}
       scrollEventThrottle={16}
       className="flex-1 bg-bg"
-      data={posts}
-      keyExtractor={(post) => post.id}
-      renderItem={({ item, index }: { item: FeedPost; index: number }) => (
+      data={items}
+      keyExtractor={(item) => item.post.id}
+      renderItem={({ item, index }: { item: FeedItem<FeedPost>; index: number }) => (
         <View>
           {index === marker ? <CaughtUp /> : null}
           <Animated.View entering={index < 6 ? riseIn(index) : undefined} style={{ paddingHorizontal: 16, paddingBottom: 16, paddingTop: 20 }}>
-            <PostCard
-              post={item}
-              feed={posts}
-              mine={mine}
-              onLike={like}
-              onOpen={open}
-              onMore={(post) => safety({ person: post.authorId, name: post.displayName, post: post.id })}
-            />
+            {item.kind === 'game' ? (
+              <GamePostCard post={item.post} onLike={gameLike} onOpen={openGame} />
+            ) : (
+              <PostCard
+                post={item.post}
+                feed={posts}
+                mine={mine}
+                onLike={like}
+                onOpen={open}
+                onMore={(post) => safety({ person: post.authorId, name: post.displayName, post: post.id })}
+              />
+            )}
           </Animated.View>
-          {index === Math.min(2, posts.length - 1) ? <TastePicks /> : null}
+          {index === Math.min(2, items.length - 1) ? <TastePicks /> : null}
         </View>
       )}
       ItemSeparatorComponent={() => <View className="mx-4 h-px bg-raised" />}
@@ -248,12 +266,12 @@ function Feed() {
           <View className="px-4">
             <NotificationAsk />
           </View>
-          {posts.length > 0 ? (
+          {items.length > 0 ? (
             <Text
               accessibilityRole="header"
               style={{ marginHorizontal: 16, marginTop: 22, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}
             >
-              Friends
+              Following
             </Text>
           ) : null}
           <TrailWordsTimesCard />
@@ -261,7 +279,7 @@ function Feed() {
       }
       ListEmptyComponent={empty}
       ListFooterComponent={
-        loadingMore ? null : posts.length > 0 && !hasMore && marker === null ? (
+        loadingMore ? null : items.length > 0 && !hasMore && marker === null ? (
           <CaughtUp end />
         ) : null
       }
@@ -269,7 +287,10 @@ function Feed() {
       // Fetch the next page well before the end, so scrolling never waits.
       onEndReachedThreshold={2}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={() => void refetch()} tintColor={c.fgMuted} />
+        <RefreshControl refreshing={refreshing} onRefresh={() => {
+          void refetch();
+          void games.refetch();
+        }} tintColor={c.fgMuted} />
       }
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     />

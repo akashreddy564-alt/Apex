@@ -27,3 +27,10 @@ jest.mock('@/hooks/useRankLists', () => {
     useTastePicks: empty([]),
   };
 });
+
+// Avatars look photos up through react-query; screen tests render without a
+// query client and only check names, so photos stay as initials here.
+jest.mock('@/hooks/useAvatarPaths', () => ({
+  useAvatarPath: () => null,
+  useAvatarPaths: () => new Map(),
+}));

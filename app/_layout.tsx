@@ -199,7 +199,7 @@ export default function RootLayout() {
               <Stack.Screen name="account" options={{ title: 'Settings' }} />
               <Stack.Screen name="username" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="invited-by" options={{ title: '', headerBackTitle: 'Back' }} />
-              <Stack.Screen name="add-friends" options={{ title: 'Add friends', headerBackTitle: 'Social' }} />
+              <Stack.Screen name="add-friends" options={{ title: 'Find hikers', headerBackTitle: 'Social' }} />
               <Stack.Screen name="friend-requests" options={{ title: 'Friend requests', headerBackTitle: 'Social' }} />
               {/* Photo pagers swipe sideways on these two; back is the edge swipe. */}
               <Stack.Screen name="friend/[id]" options={{ title: '', headerBackTitle: 'Back', fullScreenGestureEnabled: false }} />
@@ -217,6 +217,7 @@ export default function RootLayout() {
               <Stack.Screen name="peakline" options={{ title: 'Peak Line', headerBackTitle: 'Home' }} />
               <Stack.Screen name="trailwords" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
               <Stack.Screen name="trailwords-archive" options={{ title: 'Past grids', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="game-post" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen
                 name="flyover/[logId]"

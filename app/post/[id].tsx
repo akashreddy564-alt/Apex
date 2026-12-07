@@ -48,7 +48,7 @@ function CommentRow({
       className="flex-row gap-3 py-3"
       style={{ opacity: comment.pending ? 0.55 : 1 }}
     >
-      <Avatar name={comment.displayName} size={30} />
+      <Avatar name={comment.displayName} userId={comment.userId} size={30} />
       <View className="flex-1">
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold }}>{comment.displayName}</Text>

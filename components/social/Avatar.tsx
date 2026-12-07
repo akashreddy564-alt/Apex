@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
+import { useAvatarPath } from '@/hooks/useAvatarPaths';
 import { useColors } from '@/hooks/useColors';
 import { photoFor } from '@/lib/avatar';
 import { initials } from '@/lib/username';
@@ -11,9 +12,21 @@ import { fonts } from '@/theme/tokens';
  * A person's photo on a disc, or their initials when there's no photo (or it
  * fails to load). `path` is the profile's `avatar_path`.
  */
-export function Avatar({ name, size = 44, path }: { name: string; size?: number; path?: string | null }) {
+export function Avatar({
+  name,
+  size = 44,
+  path,
+  userId,
+}: {
+  name: string;
+  size?: number;
+  path?: string | null;
+  /** When the row carries no photo path, look the person's photo up by id. */
+  userId?: string | null;
+}) {
   const c = useColors();
-  const url = photoFor(path);
+  const looked = useAvatarPath(path === undefined ? userId : null);
+  const url = photoFor(path === undefined ? looked : path);
   const [failed, setFailed] = useState<string | null>(null);
   const showPhoto = url !== null && failed !== url;
   return (

@@ -12,7 +12,7 @@ import { useFriendBoard } from '@/hooks/useGroups';
 import { periodLabel, type Period } from '@/lib/groupRules';
 import { cardStyle, fonts } from '@/theme/tokens';
 
-/** Social's friends board: your friends' top trails first, then who climbed the most. */
+/** Social's board: top trails from you and the people you follow, then who climbed the most. */
 export function FriendsBoard() {
   const c = useColors();
   const router = useRouter();
@@ -23,9 +23,9 @@ export function FriendsBoard() {
 
   return (
     <View className="mx-4 mt-8" style={cardStyle(c)}>
-      <Eyebrow>Friends</Eyebrow>
+      <Eyebrow>Following</Eyebrow>
       <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18, marginTop: 6 }}>
-        {kind === 'trails' ? 'Your friends’ top trails' : `Who climbed the most ${periodLabel(period)}`}
+        {kind === 'trails' ? 'Top trails from people you follow' : `Who climbed the most ${periodLabel(period)}`}
       </Text>
       <View className="mt-4">
         <Segmented options={BOARD_KINDS} value={kind} onChange={setKind} />
@@ -52,7 +52,7 @@ export function FriendsBoard() {
           ) : null}
           {alone ? (
             <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 14 }}>
-              Add friends and their recorded climbs show up here next to yours.
+              Follow people and their recorded climbs show up here next to yours.
             </Text>
           ) : null}
           {!alone && board.length > 0 ? (

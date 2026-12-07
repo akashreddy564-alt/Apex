@@ -189,7 +189,7 @@ describe('friend page', () => {
     expect(mockPersonPosts).toHaveBeenCalledWith('u2', false);
   });
 
-  it('shows a stranger’s hikes once you follow them, with follower counts', () => {
+  it('shows a stranger’s hikes and ranked list once you follow them, with follower counts', () => {
     mockRelation = 'none';
     mockIFollow = true;
     let tree!: ReactTestRenderer;
@@ -199,9 +199,10 @@ describe('friend page', () => {
     mockIFollow = false;
     expect(mockPersonPosts).toHaveBeenCalledWith('u2', true);
     expect(texts(tree)).toContain('followers');
-    // Following one way shows hikes, not their ranked list (rankings are friends only).
-    expect(mockRankings).toHaveBeenCalledWith('u2', false);
-    expect(texts(tree)).toContain('Their ranked list shows once you follow each other.');
+    // Follow-only (040): following one way shows their ranked list too, and there's no friends count.
+    expect(mockRankings).toHaveBeenCalledWith('u2', true);
+    expect(texts(tree)).not.toContain('friends');
+    expect(texts(tree)).not.toContain('follow each other');
   });
 
   it('shows the ranked list once you follow each other', () => {

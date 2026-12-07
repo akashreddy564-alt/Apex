@@ -6,8 +6,8 @@ import { useFollowToggle } from '@/hooks/useFollows';
 import { fonts } from '@/theme/tokens';
 
 /**
- * Follow / Following, Strava-style. Following shows you their hikes; it
- * doesn't make you friends (friends boards and groups still need a request).
+ * Follow / Following, like Beli. Following shows you their hikes and ranked
+ * list, and puts them on your boards (040).
  * Shows the new state at once while the server catches up.
  */
 export function FollowButton({

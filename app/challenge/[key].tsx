@@ -162,7 +162,7 @@ export default function ChallengeScreen() {
                     }}
                   >
                     <Text style={{ width: 22, color: c.fgMuted, fontFamily: fonts.uiSemibold, fontSize: 14 }}>{row.place}</Text>
-                    <Avatar name={row.displayName || row.username} size={34} />
+                    <Avatar name={row.displayName || row.username} userId={row.userId} size={34} />
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }} numberOfLines={1}>
                         {row.isMe ? 'You' : row.displayName}
