@@ -40,6 +40,7 @@ import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
 import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
+import { useAppUpdates } from '@/hooks/useAppUpdates';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
@@ -106,6 +107,8 @@ export default function RootLayout() {
   }, [appearance]);
 
   const [hikeReady] = useState(() => hydrateHike());
+  // A new instant update loads before anything shows (at most a moment's wait).
+  const updateSettled = useAppUpdates(hikeReady);
   const opening = useOpeningPlace(hikeReady);
   const [photoShown, setPhotoShown] = useState(false);
   const [openingDone, setOpeningDone] = useState(false);
@@ -147,12 +150,12 @@ export default function RootLayout() {
 
   useEffect(() => {
     // Onboarding doesn't wait for the opening photo; the intro after it does.
-    if (fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
+    if (updateSettled && fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
       SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [fontsSettled, onboarding, onboardingLoaded, openingSettled]);
+  }, [updateSettled, fontsSettled, onboarding, onboardingLoaded, openingSettled]);
 
-  if (!fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
+  if (!updateSettled || !fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
     return null;
   }
 
