@@ -1,7 +1,7 @@
 import { Text, View, useWindowDimensions } from 'react-native';
 import Animated, { Easing, FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 import { PrimaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
@@ -17,7 +17,17 @@ const SUN = '#FFF1D2';
 const FAR = '#D8977A';
 const MID = '#B66A47';
 const NEAR = '#94552A';
-const SNOW = '#FBF4EA';
+// Sun catching the summit's edge.
+const RIM = '#C27A4A';
+// Snow at sunset: pink where the sun hits, lavender in shadow, so it never reads as the goat's cream fur.
+const SNOW_LIT = '#F4CDBE';
+const SNOW_SHADE = '#C3B4C9';
+
+// The snow's ragged lower edge across the summit, as (x, y) in goat sizes from the summit point.
+const SNOW_EDGE: [number, number][] = [
+  [-0.54, 0.17], [-0.4, 0.23], [-0.28, 0.2], [-0.16, 0.26], [-0.04, 0.21], [0.08, 0.27],
+  [0.2, 0.21], [0.32, 0.25], [0.43, 0.2], [0.54, 0.19],
+];
 
 /**
  * The very first screen: a sunset range, Apex's goat climbing up over the
@@ -35,6 +45,27 @@ export function Welcome({ onStart }: { onStart: () => void }) {
   const peakY = sceneH * 0.6;
   const W = width;
   const H = sceneH;
+  // The near summit's outline, shared by the rock and the snow's clip.
+  const summit = `M0 ${H} L0 ${peakY + goat * 0.62} C${W * 0.14} ${peakY + goat * 0.5} ${peakX - goat * 0.42} ${peakY + goat * 0.14} ${peakX} ${peakY + goat * 0.1} C${peakX + goat * 0.42} ${peakY + goat * 0.14} ${W * 0.86} ${peakY + goat * 0.52} ${W} ${peakY + goat * 0.66} L${W} ${H}Z`;
+  // A snow shape: from above the summit down a softly scalloped edge (rounded drips, not spikes), then
+  // optionally up a curved shadow line, closed back up top; the clip trims it to the rock.
+  const at = ([x, y]: [number, number]) => `${peakX + goat * x} ${peakY + goat * y}`;
+  const snowPath = (edge: [number, number][], shadowTo?: [number, number]) => {
+    let d = `M${peakX + goat * edge[0]![0]} ${peakY - goat * 0.2} L${at(edge[0]!)}`;
+    for (let i = 1; i < edge.length - 1; i++) {
+      const mid: [number, number] = [(edge[i]![0] + edge[i + 1]![0]) / 2, (edge[i]![1] + edge[i + 1]![1]) / 2];
+      d += ` Q${at(edge[i]!)} ${at(mid)}`;
+    }
+    const last = edge[edge.length - 1]!;
+    d += ` L${at(last)}`;
+    if (shadowTo) {
+      // Curves up from the last drip to just right of the top, like light falling across a dome.
+      d += ` Q${at([last[0] + 0.1, last[1] - 0.02])} ${at(shadowTo)} L${peakX + goat * shadowTo[0]} ${peakY - goat * 0.2}Z`;
+    } else {
+      d += ` L${peakX + goat * last[0]} ${peakY - goat * 0.2}Z`;
+    }
+    return d;
+  };
   const fade = (delay: number) => (reduceMotion ? undefined : FadeInDown.delay(delay).duration(420).easing(Easing.out(Easing.cubic)));
 
   return (
@@ -49,13 +80,12 @@ export function Welcome({ onStart }: { onStart: () => void }) {
             </LinearGradient>
           </Defs>
           <Rect x={0} y={0} width={W} height={H} fill="url(#welcome-sky)" />
-          <Circle cx={W * 0.74} cy={H * 0.42} r={W * 0.16} fill={SUN} opacity={0.9} />
+          <Circle cx={W * 0.84} cy={H * 0.26} r={W * 0.12} fill={SUN} opacity={0.9} />
           <Path d={`M0 ${H * 0.62} L${W * 0.16} ${H * 0.46} L${W * 0.3} ${H * 0.56} L${W * 0.86} ${H * 0.4} L${W} ${H * 0.5} L${W} ${H} L0 ${H}Z`} fill={FAR} />
           <Path d={`M0 ${H * 0.74} L${W * 0.22} ${H * 0.62} L${W * 0.36} ${H * 0.7} L${W * 0.72} ${H * 0.6} L${W} ${H * 0.72} L${W} ${H} L0 ${H}Z`} fill={MID} />
         </Svg>
         <Svg width={W} height={H} style={{ position: 'absolute' }} pointerEvents="none">
           <Path d={`M0 ${H} L0 ${H * 0.9} L${peakX - W * 0.34} ${H * 0.74} L${peakX} ${peakY} L${peakX + W * 0.38} ${H * 0.8} L${W} ${H * 0.86} L${W} ${H}Z`} fill={NEAR} />
-          <Path d={`M${peakX - W * 0.1} ${peakY + H * 0.055} L${peakX} ${peakY} L${peakX + W * 0.11} ${peakY + H * 0.06} L${peakX + W * 0.05} ${peakY + H * 0.045} L${peakX} ${peakY + H * 0.07} L${peakX - W * 0.045} ${peakY + H * 0.045}Z`} fill={SNOW} />
           {/* Fades the range into the page. */}
           <Defs>
             <LinearGradient id="welcome-fade" x1="0" y1="0" x2="0" y2="1">
@@ -75,26 +105,45 @@ export function Welcome({ onStart }: { onStart: () => void }) {
             d={`M0 ${H} L0 ${peakY + goat * 0.62} C${W * 0.14} ${peakY + goat * 0.5} ${peakX - goat * 0.42} ${peakY + goat * 0.14} ${peakX} ${peakY + goat * 0.1} C${peakX + goat * 0.42} ${peakY + goat * 0.14} ${W * 0.86} ${peakY + goat * 0.52} ${W} ${peakY + goat * 0.66} L${W} ${H}Z`}
             fill={NEAR}
           />
+          {/* Sunlit rim along the summit instead of snow, so the white goat stands out against warm rock. */}
           <Path
-            d={`M${peakX - goat * 0.34} ${peakY + goat * 0.16} C${peakX - goat * 0.2} ${peakY + goat * 0.1} ${peakX + goat * 0.2} ${peakY + goat * 0.1} ${peakX + goat * 0.36} ${peakY + goat * 0.17} L${peakX + goat * 0.24} ${peakY + goat * 0.2} L${peakX + goat * 0.12} ${peakY + goat * 0.16} L${peakX} ${peakY + goat * 0.21} L${peakX - goat * 0.12} ${peakY + goat * 0.15} L${peakX - goat * 0.22} ${peakY + goat * 0.2}Z`}
-            fill={SNOW}
+            d={`M0 ${peakY + goat * 0.62} C${W * 0.14} ${peakY + goat * 0.5} ${peakX - goat * 0.42} ${peakY + goat * 0.14} ${peakX} ${peakY + goat * 0.1} C${peakX + goat * 0.42} ${peakY + goat * 0.14} ${W * 0.86} ${peakY + goat * 0.52} ${W} ${peakY + goat * 0.66}`}
+            stroke={RIM}
+            strokeWidth={Math.max(3, goat * 0.02)}
+            strokeLinecap="round"
+            fill="none"
           />
+          {/* Snow on the summit, clipped to the rock so it drapes over the curve. */}
+          <Defs>
+            <ClipPath id="welcome-summit">
+              <Path d={summit} />
+            </ClipPath>
+          </Defs>
+          <G clipPath="url(#welcome-summit)">
+            <Path d={snowPath(SNOW_EDGE)} fill={SNOW_LIT} />
+            {/* The side away from the sun, in lavender shadow. */}
+            <Path d={snowPath(SNOW_EDGE.filter(([x]) => x <= -0.04), [0.05, 0.1])} fill={SNOW_SHADE} />
+          </G>
           <Rect x={0} y={H * 0.86} width={W} height={H * 0.14 + 1} fill="url(#welcome-fade)" />
         </Svg>
-        {/* Speech bubble, once the goat is up: up and left of its head, away from the sun, its tail pointing down at the goat. */}
+        {/* Speech bubble, once the goat is up: beside its face on the side away from the sun, the tail pointing at its mouth. */}
         <Animated.View
           entering={reduceMotion ? FadeIn.duration(1) : FadeIn.delay(1300).duration(300)}
           style={{
             position: 'absolute',
-            top: Math.max(insets.top + 12, peakY - goat * 0.9),
-            right: W - peakX + goat * 0.1,
-            alignItems: 'flex-end',
+            top: peakY - goat * 0.34,
+            // Kept on screen: on narrow phones the line wraps rather than running off the edge.
+            left: 10,
+            right: W - (peakX - goat * 0.33),
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
           }}
         >
-          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 }}>
+          <View style={{ flexShrink: 1, backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 }}>
             <Text style={{ color: '#1C211E', fontFamily: fonts.uiSemibold, fontSize: 14 }}>Hey, trail friend!</Text>
           </View>
-          <View style={{ width: 12, height: 12, backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }], marginTop: -7, marginRight: 16 }} />
+          <View style={{ width: 12, height: 12, backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }], marginLeft: -7 }} />
         </Animated.View>
       </View>
 
@@ -112,7 +161,7 @@ export function Welcome({ onStart }: { onStart: () => void }) {
             Every trail, tracked and ranked.
           </Animated.Text>
           <Animated.Text entering={fade(740)} maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, lineHeight: 22, marginTop: 10 }}>
-            Record your hikes, rank them against each other, and see where your friends have been.
+            Record your hikes, rank them against each other, and see where the people you follow have been.
           </Animated.Text>
         </View>
         <Animated.View entering={fade(860)}>

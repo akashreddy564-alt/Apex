@@ -169,7 +169,7 @@ export default function TrailWordsScreen() {
 
   const time = solvedTime ?? seconds;
   const share = () =>
-    sharePostcard(`Trail Words #${puzzleNumber(day)} · all ${puzzle.words.length} words in ${formatTime(time)} 🥾\nhikeapex.com`);
+    sharePostcard(`Switchback #${puzzleNumber(day)} · all ${puzzle.words.length} words in ${formatTime(time)} 🥾\nhikeapex.com`);
 
   if (deciding) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 

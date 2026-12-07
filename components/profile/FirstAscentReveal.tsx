@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Mountain } from 'lucide-react-native';
+import { Goat } from '@/components/opening/Goat';
 import { useEffect, useState } from 'react';
 import { Modal, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -166,8 +166,11 @@ export function FirstAscentReveal({ blocked }: { blocked: boolean }) {
                 <Rect x="0" y="0" width="100%" height="100%" fill="url(#ascent-shine)" />
               </Svg>
             </Animated.View>
-            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: withAlpha(c.onAccent, 0.18), alignItems: 'center', justifyContent: 'center' }}>
-              <Mountain size={34} strokeWidth={2} color={c.onAccent} />
+            {/* The goat waves you in, framed in a disc like a summit badge. */}
+            <View style={{ width: 92, height: 92, borderRadius: 46, overflow: 'hidden', backgroundColor: withAlpha(c.onAccent, 0.18) }}>
+              <View style={{ position: 'absolute', left: -4, top: 2 }}>
+                <Goat size={100} />
+              </View>
             </View>
             <Text style={{ color: c.onAccent, fontFamily: fonts.mono, fontSize: 12, letterSpacing: 2.4, marginTop: 18 }}>FIRST ASCENT</Text>
             <Text

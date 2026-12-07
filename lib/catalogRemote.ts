@@ -29,13 +29,16 @@ function optionalNum(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** Where the hiker is, only if they already allowed location. Never asks. */
+/** Where the hiker is, only if they already allowed location. Never asks; a rough fix if none is cached. */
 export async function knownPosition(): Promise<[number, number] | null> {
   try {
     const permission = await Location.getForegroundPermissionsAsync();
     if (!permission.granted) return null;
     const last = await Location.getLastKnownPositionAsync({ maxAge: 30 * 60 * 1000 });
-    return last ? [last.coords.longitude, last.coords.latitude] : null;
+    if (last) return [last.coords.longitude, last.coords.latitude];
+    // Just allowed (onboarding): no fix cached yet, so take a quick, rough one.
+    const now = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Low });
+    return [now.coords.longitude, now.coords.latitude];
   } catch {
     return null;
   }

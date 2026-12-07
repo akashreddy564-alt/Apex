@@ -71,7 +71,7 @@ export default function TrailWordsArchiveScreen() {
       renderItem={({ item }) => (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Trail Words number ${puzzleNumber(item)}, ${dayLabel(item)}`}
+          accessibilityLabel={`Switchback number ${puzzleNumber(item)}, ${dayLabel(item)}`}
           onPress={() => router.push({ pathname: '/trailwords', params: { date: item } })}
           style={({ pressed }) => ({
             flexDirection: 'row',

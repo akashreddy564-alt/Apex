@@ -136,7 +136,7 @@ export default function AccountScreen() {
                 {profile ? profile.display_name : 'Choose a username'}
               </Text>
               <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
-                {profile ? `@${profile.username}` : 'Friends find you by it'}
+                {profile ? `@${profile.username}` : 'Hikers find you by it'}
               </Text>
               {profile ? <OrgLabel personId={profile.id} style={{ marginTop: 4 }} /> : null}
               {profile ? <FirstAscentBadge userId={profile.id} style={{ marginTop: 6 }} /> : null}

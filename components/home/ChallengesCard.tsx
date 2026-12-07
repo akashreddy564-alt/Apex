@@ -94,7 +94,7 @@ export function ChallengesCard() {
             key={challenge.key}
             accessibilityRole="button"
             accessibilityLabel={`${challenge.title}. ${formatChallengeProgress(challenge, amount)}.${isIn ? ' Joined.' : ''}`}
-            accessibilityHint="Opens the challenge and your friends’ board"
+            accessibilityHint="Opens the challenge and its board"
             onPress={() => router.push({ pathname: '/challenge/[key]', params: { key: challenge.key } })}
             style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
           >

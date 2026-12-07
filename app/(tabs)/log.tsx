@@ -683,7 +683,7 @@ export default function LogScreen() {
                 className="mx-4 mb-2 self-start active:opacity-60"
               >
                 <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>
-                  See your list as friends see it
+                  See your list as followers see it
                 </Text>
               </Pressable>
             ) : null}
@@ -764,7 +764,7 @@ export default function LogScreen() {
                       <SwipeToDelete
                         key={log.id}
                         title="Delete this hike?"
-                        message={`${trail?.name ?? 'This hike'} comes off your log and your friends’ feeds. This can’t be undone.`}
+                        message={`${trail?.name ?? 'This hike'} comes off your log and your followers’ feeds. This can’t be undone.`}
                         onDelete={() => void deleteLog(log.id)}
                       >
                       <Pressable

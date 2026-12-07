@@ -107,6 +107,14 @@ export function useFollowList(personId: string, kind: FollowKind) {
   return { people: query.data ?? [], loading: uid !== null && query.isPending, refetch: query.refetch };
 }
 
+/** The people you follow: a set of ids for Follow buttons, and the list. */
+export function useMyFollowing() {
+  const { session } = useAuth();
+  const uid = session?.user.id ?? '';
+  const { people, loading, refetch } = useFollowList(uid, 'following');
+  return { people: uid ? people : [], ids: new Set(people.map((p) => p.id)), loading, refetch };
+}
+
 /** Follow or unfollow someone; counts, lists and the feed refresh after. */
 export function useFollowToggle() {
   const queryClient = useQueryClient();
@@ -123,6 +131,12 @@ export function useFollowToggle() {
         queryClient.invalidateQueries({ queryKey: ['followList'] }),
         queryClient.invalidateQueries({ queryKey: ['feed'] }),
         queryClient.invalidateQueries({ queryKey: ['trailPeopleRankings'] }),
+        // Following shows their list and puts them on your boards (040).
+        queryClient.invalidateQueries({ queryKey: ['personRankings'] }),
+        queryClient.invalidateQueries({ queryKey: ['tasteMatch'] }),
+        queryClient.invalidateQueries({ queryKey: ['trailBoard'] }),
+        queryClient.invalidateQueries({ queryKey: ['friendBoard'] }),
+        queryClient.invalidateQueries({ queryKey: ['gamePosts'] }),
       ]),
     onError: (error) => Alert.alert('Couldn’t update', apiError(error).message),
   });

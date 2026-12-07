@@ -137,7 +137,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
           disabled={post.isMine}
           hitSlop={4}
         >
-          <Avatar name={post.displayName} size={38} />
+          <Avatar name={post.displayName} userId={post.authorId} size={38} />
         </Pressable>
         <View className="flex-1">
           <Text style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, lineHeight: 20 }}>

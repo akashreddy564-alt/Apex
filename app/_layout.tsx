@@ -40,6 +40,7 @@ import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
 import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
+import { useAppUpdates } from '@/hooks/useAppUpdates';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
@@ -106,6 +107,8 @@ export default function RootLayout() {
   }, [appearance]);
 
   const [hikeReady] = useState(() => hydrateHike());
+  // A new instant update loads before anything shows (at most a moment's wait).
+  const updateSettled = useAppUpdates(hikeReady);
   const opening = useOpeningPlace(hikeReady);
   const [photoShown, setPhotoShown] = useState(false);
   const [openingDone, setOpeningDone] = useState(false);
@@ -147,12 +150,12 @@ export default function RootLayout() {
 
   useEffect(() => {
     // Onboarding doesn't wait for the opening photo; the intro after it does.
-    if (fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
+    if (updateSettled && fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
       SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [fontsSettled, onboarding, onboardingLoaded, openingSettled]);
+  }, [updateSettled, fontsSettled, onboarding, onboardingLoaded, openingSettled]);
 
-  if (!fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
+  if (!updateSettled || !fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
     return null;
   }
 
@@ -199,7 +202,7 @@ export default function RootLayout() {
               <Stack.Screen name="account" options={{ title: 'Settings' }} />
               <Stack.Screen name="username" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="invited-by" options={{ title: '', headerBackTitle: 'Back' }} />
-              <Stack.Screen name="add-friends" options={{ title: 'Add friends', headerBackTitle: 'Social' }} />
+              <Stack.Screen name="add-friends" options={{ title: 'Find hikers', headerBackTitle: 'Social' }} />
               <Stack.Screen name="friend-requests" options={{ title: 'Friend requests', headerBackTitle: 'Social' }} />
               {/* Photo pagers swipe sideways on these two; back is the edge swipe. */}
               <Stack.Screen name="friend/[id]" options={{ title: '', headerBackTitle: 'Back', fullScreenGestureEnabled: false }} />
@@ -215,8 +218,9 @@ export default function RootLayout() {
               <Stack.Screen name="blocked" options={{ title: 'Blocked people', headerBackTitle: 'Settings' }} />
               <Stack.Screen name="goal" options={{ title: 'Weekly goal', headerBackTitle: 'Back' }} />
               <Stack.Screen name="peakline" options={{ title: 'Peak Line', headerBackTitle: 'Home' }} />
-              <Stack.Screen name="trailwords" options={{ title: 'Trail Words', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="trailwords" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
               <Stack.Screen name="trailwords-archive" options={{ title: 'Past grids', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="game-post" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen
                 name="flyover/[logId]"

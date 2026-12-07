@@ -88,7 +88,7 @@ describe('friends board', () => {
     act(() => {
       tree = create(<FriendsBoard />);
     });
-    expect(texts(tree)).toContain('Your friends’ top trails');
+    expect(texts(tree)).toContain('Top trails from people you follow');
     showClimb(tree);
     expect(texts(tree)).toContain('Who climbed the most this week');
     const maya = tree.root.find((n) => n.props.accessibilityLabel === '1. Maya, 5,906 ft' && n.props.onPress);
@@ -103,7 +103,7 @@ describe('friends board', () => {
       tree = create(<FriendsBoard />);
     });
     showClimb(tree);
-    expect(texts(tree)).toContain('Add friends and their recorded climbs show up here');
+    expect(texts(tree)).toContain('Follow people and their recorded climbs show up here');
   });
 });
 

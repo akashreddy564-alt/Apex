@@ -9,6 +9,7 @@ import { useMyChallenges } from '@/hooks/useChallenges';
 import { usePerson } from '@/hooks/useFriends';
 import { useInviteProgress } from '@/hooks/useInviteProgress';
 import type { ChallengeMetric } from '@/lib/challenges';
+import { monthChallenges } from '@/lib/challenges';
 import { trophyCase, trophyLabel, type Trophy } from '@/lib/trophies';
 import { useTrailCache } from '@/stores/trailCache';
 import { withAlpha } from '@/theme/color';
@@ -102,14 +103,14 @@ function TrailBuddyTile({ inviterId }: { inviterId: string }) {
   );
 }
 
-function TrophyTile({ trophy }: { trophy: Trophy }) {
+function TrophyTile({ trophy, theirs = false }: { trophy: Trophy; theirs?: boolean }) {
   const c = useColors();
   const router = useRouter();
   const { challenge, earned, fraction } = trophy;
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={earned ? `${challenge.title}. Trophy earned.` : `${challenge.title}. Locked, ${Math.round(fraction * 100)} percent there.`}
+      accessibilityLabel={earned ? `${challenge.title}. Trophy earned.` : theirs ? `${challenge.title}. Not won yet.` : `${challenge.title}. Locked, ${Math.round(fraction * 100)} percent there.`}
       onPress={() => router.push({ pathname: '/challenge/[key]', params: { key: challenge.key } })}
       style={({ pressed }) => ({ width: 92, alignItems: 'center', opacity: pressed ? 0.8 : 1 })}
     >
@@ -142,6 +143,32 @@ export function TrophyShowcase() {
           <TrophyTile key={t.challenge.key} trophy={t} />
         ))}
       </ScrollView>
+    </View>
+  );
+}
+
+/**
+ * Someone else's trophy case: the same shelf as yours, with this month's
+ * medals still to win. Their own wins stay on their phone for now, so this
+ * names the month's challenges rather than claiming they've won none.
+ */
+export function PersonTrophyCase({ firstName }: { firstName: string }) {
+  const c = useColors();
+  const trophies = useMemo(() => monthChallenges().map((challenge) => ({ challenge, earned: false, fraction: 0 })), []);
+  return (
+    <View style={[cardStyle(c), { marginHorizontal: 16, marginTop: 14, paddingHorizontal: 0 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', paddingHorizontal: 16 }}>
+        <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>Trophy case</Text>
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{`Up for grabs this month`}</Text>
+      </View>
+      <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, paddingTop: 12, gap: 4 }}>
+        {trophies.map((t) => (
+          <TrophyTile key={t.challenge.key} trophy={t} theirs />
+        ))}
+      </ScrollView>
+      <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 12, paddingHorizontal: 16, marginTop: 10 }}>
+        Join a challenge with {firstName} and race for the same medal.
+      </Text>
     </View>
   );
 }

@@ -130,7 +130,7 @@ export function weekendPicks(input: PickInput): WeekendPick[] {
     const score = gap - (isSaved ? SAVED_BONUS : 0) + (away / 100) * PER_100_MI;
 
     const reasons: PickReason[] = [];
-    if (isSaved) reasons.push({ value: 'Saved', text: 'You saved this one from a friend’s hike.' });
+    if (isSaved) reasons.push({ value: 'Saved', text: 'You saved this one from a hike in your feed.' });
     if (gap < LIKE_THRESHOLD) {
       reasons.push({
         value: `Like ${match.name}`,

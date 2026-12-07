@@ -9,7 +9,7 @@
     "updates": {
       "url": "https://u.expo.dev/07c9116e-2ab4-49d5-9856-55ebe08111d0",
       "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
+      "fallbackToCacheTimeout": 3000
     },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",

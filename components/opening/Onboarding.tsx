@@ -1,4 +1,6 @@
-import { Check, Mountain } from 'lucide-react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
+import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -12,6 +14,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppMark } from '@/components/brand/Wordmark';
+import { GoatSays } from '@/components/brand/GoatSays';
 import { GoalDial } from '@/components/craft/GoalDial';
 import { Welcome } from '@/components/opening/Welcome';
 import { ContourTexture, haptics, PressScale } from '@/components/motion';
@@ -65,7 +69,7 @@ function Segment({ done, color, track }: { done: boolean; color: string; track: 
   );
 }
 
-function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) {
+function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body?: string }) {
   const c = useColors();
   return (
     <View>
@@ -74,7 +78,7 @@ function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body:
       <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...displayXL, lineHeight: undefined, color: c.fg, marginTop: 10 }}>
         {title}
       </Text>
-      <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text>
+      {body ? <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text> : null}
     </View>
   );
 }
@@ -219,13 +223,39 @@ function InterestsStep() {
   );
 }
 
+/** Same key the Log tab's location explainer uses, so it isn't asked twice. */
+const LOCATION_EXPLAINER_KEY = 'apex-location-explainer-accepted';
+
+/** Asks for location once; whatever the answer, onboarding moves on. */
+async function askForLocation(): Promise<boolean> {
+  await AsyncStorage.setItem(LOCATION_EXPLAINER_KEY, '1').catch(() => {});
+  const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
+  return permission?.granted === true;
+}
+
+function LocationStep() {
+  return (
+    <View style={{ gap: 20 }}>
+      <Title eyebrow="NEAR YOU" title="Find trails around you" />
+      <GoatSays
+        size={132}
+        lines={[
+          'I’ll show you the trails hikers love near you.',
+          'And I’ll keep your route, mile by mile, even with no signal.',
+          'Only while you’re using Apex. Promise.',
+        ]}
+      />
+    </View>
+  );
+}
+
 function AccountStep() {
   return (
     <View style={{ gap: 8 }}>
       <Title
         eyebrow="ACCOUNT"
         title="Save your hikes"
-        body="Sign in to back up your hikes and hike with friends. Logging works without it."
+        body="Sign in to back up your hikes and follow the people you hike with. Logging works without it."
       />
       <SignInOptions email={<EmailSignIn />} />
     </View>
@@ -332,7 +362,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </PressScale>
         ) : (
           <View style={{ width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' }}>
-            <Mountain size={22} strokeWidth={1.8} color={c.fg} />
+            <AppMark size={30} />
           </View>
         )}
         <Progress index={index} />
@@ -377,6 +407,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {step === 'distance' ? <DistanceStep /> : null}
           {step === 'goal' ? <GoalStep choice={goalChoice} /> : null}
           {step === 'interests' ? <InterestsStep /> : null}
+          {step === 'location' ? <LocationStep /> : null}
           {step === 'account' ? <AccountStep /> : null}
         </Animated.View>
       </ScrollView>
@@ -396,6 +427,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       >
         {step === 'account' ? (
           <SecondaryButton label="Not now" onPress={finish} />
+        ) : step === 'location' ? (
+          <PrimaryButton
+            label="Allow location"
+            onPress={() => {
+              void askForLocation().then((granted) => {
+                if (granted) haptics.success();
+                next();
+              });
+            }}
+          />
         ) : (
           <PrimaryButton label={step === 'interests' && interests.length === 0 ? 'Not sure yet' : 'Continue'} disabled={!canContinue} onPress={next} />
         )}

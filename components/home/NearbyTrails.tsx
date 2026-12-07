@@ -1,6 +1,8 @@
 import { useRouter } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { MapPin } from 'lucide-react-native';
+import * as Location from 'expo-location';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
 import { useColors } from '@/hooks/useColors';
@@ -9,6 +11,7 @@ import { CATALOG_TRAILS } from '@/lib/catalog';
 import { catalogNear, knownPosition, popularNear } from '@/lib/catalogRemote';
 import { formatOptionalDistance } from '@/lib/format';
 import { withAlpha } from '@/theme/color';
+import { useOnboarding } from '@/stores/onboardingStore';
 import { fonts } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
 
@@ -44,9 +47,10 @@ function miniRoute(trail: Trail, width: number, height: number, pad = 10): strin
 
 /**
  * "Popular trails near you": a swipeable row of small route cards. With
- * location already allowed (never asked here): catalog trails within about
- * 25 miles, most hiked by Apex hikers first; else trails within 5 km, else
- * the bundled trails nearest the hiker. Without location: the bundled trails.
+ * location allowed: catalog trails within about 25 miles, most hiked by Apex
+ * hikers first; else trails within 5 km, else the bundled trails nearest the
+ * hiker. Without location it's honest about it: "Popular on Apex", the
+ * bundled trails, and a "Near me" button that asks.
  */
 export function NearbyTrails() {
   const c = useColors();
@@ -55,11 +59,17 @@ export function NearbyTrails() {
   const [trails, setTrails] = useState<Trail[]>(() => CATALOG_TRAILS.slice(0, COUNT));
   const [hikers, setHikers] = useState<Map<string, number>>(() => new Map());
 
+  const seen = useOnboarding((s) => s.seen);
+  const [located, setLocated] = useState(false);
+  const [asked, setAsked] = useState(0);
+
+  // Runs again once onboarding (which asks for location) is done, and after "Near me".
   useEffect(() => {
     let live = true;
     void (async () => {
       const here = await knownPosition();
       if (!here || !live) return;
+      setLocated(true);
       const popular = await popularNear(here[0], here[1]);
       if (!live) return;
       if (popular.length > 0) {
@@ -81,6 +91,13 @@ export function NearbyTrails() {
     return () => {
       live = false;
     };
+  }, [seen, asked]);
+
+  const nearMe = useCallback(async () => {
+    const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
+    if (permission?.granted) setAsked((n) => n + 1);
+    // Said no before: iOS won't ask again, so Settings is the only way.
+    else if (permission && !permission.canAskAgain) void Linking.openSettings();
   }, []);
 
   const routes = useMemo(() => new Map(trails.map((t) => [t.id, miniRoute(t, CARD_W, MAP_H)])), [trails]);
@@ -90,8 +107,30 @@ export function NearbyTrails() {
       <View style={{ marginHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.climb }} />
         <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }} accessibilityRole="header">
-          Popular trails near you
+          {located ? 'Popular trails near you' : 'Popular on Apex'}
         </Text>
+        {located ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Show trails near me"
+            onPress={() => void nearMe()}
+            hitSlop={10}
+            style={({ pressed }) => ({
+              marginLeft: 'auto',
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 4,
+              paddingHorizontal: 10,
+              paddingVertical: 5,
+              borderRadius: 999,
+              backgroundColor: withAlpha(c.climb, 0.12),
+              opacity: pressed ? 0.7 : 1,
+            })}
+          >
+            <MapPin size={13} strokeWidth={2.2} color={c.climb} />
+            <Text style={{ color: c.climb, fontFamily: fonts.uiSemibold, fontSize: 13 }}>Near me</Text>
+          </Pressable>
+        )}
       </View>
       <ScrollView horizontal scrollsToTop={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingTop: 8 }}>
         {trails.map((trail) => (

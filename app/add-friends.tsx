@@ -6,11 +6,12 @@ import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'reac
 import { PrimaryButton } from '@/components/social/Buttons';
 import { PersonRow } from '@/components/social/PersonRow';
 import { QrCode } from '@/components/social/QrCode';
-import { RelationButton } from '@/components/social/RelationButton';
+import { FollowButton } from '@/components/social/FollowButton';
 import { SignInGate } from '@/components/social/SignInGate';
 import { useAuth } from '@/hooks/useAuth';
 import { useColors } from '@/hooks/useColors';
-import { useFriendships, usePeopleSearch } from '@/hooks/useFriends';
+import { usePeopleSearch } from '@/hooks/useFriends';
+import { useMyFollowing } from '@/hooks/useFollows';
 import { useInviteProgress, useInviteToken, useResetInviteLink } from '@/hooks/useInviteProgress';
 import { apiError } from '@/lib/apiError';
 import { canClaimInviter, inviteUrl, isUnlocked, progressLine, REWARDS } from '@/lib/invites';
@@ -22,7 +23,7 @@ function Search() {
   const c = useColors();
   const [query, setQuery] = useState('');
   const { people, searching, error } = usePeopleSearch(query);
-  const { relationTo } = useFriendships();
+  const { ids: following } = useMyFollowing();
   const typed = query.trim().length > 0;
 
   return (
@@ -53,12 +54,7 @@ function Search() {
             key={person.id}
             person={person}
             action={
-              <RelationButton
-                personId={person.id}
-                name={person.display_name}
-                username={person.username}
-                relation={relationTo(person.id)}
-              />
+              <FollowButton compact personId={person.id} name={person.display_name} following={following.has(person.id)} />
             }
           />
         ))}
@@ -154,7 +150,7 @@ function Invite({ profile }: { profile: Profile }) {
   const confirmReset = () =>
     Alert.alert(
       'Reset your invite link?',
-      'Your old link and QR code will only send you a friend request. Anyone who already joined with it stays your friend.',
+      'Your old link and QR code will still open your profile, but won’t count as your invite. Anyone who already joined with it still follows you.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -205,7 +201,7 @@ export default function AddFriendsScreen() {
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled"
     >
-      <SignInGate why="add friends">
+      <SignInGate why="find hikers">
         {(profile) => (
           <>
             <Search />
