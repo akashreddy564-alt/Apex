@@ -49,7 +49,7 @@ export function OrganizationsSection() {
   const { organizations, loading, error, refetch } = useMyOrganizations();
   const full = organizations.length >= ORG_CAP_PER_PERSON;
   return (
-    <View className="mx-4 mt-6">
+    <View className="mx-4 mt-4">
       <View style={[cardStyle(c), { borderColor: withAlpha(c.accent, 0.3), backgroundColor: c.surface }]}>
         <Eyebrow>Verified</Eyebrow>
         <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18, marginTop: 6 }}>Your school and work</Text>

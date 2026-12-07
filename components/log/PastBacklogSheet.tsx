@@ -1,15 +1,18 @@
-import { X } from 'lucide-react-native';
+import { Camera, Clock, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView, Platform } from 'react-native';
 import Animated, { FadeInDown, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HikeDateField } from '@/components/log/HikeDateField';
+import { HikeDetailsFields } from '@/components/log/HikeDetailsFields';
+import { HikePhotosField } from '@/components/log/HikePhotosField';
+import { Wheel } from '@/components/motion/YearWheel';
 import { TrailNameField } from '@/components/log/TrailNameField';
 import { Eyebrow, PressScale } from '@/components/motion';
 import type { PastBacklogModel } from '@/hooks/usePastBacklog';
 import { useColors } from '@/hooks/useColors';
-import { backlogDateLabel, whenNote, type BacklogItem, type BacklogWhen } from '@/lib/pastBacklog';
+import { backlogDateLabel, whenNote, type BacklogItem, type BacklogPatch, type BacklogWhen } from '@/lib/pastBacklog';
 import { BUCKETS, BUCKET_BANDS, type Bucket } from '@/lib/ranking';
 import { withAlpha } from '@/theme/color';
 import { fonts, numericStyle } from '@/theme/tokens';
@@ -246,6 +249,10 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit, on
   );
 }
 
+/** Wheel values: 0–23 hours, every minute. */
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const MINUTES = Array.from({ length: 60 }, (_, i) => i);
+
 function WhenChip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   const c = useColors();
   return (
@@ -297,9 +304,12 @@ function BacklogRow({
   onRankAgain: () => void;
   onKeep: () => void;
   onWhen: (when: BacklogWhen) => void;
-  onPatch: (patch: Partial<Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText'>>) => void;
+  onPatch: (patch: BacklogPatch) => void;
 }) {
   const c = useColors();
+  const [timing, setTiming] = useState(false);
+  const hasTime = item.hours > 0 || item.minutes > 0;
+  const extras = item.photos.length + item.gear.length + item.companions.length + item.chips.length;
   return (
     <Animated.View
       entering={reduceMotion ? undefined : FadeInDown.springify().damping(18).stiffness(260)}
@@ -321,9 +331,63 @@ function BacklogRow({
         </Pressable>
       </View>
 
-      <Pressable accessibilityRole="button" accessibilityLabel={`Date, ${backlogDateLabel(item.when)}`} onPress={onToggleDate} hitSlop={4} style={{ alignSelf: 'flex-start', marginTop: 4, minHeight: 28, justifyContent: 'center' }}>
-        <Text style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 13 }}>{backlogDateLabel(item.when)}</Text>
-      </Pressable>
+      {/* Date and time, side by side: time is the number people care about, so it's big and right here. */}
+      <View style={{ marginTop: 10, flexDirection: 'row', gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Date, ${backlogDateLabel(item.when)}`}
+          onPress={onToggleDate}
+          style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: dating ? c.fg : c.border, paddingHorizontal: 12, paddingVertical: 8 }}
+        >
+          <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Date</Text>
+          <Text numberOfLines={1} style={{ marginTop: 2, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
+            {backlogDateLabel(item.when)}
+          </Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hasTime ? `Time, ${item.hours} hours ${item.minutes} minutes` : 'Add your time'}
+          onPress={() => setTiming((open) => !open)}
+          style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: timing ? c.fg : c.border, backgroundColor: hasTime ? withAlpha(c.accent, 0.1) : 'transparent', paddingHorizontal: 12, paddingVertical: 8 }}
+        >
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+            <Clock size={11} strokeWidth={2} color={c.fgFaint} />
+            <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Time</Text>
+          </View>
+          {hasTime ? (
+            <Text style={{ marginTop: 2, color: c.fg, fontSize: 18, ...numericStyle('semibold') }}>
+              {item.hours}
+              <Text style={{ fontSize: 12, color: c.fgMuted, fontFamily: fonts.uiMedium }}>h </Text>
+              {String(item.minutes).padStart(2, '0')}
+              <Text style={{ fontSize: 12, color: c.fgMuted, fontFamily: fonts.uiMedium }}>m</Text>
+            </Text>
+          ) : (
+            <Text style={{ marginTop: 2, color: c.fg2, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Add time</Text>
+          )}
+        </Pressable>
+      </View>
+      {timing ? (
+        <View style={{ marginTop: 6 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+            <View style={{ flex: 1 }}>
+              <Wheel values={HOURS} value={item.hours} onChange={(hours) => onPatch({ hours })} label="Hours" format={(n) => `${n} h`} rim={c.bg} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Wheel
+                values={MINUTES}
+                value={item.minutes}
+                onChange={(minutes) => onPatch({ minutes })}
+                label="Minutes"
+                format={(n) => `${String(n).padStart(2, '0')} m`}
+                rim={c.bg}
+              />
+            </View>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Done setting time" onPress={() => setTiming(false)} hitSlop={8} style={{ alignSelf: 'flex-end', minHeight: 36, justifyContent: 'center', paddingHorizontal: 6 }}>
+            <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Done</Text>
+          </Pressable>
+        </View>
+      ) : null}
       {dating ? (
         <View style={{ marginTop: 8 }}>
           <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -391,17 +455,29 @@ function BacklogRow({
         </Pressable>
       ) : null}
 
-      <Pressable accessibilityRole="button" accessibilityLabel={details ? `Hide details for ${item.name}` : `Details for ${item.name}`} onPress={onToggleDetails} hitSlop={6} style={{ alignSelf: 'flex-start', marginTop: 4, minHeight: 32, justifyContent: 'center' }}>
-        <Text style={{ color: c.fgFaint, fontFamily: fonts.uiMedium, fontSize: 13 }}>{details ? 'Hide details' : 'Details'}</Text>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={details ? `Hide details for ${item.name}` : `Add photos, gear and more for ${item.name}`}
+        onPress={onToggleDetails}
+        hitSlop={6}
+        style={{ alignSelf: 'flex-start', marginTop: 8, minHeight: 36, flexDirection: 'row', alignItems: 'center', gap: 6 }}
+      >
+        <Camera size={15} strokeWidth={1.8} color={c.fg2} />
+        <Text style={{ color: c.fg2, fontFamily: fonts.uiSemibold, fontSize: 13 }}>
+          {details ? 'Hide details' : extras > 0 ? `Photos, gear & more · ${extras} added` : 'Add photos, gear & more'}
+        </Text>
       </Pressable>
       {details ? (
         <View style={{ marginTop: 4, gap: 8 }}>
+          <HikePhotosField photos={item.photos} onChange={(photos) => onPatch({ photos })} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <Field label="Hours" value={item.hours ? String(item.hours) : ''} placeholder="h" onChange={(value) => onPatch({ hours: Number(value) || 0 })} />
-            <Field label="Minutes" value={item.minutes ? String(item.minutes) : ''} placeholder="m" onChange={(value) => onPatch({ minutes: Number(value) || 0 })} />
             <Field label="Miles" value={item.distanceText} placeholder="mi" decimal onChange={(value) => onPatch({ distanceText: value })} />
             <Field label="Climb ft" value={item.climbText} placeholder="ft" onChange={(value) => onPatch({ climbText: value })} />
           </View>
+          <HikeDetailsFields
+            value={{ chips: item.chips, gear: item.gear, companions: item.companions }}
+            onChange={(next) => onPatch({ chips: next.chips, gear: next.gear, companions: next.companions })}
+          />
           <TextInput
             value={item.notes}
             onChangeText={(notes) => onPatch({ notes })}

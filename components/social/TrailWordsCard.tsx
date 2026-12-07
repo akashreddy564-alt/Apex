@@ -9,7 +9,7 @@ import { PressScale } from '@/components/motion';
 import { LANDMARK_PHOTOS } from '@/data/landmarkPhotos';
 import { useColors } from '@/hooks/useColors';
 import { useDailyGame } from '@/hooks/useDaily';
-import { puzzleNumber } from '@/lib/daily/date';
+import { switchbackNumber } from '@/lib/daily/date';
 import { hashDate } from '@/lib/daily/random';
 import { buildPuzzle, formatTime } from '@/lib/trailwords/puzzle';
 import { fonts, numericStyle } from '@/theme/tokens';
@@ -36,7 +36,7 @@ export function TrailWordsCard() {
   const solved = game.best != null;
   const draft = game.draft as { found?: unknown } | null;
   const found = solved ? total : Array.isArray(draft?.found) ? Math.min(total, draft.found.length) : 0;
-  const n = puzzleNumber(game.today);
+  const n = switchbackNumber(game.today);
   const line = solved
     ? `Solved in ${formatTime(game.best!)}. New grid tomorrow`
     : found > 0

@@ -49,6 +49,14 @@ export function puzzleNumber(key: string): number {
   return Math.round((utc - EPOCH_UTC) / 86_400_000) + 1;
 }
 
+/** Switchback's first public day: #1. */
+export const SWITCHBACK_FIRST_DAY = '2026-12-01';
+
+/** Switchback's own count, from its first day (so the launch week reads #1–#10, not #341). */
+export function switchbackNumber(key: string): number {
+  return puzzleNumber(key) - puzzleNumber(SWITCHBACK_FIRST_DAY) + 1;
+}
+
 export function dayLabel(key: string): string {
   return `${monthShort(key)} ${dayOfMonth(key)}`;
 }

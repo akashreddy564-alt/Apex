@@ -139,11 +139,11 @@ describe('who invited you', () => {
 
 describe('Switchback archive', () => {
   it('lists past days, newest first, from yesterday', () => {
-    assert.deepEqual(archiveDays('2026-03-02', 3), ['2026-03-01', '2026-02-28', '2026-02-27']);
+    assert.deepEqual(archiveDays('2027-03-02', 3), ['2027-03-01', '2027-02-28', '2027-02-27']);
   });
   it('stops at the first day', () => {
-    assert.deepEqual(archiveDays('2026-01-03'), ['2026-01-02', '2026-01-01']);
-    assert.deepEqual(archiveDays('2026-01-01'), []);
+    assert.deepEqual(archiveDays('2026-12-03'), ['2026-12-02', '2026-12-01']);
+    assert.deepEqual(archiveDays('2026-12-01'), []);
   });
   it('only opens real past days', () => {
     assert.equal(isArchiveDay('2026-12-05', '2026-12-06'), true);

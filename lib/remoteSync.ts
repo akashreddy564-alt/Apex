@@ -5,6 +5,7 @@ import { asLineString, isUuid, lineStringToEwkt, newId } from '@/lib/geo';
 import { isMissingNeighbour, listPlacement, serverListRows } from '@/lib/listPlace';
 import { shouldPost } from '@/lib/postRules';
 import { DEFAULT_HIKE_TYPE, withStoredScores } from '@/lib/ranking';
+import { unloggedRankedTrails } from '@/lib/rankingCleanup';
 import { supabase } from '@/lib/supabase';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
@@ -161,6 +162,8 @@ export async function pullRemote(): Promise<SyncResult> {
     ),
   });
 
+  // Rankings left behind by a hike deleted on another phone, or before this fix.
+  await dropUnloggedRankings();
   void flushOutbox();
   await fetchReferencedCatalog();
 
@@ -339,11 +342,31 @@ export async function pushLog(log: HikeLog): Promise<void> {
 export async function deleteLog(id: string): Promise<void> {
   deletedThisRun.add(id);
   useTrailCache.getState().removeLog(id);
+  // Your last hike of a trail takes the trail off your ranked list too.
+  void dropUnloggedRankings();
   await loadOutbox();
   dequeue('log', id);
   dequeue('post', id);
   if (await sendLogDelete(id)) dequeue('logDelete', id);
   else enqueue('logDelete', id);
+}
+
+/**
+ * Takes trails you no longer have a hike of off your ranked list: here now, and
+ * on the server (a failed delete is retried on the next sync, which runs this too).
+ */
+async function dropUnloggedRankings(): Promise<void> {
+  const rankings = useRankingStore.getState().rankings;
+  const gone = unloggedRankedTrails(rankings, useTrailCache.getState().logs);
+  if (gone.length === 0) return;
+  const goneSet = new Set(gone);
+  useRankingStore.setState({ rankings: withStoredScores(rankings.filter((r) => !goneSet.has(r.trail_id))) });
+  await loadOutbox();
+  for (const r of rankings) if (goneSet.has(r.trail_id)) dequeue('ranking', r.id);
+  if (!supabase) return;
+  const uid = await userId();
+  if (!uid) return;
+  await supabase.from('trail_rankings').delete().eq('user_id', uid).in('trail_id', gone);
 }
 
 async function sendLogDelete(id: string): Promise<boolean> {

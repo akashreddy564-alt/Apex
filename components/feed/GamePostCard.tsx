@@ -5,8 +5,9 @@ import { Pressable, Text, View } from 'react-native';
 
 import { haptics, PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
+import { DoubleTapLike } from '@/components/feed/PostCard';
 import { useColors } from '@/hooks/useColors';
-import { puzzleNumber } from '@/lib/daily/date';
+import { switchbackNumber } from '@/lib/daily/date';
 import { gamePostLine, type GamePost } from '@/lib/gamePostRules';
 import { hikeDayLabel } from '@/lib/postRules';
 import { buildPuzzle, formatTime, WORD_COUNT } from '@/lib/trailwords/puzzle';
@@ -14,16 +15,10 @@ import { fonts, numericStyle } from '@/theme/tokens';
 
 const PREVIEW = 6;
 
-/** A corner of that day's board, with one found word picked out: the card's picture. */
+/** A corner of that day's board, letters only: nothing picked out, so the card never gives an answer away. */
 function BoardPreview({ day }: { day: string }) {
   const c = useColors();
-  const { grid, lit } = useMemo(() => {
-    const puzzle = buildPuzzle(day);
-    const cells = new Set<string>();
-    const inCorner = puzzle.words.find((w) => w.cells.every(([r, col]) => r < PREVIEW && col < PREVIEW));
-    for (const [r, col] of inCorner?.cells ?? []) cells.add(`${r}:${col}`);
-    return { grid: puzzle.grid.slice(0, PREVIEW).map((row) => row.slice(0, PREVIEW)), lit: cells };
-  }, [day]);
+  const grid = useMemo(() => buildPuzzle(day).grid.slice(0, PREVIEW).map((row) => row.slice(0, PREVIEW)), [day]);
   return (
     <View
       accessibilityElementsHidden
@@ -32,24 +27,11 @@ function BoardPreview({ day }: { day: string }) {
     >
       {grid.map((row, r) => (
         <View key={r} style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-          {row.map((letter, col) => {
-            const on = lit.has(`${r}:${col}`);
-            return (
-              <View
-                key={col}
-                style={{
-                  width: 12,
-                  height: 12,
-                  borderRadius: 6,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  backgroundColor: on ? c.climb : 'transparent',
-                }}
-              >
-                <Text style={{ fontFamily: fonts.mono, fontSize: 8, color: on ? c.bg : c.fgFaint }}>{letter}</Text>
-              </View>
-            );
-          })}
+          {row.map((letter, col) => (
+            <View key={col} style={{ width: 12, height: 12, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ fontFamily: fonts.mono, fontSize: 8, color: c.fgFaint }}>{letter}</Text>
+            </View>
+          ))}
         </View>
       ))}
     </View>
@@ -68,7 +50,7 @@ export interface GamePostCardProps {
 export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCardProps) {
   const c = useColors();
   const router = useRouter();
-  const number = puzzleNumber(post.day);
+  const number = switchbackNumber(post.day);
   const line = gamePostLine(post, number);
   const openPerson = () => {
     if (!post.isMine) router.push({ pathname: '/friend/[id]', params: { id: post.ownerId } });
@@ -175,10 +157,10 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
     </View>
   );
 
-  if (full || !onOpen) return body;
+  // Double-tap anywhere to like, like a hike post; a single tap opens the comments.
   return (
-    <Pressable accessibilityHint="Opens the comments" onPress={() => onOpen(post)}>
+    <DoubleTapLike post={post} onLike={onLike} onOpen={full ? undefined : onOpen} openHint="Opens the comments">
       {body}
-    </Pressable>
+    </DoubleTapLike>
   );
 }

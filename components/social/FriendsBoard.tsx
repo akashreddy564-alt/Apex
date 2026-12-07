@@ -4,9 +4,9 @@ import { Text, View } from 'react-native';
 
 import { Leaderboard, PeriodSwitch } from '@/components/groups/Leaderboard';
 import { BOARD_KINDS, TrailBoard, type BoardKind } from '@/components/groups/TrailBoard';
-import { Eyebrow, Skeleton } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
 import { Segmented } from '@/components/social/Segmented';
+import { Skeleton } from '@/components/motion';
 import { useColors } from '@/hooks/useColors';
 import { useFriendBoard } from '@/hooks/useGroups';
 import { periodLabel, type Period } from '@/lib/groupRules';
@@ -22,9 +22,8 @@ export function FriendsBoard() {
   const alone = !loading && !error && board.length <= 1;
 
   return (
-    <View className="mx-4 mt-8" style={cardStyle(c)}>
-      <Eyebrow>Following</Eyebrow>
-      <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18, marginTop: 6 }}>
+    <View className="mx-4 mt-4" style={cardStyle(c)}>
+      <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>
         {kind === 'trails' ? 'Top trails from people you follow' : `Who climbed the most ${periodLabel(period)}`}
       </Text>
       <View className="mt-4">

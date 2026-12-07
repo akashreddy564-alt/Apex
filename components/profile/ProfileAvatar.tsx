@@ -10,6 +10,7 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSequen
 import { ContourLoader, haptics, PressScale } from '@/components/motion';
 import { AvatarSheet } from '@/components/profile/AvatarSheet';
 import { Avatar } from '@/components/social/Avatar';
+import { AvatarViewer } from '@/components/social/AvatarViewer';
 import { useColors } from '@/hooks/useColors';
 import { profileKey } from '@/hooks/useProfile';
 import { removeAvatar, setAvatar } from '@/lib/avatar';
@@ -34,8 +35,22 @@ export function ProfileAvatar({
   path: string | null | undefined;
   self: boolean;
 }) {
-  if (!self) return <Avatar name={name} size={PROFILE_AVATAR} path={path} />;
+  if (!self) return <TheirAvatar name={name} path={path} />;
   return <OwnAvatar personId={personId} name={name} path={path} />;
+}
+
+/** Someone else's photo: tap to see it big. */
+function TheirAvatar({ name, path }: { name: string; path: string | null | undefined }) {
+  const [open, setOpen] = useState(false);
+  if (!path) return <Avatar name={name} size={PROFILE_AVATAR} path={path} />;
+  return (
+    <>
+      <PressScale to={0.96} accessibilityRole="button" accessibilityLabel={`View ${name}’s photo`} onPress={() => setOpen(true)}>
+        <Avatar name={name} size={PROFILE_AVATAR} path={path} />
+      </PressScale>
+      <AvatarViewer visible={open} path={path} name={name} onClose={() => setOpen(false)} />
+    </>
+  );
 }
 
 /** Your own photo: a button with the photo sheet behind it. */
@@ -46,6 +61,7 @@ function OwnAvatar({ personId, name, path }: { personId: string; name: string; p
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(false);
   const pulse = useSharedValue(1);
   const pulseStyle = useAnimatedStyle(() => ({ transform: [{ scale: pulse.value }] }));
 
@@ -104,6 +120,8 @@ function OwnAvatar({ personId, name, path }: { personId: string; name: string; p
         accessibilityRole="button"
         accessibilityLabel={path || pending ? 'Change profile photo' : 'Add a profile photo'}
         onPress={() => sheet.current?.present()}
+        // Hold to see it big, like tapping someone else's.
+        onLongPress={path ? () => setViewing(true) : undefined}
       >
         <Animated.View style={pulseStyle}>
           {pending ? (
@@ -146,6 +164,7 @@ function OwnAvatar({ personId, name, path }: { personId: string; name: string; p
           {problem}
         </Text>
       ) : null}
+      <AvatarViewer visible={viewing} path={path} name={name} onClose={() => setViewing(false)} />
       <AvatarSheet
         ref={sheet}
         hasPhoto={Boolean(path || pending)}

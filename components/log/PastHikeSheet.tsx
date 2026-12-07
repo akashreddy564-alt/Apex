@@ -331,10 +331,6 @@ export function PastHikeSheet({
                   <HikeDateField value={hikedOn} maximumDate={maximumDate} onChange={setHikedOn} />
                 ) : null}
 
-                <Text style={{ marginTop: 6, paddingVertical: 6, fontSize: 13, color: c.fgFaint, fontFamily: fonts.ui }}>
-                  Optional details
-                </Text>
-
                 <View
                   style={{
                     borderTopWidth: 1,
@@ -345,7 +341,7 @@ export function PastHikeSheet({
                   }}
                 >
                   <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }}>Time taken</Text>
+                    <Text style={{ fontSize: 13, color: c.fg2, fontFamily: fonts.uiSemibold }}>Your time</Text>
                     {/* Tap to open the wheels in place; tap again (or Done) to close. */}
                     <Pressable
                       accessibilityRole="button"
@@ -357,7 +353,7 @@ export function PastHikeSheet({
                       }}
                       style={{ marginTop: 6, height: 34, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}
                     >
-                      <Text style={{ fontSize: 20, color: hours || minutes ? c.fg : c.fgFaint, ...numericStyle('semibold') }}>
+                      <Text style={{ fontSize: 26, color: hours || minutes ? c.fg : c.fgFaint, ...numericStyle('semibold') }}>
                         {hours}
                         <Text style={{ fontSize: 13, color: c.fgMuted, fontFamily: fonts.uiMedium }}>h </Text>
                         {String(minutes).padStart(2, '0')}
@@ -444,6 +440,10 @@ export function PastHikeSheet({
                     </Pressable>
                   </Animated.View>
                 ) : null}
+
+                <Text style={{ marginTop: 6, paddingVertical: 6, fontSize: 13, color: c.fgFaint, fontFamily: fonts.ui }}>
+                  Optional details
+                </Text>
 
                 <View style={{ borderTopWidth: 1, borderTopColor: c.raised, paddingVertical: 10 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
