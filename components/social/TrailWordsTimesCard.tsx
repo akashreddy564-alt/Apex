@@ -6,7 +6,7 @@ import { PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
 import { useColors } from '@/hooks/useColors';
 import { useTrailWordsToday } from '@/hooks/useTrailWordsToday';
-import { puzzleNumber } from '@/lib/daily/date';
+import { switchbackNumber } from '@/lib/daily/date';
 import { formatTime } from '@/lib/trailwords/puzzle';
 import { cardStyle, fonts, numericStyle } from '@/theme/tokens';
 
@@ -28,13 +28,13 @@ export function TrailWordsTimesCard() {
     <PressScale
       to={0.985}
       accessibilityRole="button"
-      accessibilityLabel={`Switchback number ${puzzleNumber(day)}: ${results.length} shared times. Open the game.`}
+      accessibilityLabel={`Switchback number ${switchbackNumber(day)}: ${results.length} shared times. Open the game.`}
       onPress={() => router.push('/trailwords')}
       style={{ ...cardStyle(c), marginHorizontal: 16, marginTop: 12 }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Text style={{ flex: 1, color: c.climb, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4 }}>
-          SWITCHBACK #{puzzleNumber(day)} · TODAY’S TIMES
+          SWITCHBACK #{switchbackNumber(day)} · TODAY’S TIMES
         </Text>
         <ChevronRight size={16} color={c.fgMuted} />
       </View>

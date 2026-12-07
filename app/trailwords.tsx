@@ -13,7 +13,7 @@ import { useColors } from '@/hooks/useColors';
 import { useDailyGame } from '@/hooks/useDaily';
 import { useInviteProgress } from '@/hooks/useInviteProgress';
 import { useTrailWordsToday } from '@/hooks/useTrailWordsToday';
-import { puzzleNumber } from '@/lib/daily/date';
+import { switchbackNumber } from '@/lib/daily/date';
 import { isArchiveDay, isUnlocked } from '@/lib/invites';
 import { buildPuzzle, formatTime, lineCells, SIZE, wordAt, type Cell } from '@/lib/trailwords/puzzle';
 import { withAlpha } from '@/theme/color';
@@ -169,7 +169,7 @@ export default function TrailWordsScreen() {
 
   const time = solvedTime ?? seconds;
   const share = () =>
-    sharePostcard(`Switchback #${puzzleNumber(day)} · all ${puzzle.words.length} words in ${formatTime(time)} 🥾\nhikeapex.com`);
+    sharePostcard(`Switchback #${switchbackNumber(day)} · all ${puzzle.words.length} words in ${formatTime(time)} 🥾\nhikeapex.com`);
 
   if (deciding) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
@@ -177,7 +177,7 @@ export default function TrailWordsScreen() {
     <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={[tabletColumn, { padding: 16, paddingBottom: insets.bottom + 32 }]}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
         <View>
-          <Text style={{ color: c.climb, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>{past ? 'PAST GRID' : 'DAILY'} · #{puzzleNumber(day)}</Text>
+          <Text style={{ color: c.climb, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>{past ? 'PAST GRID' : 'DAILY'} · #{switchbackNumber(day)}</Text>
           <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, marginTop: 4 }}>Find {puzzle.words.length} trail words</Text>
         </View>
         <View style={{ alignItems: 'flex-end' }}>

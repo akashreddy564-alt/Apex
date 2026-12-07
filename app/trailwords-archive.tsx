@@ -9,7 +9,7 @@ import { PrimaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
 import { useToday } from '@/hooks/useDaily';
 import { useInviteProgress } from '@/hooks/useInviteProgress';
-import { dayLabel, puzzleNumber } from '@/lib/daily/date';
+import { dayLabel, switchbackNumber } from '@/lib/daily/date';
 import { archiveDays, isUnlocked, REWARDS } from '@/lib/invites';
 import { cardStyle, fonts, tabletColumn } from '@/theme/tokens';
 
@@ -71,7 +71,7 @@ export default function TrailWordsArchiveScreen() {
       renderItem={({ item }) => (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Switchback number ${puzzleNumber(item)}, ${dayLabel(item)}`}
+          accessibilityLabel={`Switchback number ${switchbackNumber(item)}, ${dayLabel(item)}`}
           onPress={() => router.push({ pathname: '/trailwords', params: { date: item } })}
           style={({ pressed }) => ({
             flexDirection: 'row',
@@ -82,7 +82,7 @@ export default function TrailWordsArchiveScreen() {
             opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 13, width: 56 }}>#{puzzleNumber(item)}</Text>
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 13, width: 56 }}>#{switchbackNumber(item)}</Text>
           <Text style={{ flex: 1, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>{dayLabel(item)}</Text>
           <ChevronRight size={18} strokeWidth={1.8} color={c.fgFaint} />
         </Pressable>

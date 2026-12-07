@@ -202,8 +202,8 @@ export function parseClaimResult(raw: unknown): ClaimResult {
 // Switchback archive
 // ---------------------------------------------------------------------------
 
-/** Trail Words started here; the archive goes no further back. */
-export const TRAILWORDS_FIRST_DAY = '2026-01-01';
+/** Switchback's first public day (#1); the archive goes no further back. Same as SWITCHBACK_FIRST_DAY. */
+export const TRAILWORDS_FIRST_DAY = '2026-12-01';
 
 function keyOf(date: Date): string {
   const m = String(date.getMonth() + 1).padStart(2, '0');
