@@ -1,8 +1,8 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Lock, Mountain } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
+import { GoatSays } from '@/components/brand/GoatSays';
 import { PostCard } from '@/components/feed/PostCard';
 import { Skeleton } from '@/components/motion';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
@@ -27,17 +27,16 @@ import { TasteLine } from '@/components/profile/TasteLine';
 import { Segmented } from '@/components/social/Segmented';
 import { usePersonRankings, useTasteMatch } from '@/hooks/useRankLists';
 
-/** A designed empty box: a mark, a line, and what will fill it. */
-function EmptyShelf({ title, body, locked = false }: { title: string; body: string; locked?: boolean }) {
+/** A designed empty box: the goat says what will fill it. */
+function EmptyShelf({ title, body }: { title: string; body: string; locked?: boolean }) {
   const c = useColors();
-  const Icon = locked ? Lock : Mountain;
   return (
     <View
       style={{
         marginTop: 12,
-        alignItems: 'center',
-        paddingVertical: 26,
-        paddingHorizontal: 18,
+        paddingTop: 18,
+        paddingBottom: 16,
+        paddingHorizontal: 16,
         borderRadius: 16,
         borderWidth: 1,
         borderStyle: 'dashed',
@@ -45,11 +44,7 @@ function EmptyShelf({ title, body, locked = false }: { title: string; body: stri
         backgroundColor: withAlpha(c.climb, 0.05),
       }}
     >
-      <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(c.climb, 0.12) }}>
-        <Icon size={22} strokeWidth={1.8} color={c.climb} />
-      </View>
-      <Text style={{ marginTop: 12, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15, textAlign: 'center' }}>{title}</Text>
-      <Text style={{ marginTop: 4, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>{body}</Text>
+      <GoatSays align="center" size={84} title={title} lines={[body]} />
     </View>
   );
 }

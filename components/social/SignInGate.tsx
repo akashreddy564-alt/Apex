@@ -42,7 +42,7 @@ export function GateCard({ eyebrow, title, body, children }: { eyebrow: string; 
  */
 export function SignInGate({
   why,
-  title = 'Sign in to see your friends',
+  title = 'Sign in to follow hikers',
   children,
 }: {
   why: string;
@@ -58,7 +58,7 @@ export function SignInGate({
     return (
       <GateCard
         eyebrow="This phone only"
-        title="Friends need an account"
+        title="Following needs an account"
         body="This copy of Apex runs on this phone only. Your hikes and rankings still work in Log."
       />
     );
@@ -91,7 +91,7 @@ export function SignInGate({
   }
   if (!profile) {
     return (
-      <GateCard eyebrow="Username" title="Pick a username" body="Friends find you by your username. You can change it later.">
+      <GateCard eyebrow="Username" title="Pick a username" body="Hikers find you by your username. You can change it later.">
         <PrimaryButton label="Choose username" onPress={() => router.push('/username')} />
       </GateCard>
     );
@@ -121,7 +121,7 @@ function TermsGate({ profile }: { profile: Profile }) {
     }
   };
   return (
-    <GateCard eyebrow="Terms" title="One thing before you post" body="Apex has a few rules for what people share with friends.">
+    <GateCard eyebrow="Terms" title="One thing before you post" body="Apex has a few rules for what people share with their followers.">
       <TermsSummary />
       {problem ? <Text style={{ color: c.disliked, fontFamily: fonts.ui, fontSize: 14 }}>{problem}</Text> : null}
       <PrimaryButton label="Agree and continue" busy={busy} onPress={() => void agree()} />

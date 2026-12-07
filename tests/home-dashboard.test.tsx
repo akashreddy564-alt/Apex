@@ -111,8 +111,8 @@ describe('a new user', () => {
 
   it('gets a sign-in strip that opens sign-in', () => {
     const tree = draw(<SignInStrip />);
-    expect(text(tree)).toContain("Sign in to see friends' hikes");
-    act(() => pressable(tree, "Sign in to see friends' hikes").props.onPress());
+    expect(text(tree)).toContain("Sign in to follow hikers");
+    act(() => pressable(tree, "Sign in to follow hikers").props.onPress());
     expect(mockPush).toHaveBeenCalledWith('/account');
   });
 });
@@ -206,9 +206,9 @@ describe('the account strip', () => {
   it('asks a signed-in hiker with no username to pick one', () => {
     mockProfile.session = { user: { id: 'me' } };
     const tree = draw(<SignInStrip />);
-    expect(text(tree)).toContain("Pick a username to see friends' hikes");
+    expect(text(tree)).toContain("Pick a username to follow hikers");
     expect(text(tree)).not.toContain('Sign in');
-    act(() => pressable(tree, "Pick a username to see friends' hikes").props.onPress());
+    act(() => pressable(tree, "Pick a username to follow hikers").props.onPress());
     expect(mockPush).toHaveBeenCalledWith('/username');
   });
 

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
-import { Check, MapPin, Mountain } from 'lucide-react-native';
+import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -14,6 +14,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AppMark } from '@/components/brand/Wordmark';
+import { GoatSays } from '@/components/brand/GoatSays';
 import { GoalDial } from '@/components/craft/GoalDial';
 import { Welcome } from '@/components/opening/Welcome';
 import { ContourTexture, haptics, PressScale } from '@/components/motion';
@@ -67,7 +69,7 @@ function Segment({ done, color, track }: { done: boolean; color: string; track: 
   );
 }
 
-function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) {
+function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body?: string }) {
   const c = useColors();
   return (
     <View>
@@ -76,7 +78,7 @@ function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body:
       <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...displayXL, lineHeight: undefined, color: c.fg, marginTop: 10 }}>
         {title}
       </Text>
-      <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text>
+      {body ? <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text> : null}
     </View>
   );
 }
@@ -232,30 +234,17 @@ async function askForLocation(): Promise<boolean> {
 }
 
 function LocationStep() {
-  const c = useColors();
   return (
-    <View style={{ gap: 24 }}>
-      <Title
-        eyebrow="NEAR YOU"
-        title="Find trails around you"
-        body="Apex uses your location to show popular trails nearby and to record your route. Only while you’re using the app."
+    <View style={{ gap: 20 }}>
+      <Title eyebrow="NEAR YOU" title="Find trails around you" />
+      <GoatSays
+        size={132}
+        lines={[
+          'I’ll show you the trails hikers love near you.',
+          'And I’ll keep your route, mile by mile, even with no signal.',
+          'Only while you’re using Apex. Promise.',
+        ]}
       />
-      <View style={{ gap: 12 }}>
-        {[
-          ['Popular trails near you', 'The trails other Apex hikers love, close to home.'],
-          ['Your route, mile by mile', 'Every switchback and foot of climb, even with no signal.'],
-        ].map(([title, hint]) => (
-          <View key={title} style={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 16, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised }}>
-            <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(c.climb, 0.12) }}>
-              <MapPin size={19} strokeWidth={1.9} color={c.climb} />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{title}</Text>
-              <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>{hint}</Text>
-            </View>
-          </View>
-        ))}
-      </View>
     </View>
   );
 }
@@ -266,7 +255,7 @@ function AccountStep() {
       <Title
         eyebrow="ACCOUNT"
         title="Save your hikes"
-        body="Sign in to back up your hikes and hike with friends. Logging works without it."
+        body="Sign in to back up your hikes and follow the people you hike with. Logging works without it."
       />
       <SignInOptions email={<EmailSignIn />} />
     </View>
@@ -373,7 +362,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </PressScale>
         ) : (
           <View style={{ width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' }}>
-            <Mountain size={22} strokeWidth={1.8} color={c.fg} />
+            <AppMark size={26} />
           </View>
         )}
         <Progress index={index} />

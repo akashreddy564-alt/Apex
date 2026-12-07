@@ -57,9 +57,9 @@ export function mapNotification(row: Record<string, unknown>): AppNotification |
 export function notificationText(n: AppNotification): string {
   switch (n.kind) {
     case 'friend_request':
-      return 'wants to be friends';
+      return 'followed you';
     case 'friend_accepted':
-      return 'accepted your friend request';
+      return 'followed you back';
     case 'group_join':
       return n.groupName ? `joined ${n.groupName}` : 'joined your group';
     case 'like':

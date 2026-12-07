@@ -79,7 +79,7 @@ export default function ChallengeScreen() {
         {challenge.title}
       </Text>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
-        Recorded hikes count. Friends who join show up on the board with you.
+        Recorded hikes count. People you follow who join show up on the board with you.
       </Text>
 
       {/* The prize: a medal for your trophy case, once you've joined and finished. */}

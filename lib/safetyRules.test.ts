@@ -19,7 +19,7 @@ describe('mapNotification', () => {
 
 describe('notificationText', () => {
   it('says what happened', () => {
-    assert.equal(notificationText(make({ kind: 'friend_request' })), 'wants to be friends');
+    assert.equal(notificationText(make({ kind: 'friend_request' })), 'followed you');
     assert.equal(notificationText(make({ kind: 'like', trail_name: 'Mount Si' })), 'liked your Mount Si hike');
     assert.equal(notificationText(make({ kind: 'comment', comment_body: 'Nice' })), 'commented: “Nice”');
     assert.equal(notificationText(make({ kind: 'passed', group_name: 'Desk hikers' })), 'passed you in Desk hikers this week');

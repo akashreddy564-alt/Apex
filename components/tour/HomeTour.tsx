@@ -47,7 +47,7 @@ const STEPS: { key: TourKey; route: '/' | '/log'; eyebrow: string; title: string
     route: '/log',
     eyebrow: 'SOCIAL',
     title: 'Hike with your people',
-    body: 'Add friends to see their hikes and rankings, start groups, and join your school or company board.',
+    body: 'Follow hikers to see their hikes and rankings, start groups, and join your school or company board.',
   },
 ];
 

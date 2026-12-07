@@ -48,7 +48,7 @@ it('lists friends and people you follow with bucket and difficulty, and the comm
   const shown = text(t);
   expect(shown).toContain('Most rate it Strenuous');
   expect(shown).toContain('Maya');
-  expect(shown).toContain('  Friend');
+  expect(shown).toContain('  Following');
   expect(shown).toContain('@sam_test');
   expect(shown).toContain('SA');
   expect(shown).toContain('Loved · Strenuous');

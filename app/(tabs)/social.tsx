@@ -121,7 +121,7 @@ export default function SocialScreen() {
       <Text className="px-4" maxFontSizeMultiplier={1.3} style={{ ...displayXL, color: c.fg }}>
         Social
       </Text>
-      <SignInGate why="add friends and join groups">
+      <SignInGate why="follow hikers and join groups">
         {() => <FriendsSection />}
       </SignInGate>
     </Animated.ScrollView>

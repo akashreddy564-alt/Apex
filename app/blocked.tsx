@@ -24,7 +24,7 @@ function BlockedList() {
   return (
     <View>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginBottom: 8 }}>
-        Unblocking doesn’t make you friends again. Either of you can send a request.
+        Unblocking doesn’t follow them again. Either of you can follow the other.
       </Text>
       {people.map((person) => (
         <PersonRow

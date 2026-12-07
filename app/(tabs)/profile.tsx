@@ -98,7 +98,7 @@ export default function ProfileScreen() {
       {/* Signed out, your week still shows: it lives on this phone. */}
       {session && profile ? null : <WeekHero />}
       <SignInGate
-        why="keep a profile friends can see"
+        why="keep a profile your followers can see"
         title="Sign in to make your profile"
       >
         {(profile) => (

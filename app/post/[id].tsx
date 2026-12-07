@@ -194,7 +194,7 @@ export default function PostScreen() {
   const { id, comment } = useLocalSearchParams<{ id: string; comment?: string }>();
   return (
     <View className="flex-1 bg-bg">
-      <SignInGate why="see your friends’ hikes">
+      <SignInGate why="see hikes from people you follow">
         {() => (id ? <PostPage id={String(id)} focusComment={comment === '1'} /> : null)}
       </SignInGate>
     </View>

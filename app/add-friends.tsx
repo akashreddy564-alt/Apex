@@ -150,7 +150,7 @@ function Invite({ profile }: { profile: Profile }) {
   const confirmReset = () =>
     Alert.alert(
       'Reset your invite link?',
-      'Your old link and QR code will only send you a friend request. Anyone who already joined with it stays your friend.',
+      'Your old link and QR code will still open your profile, but won’t count as your invite. Anyone who already joined with it still follows you.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -201,7 +201,7 @@ export default function AddFriendsScreen() {
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled"
     >
-      <SignInGate why="add friends">
+      <SignInGate why="find hikers">
         {(profile) => (
           <>
             <Search />

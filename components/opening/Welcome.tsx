@@ -116,7 +116,7 @@ export function Welcome({ onStart }: { onStart: () => void }) {
             Every trail, tracked and ranked.
           </Animated.Text>
           <Animated.Text entering={fade(740)} maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, lineHeight: 22, marginTop: 10 }}>
-            Record your hikes, rank them against each other, and see where your friends have been.
+            Record your hikes, rank them against each other, and see where the people you follow have been.
           </Animated.Text>
         </View>
         <Animated.View entering={fade(860)}>
