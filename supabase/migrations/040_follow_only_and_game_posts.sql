@@ -1,9 +1,10 @@
 -- 040: follow-only, like Beli, and Switchback results as feed posts.
 --
 -- 1. Following someone shows their ranked list too (their hikes already
---    showed). is_mutual_friend keeps its name and signature, so every
---    function built on it (person_rankings, taste_match, taste_picks,
---    trail_people_rankings) widens with it: friends OR you follow them.
+--    showed). A new sees_rankings check (friends OR you follow them) goes
+--    into person_rankings, taste_match, taste_picks and
+--    trail_people_rankings. is_mutual_friend is untouched, so school,
+--    company and challenge entries stay friends only.
 -- 2. Friendships become follows: accepted ones both ways, pending requests
 --    one way (requester follows addressee). A trigger keeps doing that for
 --    the App Store build, which still sends friend requests and invites.
@@ -17,18 +18,144 @@
 -- ---------------------------------------------------------------------------
 -- 1. Rankings: following is enough.
 -- ---------------------------------------------------------------------------
-create or replace function public.is_mutual_friend(person uuid)
+-- is_mutual_friend stays friends only: it also guards a person's school and
+-- company (person_orgs) and challenge entries, which one-way follows must not
+-- open. Rankings get their own check, and only the ranking functions use it.
+create or replace function public.sees_rankings(person uuid)
 returns boolean
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  -- Name kept for the functions that call it. Since 040: friends, or you follow them.
   select auth.uid() is not null and person is not null and person <> auth.uid() and (
     public.are_friends(auth.uid(), person)
     or exists (select 1 from public.follows f where f.follower_id = auth.uid() and f.followee_id = person)
   ) and not public.is_blocked_between(auth.uid(), person);
+$$;
+revoke all on function public.sees_rankings(uuid) from public, anon;
+grant execute on function public.sees_rankings(uuid) to authenticated;
+
+-- Same bodies as 029 and 028_rankings_friends_only, with sees_rankings in
+-- place of is_mutual_friend. Signatures unchanged, so their grants carry over.
+create or replace function public.person_rankings(person uuid)
+returns table (
+  trail_id uuid, trail_name text, region text, bucket text, score numeric, list_rank integer,
+  difficulty smallint, ranked_at timestamptz, readable boolean, route jsonb
+)
+language sql
+stable
+security definer
+set search_path = public, extensions
+as $$
+  with list as (
+    select r.trail_id, r.bucket, r.score, r.difficulty, r.updated_at,
+           row_number() over (order by r.score desc, r.position collate "C", r.trail_id)::integer as n
+    from public.trail_rankings r
+    where auth.uid() is not null
+      and r.user_id = person
+      and r.hike_type = 'hike'
+      and (person = auth.uid() or public.sees_rankings(person))
+  )
+  select
+    case when ok then t.id end,
+    case when ok then t.name end,
+    case when ok then t.region end,
+    list.bucket, list.score, list.n, list.difficulty, list.updated_at, ok,
+    case
+      when not ok or list.n > 10 or t.path is null then null
+      when t.source = 'user' then public.trim_route(t.path)
+      else st_asgeojson(st_simplify(t.path::geometry, 0.0002))::jsonb
+    end
+  from list
+  join public.trails t on t.id = list.trail_id
+  cross join lateral (select public.can_read_trail(t.id) as ok) v
+  order by list.n
+  limit 500;
+$$;
+
+create or replace function public.taste_match(person uuid)
+returns table (shared integer, agreement integer)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select m.shared, m.agreement
+  from apex_private.agreement(auth.uid(), person) m
+  where auth.uid() is not null
+    and person <> auth.uid()
+    and public.sees_rankings(person);
+$$;
+
+create or replace function public.taste_picks(max_rows integer default 10)
+returns table (trail_id uuid, trail_name text, region text, lovers integer, names text[])
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with candidates as (
+    select distinct x.id
+    from (
+      select case when f.requester_id = auth.uid() then f.addressee_id else f.requester_id end as id
+      from public.friendships f
+      where f.status = 'accepted' and auth.uid() in (f.requester_id, f.addressee_id)
+      union
+      select fo.followee_id from public.follows fo where fo.follower_id = auth.uid()
+    ) x
+    where auth.uid() is not null
+      and x.id <> auth.uid()
+      and public.sees_rankings(x.id)
+  ),
+  kindred as (
+    select c.id
+    from candidates c
+    cross join lateral apex_private.agreement(auth.uid(), c.id) m
+    where m.shared >= 4 and m.agreement >= 70
+  ),
+  loved as (
+    select r.trail_id, pr.display_name, r.score
+    from public.trail_rankings r
+    join kindred k on k.id = r.user_id
+    join public.profiles pr on pr.id = r.user_id
+    where r.hike_type = 'hike'
+      and r.bucket = 'loved'
+      and not exists (
+        select 1 from public.trail_rankings mine
+        where mine.user_id = auth.uid() and mine.trail_id = r.trail_id and mine.hike_type = 'hike'
+      )
+  )
+  select t.id, t.name, t.region, count(*)::integer,
+         (array_agg(loved.display_name order by loved.score desc))[1:2]
+  from loved
+  join public.trails t on t.id = loved.trail_id
+  where public.can_read_trail(t.id)
+  group by t.id, t.name, t.region
+  order by count(*) desc, max(loved.score) desc, t.name
+  limit least(greatest(coalesce(max_rows, 10), 1), 50);
+$$;
+
+create or replace function public.trail_people_rankings(trail uuid)
+returns table (
+  person_id uuid, username text, display_name text, bucket text, score numeric,
+  difficulty smallint, is_friend boolean, ranked_at timestamptz
+)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select r.user_id, pr.username, pr.display_name, r.bucket, r.score, r.difficulty, true, r.updated_at
+  from public.trail_rankings r
+  join public.profiles pr on pr.id = r.user_id
+  where auth.uid() is not null
+    and r.trail_id = trail
+    and r.hike_type = 'hike'
+    and r.user_id <> auth.uid()
+    and public.sees_rankings(r.user_id)
+  order by r.score desc, r.updated_at desc
+  limit 50;
 $$;
 
 -- ---------------------------------------------------------------------------
