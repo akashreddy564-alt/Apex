@@ -11,7 +11,6 @@ import { GamePostCard } from '@/components/feed/GamePostCard';
 import { PostCard } from '@/components/feed/PostCard';
 import { NotificationAsk } from '@/components/habit/NotificationAsk';
 import { TrailWordsCard } from '@/components/social/TrailWordsCard';
-import { TrailWordsTimesCard } from '@/components/social/TrailWordsTimesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { useMyFollowing } from '@/hooks/useFollows';
@@ -274,7 +273,6 @@ function Feed() {
               Following
             </Text>
           ) : null}
-          <TrailWordsTimesCard />
         </View>
       }
       ListEmptyComponent={empty}

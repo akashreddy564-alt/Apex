@@ -36,6 +36,7 @@ $$;
 -- ---------------------------------------------------------------------------
 insert into public.follows (follower_id, followee_id)
 select f.requester_id, f.addressee_id from public.friendships f
+where f.status in ('pending', 'accepted')
 on conflict do nothing;
 
 insert into public.follows (follower_id, followee_id)
@@ -50,6 +51,10 @@ security definer
 set search_path = public
 as $$
 begin
+  -- Only someone who asked to connect follows; any other status adds nothing.
+  if new.status not in ('pending', 'accepted') then
+    return new;
+  end if;
   insert into public.follows (follower_id, followee_id)
   values (new.requester_id, new.addressee_id)
   on conflict do nothing;
