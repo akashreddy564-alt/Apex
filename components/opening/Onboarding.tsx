@@ -362,7 +362,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </PressScale>
         ) : (
           <View style={{ width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' }}>
-            <AppMark size={26} />
+            <AppMark size={30} />
           </View>
         )}
         <Progress index={index} />

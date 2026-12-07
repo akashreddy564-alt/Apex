@@ -11,6 +11,7 @@ import { withAlpha } from '@/theme/color';
 import { GroupsSection } from '@/components/groups/GroupsSection';
 import { FriendsBoard } from '@/components/social/FriendsBoard';
 import { OrganizationsSection } from '@/components/social/OrganizationsSection';
+import { PeopleYouMayKnow } from '@/components/social/PeopleYouMayKnow';
 import { Avatar } from '@/components/social/Avatar';
 import { SignInGate } from '@/components/social/SignInGate';
 import { ChallengesCard } from '@/components/home/ChallengesCard';
@@ -87,6 +88,9 @@ function FriendsSection() {
           Follow the people you hike with. Their hikes and ranked lists show up on Home.
         </Text>
       ) : null}
+
+      {/* Beli-style: people your follows follow, and people who follow you. */}
+      <PeopleYouMayKnow />
 
       {/* School and work up top: it's what makes Social yours. */}
       <OrganizationsSection />

@@ -6,8 +6,7 @@ import { Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { PressScale } from '@/components/motion';
-import { HERO_PHOTOS } from '@/data/heroPhotos';
-import { HERO_PLACES } from '@/data/heroPlaces';
+import { LANDMARK_PHOTOS } from '@/data/landmarkPhotos';
 import { useColors } from '@/hooks/useColors';
 import { useDailyGame } from '@/hooks/useDaily';
 import { puzzleNumber } from '@/lib/daily/date';
@@ -18,14 +17,13 @@ import { fonts, numericStyle } from '@/theme/tokens';
 const CREAM = '#F4F1EA';
 const INK = '#151816';
 
-/** Today's backdrop: one of the opening-screen places, a different one each day. */
+/** Today's backdrop: one of 265 natural landmarks, a different one each day. */
 function placeFor(date: string) {
-  const places = HERO_PLACES.filter((p) => HERO_PHOTOS[p.id]);
-  return places[hashDate(`trailwords-photo:${date}`) % places.length]!;
+  return LANDMARK_PHOTOS[hashDate(`trailwords-photo:${date}`) % LANDMARK_PHOTOS.length]!;
 }
 
 /**
- * Home's daily game: a wide photo banner (a new mountain every day) with the
+ * Home's daily game: a wide photo banner (a new landmark every day) with the
  * puzzle number, one dot per hidden word, and Play.
  */
 export function TrailWordsCard() {
@@ -54,7 +52,8 @@ export function TrailWordsCard() {
       onPress={() => router.push('/trailwords')}
       style={{ marginHorizontal: 16, marginTop: 12, height: 168, borderRadius: 20, overflow: 'hidden', backgroundColor: c.raised }}
     >
-      <Image source={HERO_PHOTOS[place.id]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" transition={300} accessible={false} />
+      <Image source={{ uri: place.url }}
+        cachePolicy="disk" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} contentFit="cover" transition={300} accessible={false} />
       {/* A smooth dark wash, darker top and bottom, so the type reads on any photo. */}
       <Svg style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} width="100%" height="100%" preserveAspectRatio="none">
         <Defs>
