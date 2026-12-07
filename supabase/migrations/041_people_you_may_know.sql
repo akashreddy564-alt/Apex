@@ -50,11 +50,11 @@ as $$
     pr.avatar_path,
     (select count(distinct v.through)::integer from via v where v.id = pr.id),
     array(
-      select tp.display_name
+      select coalesce(nullif(tp.display_name, ''), tp.username)
       from via v
       join public.profiles tp on tp.id = v.through
       where v.id = pr.id
-      order by tp.display_name
+      order by 1
       limit 2
     ),
     exists (select 1 from public.follows f, me where f.follower_id = pr.id and f.followee_id = me.uid)

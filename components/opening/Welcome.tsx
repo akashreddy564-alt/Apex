@@ -17,7 +17,8 @@ const SUN = '#FFF1D2';
 const FAR = '#D8977A';
 const MID = '#B66A47';
 const NEAR = '#94552A';
-const SNOW = '#FBF4EA';
+// Sun catching the summit's edge.
+const RIM = '#C27A4A';
 
 /**
  * The very first screen: a sunset range, Apex's goat climbing up over the
@@ -55,7 +56,6 @@ export function Welcome({ onStart }: { onStart: () => void }) {
         </Svg>
         <Svg width={W} height={H} style={{ position: 'absolute' }} pointerEvents="none">
           <Path d={`M0 ${H} L0 ${H * 0.9} L${peakX - W * 0.34} ${H * 0.74} L${peakX} ${peakY} L${peakX + W * 0.38} ${H * 0.8} L${W} ${H * 0.86} L${W} ${H}Z`} fill={NEAR} />
-          <Path d={`M${peakX - W * 0.1} ${peakY + H * 0.055} L${peakX} ${peakY} L${peakX + W * 0.11} ${peakY + H * 0.06} L${peakX + W * 0.05} ${peakY + H * 0.045} L${peakX} ${peakY + H * 0.07} L${peakX - W * 0.045} ${peakY + H * 0.045}Z`} fill={SNOW} />
           {/* Fades the range into the page. */}
           <Defs>
             <LinearGradient id="welcome-fade" x1="0" y1="0" x2="0" y2="1">
@@ -75,9 +75,13 @@ export function Welcome({ onStart }: { onStart: () => void }) {
             d={`M0 ${H} L0 ${peakY + goat * 0.62} C${W * 0.14} ${peakY + goat * 0.5} ${peakX - goat * 0.42} ${peakY + goat * 0.14} ${peakX} ${peakY + goat * 0.1} C${peakX + goat * 0.42} ${peakY + goat * 0.14} ${W * 0.86} ${peakY + goat * 0.52} ${W} ${peakY + goat * 0.66} L${W} ${H}Z`}
             fill={NEAR}
           />
+          {/* Sunlit rim along the summit instead of snow, so the white goat stands out against warm rock. */}
           <Path
-            d={`M${peakX - goat * 0.34} ${peakY + goat * 0.16} C${peakX - goat * 0.2} ${peakY + goat * 0.1} ${peakX + goat * 0.2} ${peakY + goat * 0.1} ${peakX + goat * 0.36} ${peakY + goat * 0.17} L${peakX + goat * 0.24} ${peakY + goat * 0.2} L${peakX + goat * 0.12} ${peakY + goat * 0.16} L${peakX} ${peakY + goat * 0.21} L${peakX - goat * 0.12} ${peakY + goat * 0.15} L${peakX - goat * 0.22} ${peakY + goat * 0.2}Z`}
-            fill={SNOW}
+            d={`M0 ${peakY + goat * 0.62} C${W * 0.14} ${peakY + goat * 0.5} ${peakX - goat * 0.42} ${peakY + goat * 0.14} ${peakX} ${peakY + goat * 0.1} C${peakX + goat * 0.42} ${peakY + goat * 0.14} ${W * 0.86} ${peakY + goat * 0.52} ${W} ${peakY + goat * 0.66}`}
+            stroke={RIM}
+            strokeWidth={Math.max(3, goat * 0.02)}
+            strokeLinecap="round"
+            fill="none"
           />
           <Rect x={0} y={H * 0.86} width={W} height={H * 0.14 + 1} fill="url(#welcome-fade)" />
         </Svg>
