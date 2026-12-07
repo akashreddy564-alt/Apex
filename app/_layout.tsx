@@ -215,7 +215,7 @@ export default function RootLayout() {
               <Stack.Screen name="blocked" options={{ title: 'Blocked people', headerBackTitle: 'Settings' }} />
               <Stack.Screen name="goal" options={{ title: 'Weekly goal', headerBackTitle: 'Back' }} />
               <Stack.Screen name="peakline" options={{ title: 'Peak Line', headerBackTitle: 'Home' }} />
-              <Stack.Screen name="trailwords" options={{ title: 'Trail Words', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="trailwords" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
               <Stack.Screen name="trailwords-archive" options={{ title: 'Past grids', headerBackTitle: 'Back' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen

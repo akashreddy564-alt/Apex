@@ -12,6 +12,7 @@ import { NotificationAsk } from '@/components/habit/NotificationAsk';
 import { TrailWordsCard } from '@/components/social/TrailWordsCard';
 import { TrailWordsTimesCard } from '@/components/social/TrailWordsTimesCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
+import { Wordmark } from '@/components/brand/Wordmark';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { WeekHero } from '@/components/home/WeekHero';
@@ -56,9 +57,7 @@ function Header() {
   const { profile } = useMyProfile();
   return (
     <View className="flex-row items-center px-4">
-      <View className="flex-row items-center gap-3">
-        <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 22, letterSpacing: -0.4 }}>apex</Text>
-      </View>
+      <Wordmark />
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Search trails"
@@ -94,7 +93,7 @@ function Header() {
           className="ml-1 items-center justify-center active:opacity-70"
           style={{ minHeight: 48, minWidth: 48 }}
         >
-          <Avatar name={profile.display_name} size={30} />
+          <Avatar name={profile.display_name} size={30} path={profile.avatar_path} />
         </Pressable>
       ) : null}
     </View>

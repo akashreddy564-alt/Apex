@@ -137,7 +137,7 @@ describe('who invited you', () => {
   });
 });
 
-describe('Trail Words archive', () => {
+describe('Switchback archive', () => {
   it('lists past days, newest first, from yesterday', () => {
     assert.deepEqual(archiveDays('2026-03-02', 3), ['2026-03-01', '2026-02-28', '2026-02-27']);
   });

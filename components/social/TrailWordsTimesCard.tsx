@@ -28,13 +28,13 @@ export function TrailWordsTimesCard() {
     <PressScale
       to={0.985}
       accessibilityRole="button"
-      accessibilityLabel={`Trail Words number ${puzzleNumber(day)}: ${results.length} shared times. Open the game.`}
+      accessibilityLabel={`Switchback number ${puzzleNumber(day)}: ${results.length} shared times. Open the game.`}
       onPress={() => router.push('/trailwords')}
       style={{ ...cardStyle(c), marginHorizontal: 16, marginTop: 12 }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
         <Text style={{ flex: 1, color: c.climb, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.4 }}>
-          TRAIL WORDS #{puzzleNumber(day)} · TODAY’S TIMES
+          SWITCHBACK #{puzzleNumber(day)} · TODAY’S TIMES
         </Text>
         <ChevronRight size={16} color={c.fgMuted} />
       </View>

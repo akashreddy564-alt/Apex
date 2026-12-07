@@ -49,7 +49,7 @@ export function Welcome({ onStart }: { onStart: () => void }) {
             </LinearGradient>
           </Defs>
           <Rect x={0} y={0} width={W} height={H} fill="url(#welcome-sky)" />
-          <Circle cx={W * 0.74} cy={H * 0.42} r={W * 0.16} fill={SUN} opacity={0.9} />
+          <Circle cx={W * 0.84} cy={H * 0.26} r={W * 0.12} fill={SUN} opacity={0.9} />
           <Path d={`M0 ${H * 0.62} L${W * 0.16} ${H * 0.46} L${W * 0.3} ${H * 0.56} L${W * 0.86} ${H * 0.4} L${W} ${H * 0.5} L${W} ${H} L0 ${H}Z`} fill={FAR} />
           <Path d={`M0 ${H * 0.74} L${W * 0.22} ${H * 0.62} L${W * 0.36} ${H * 0.7} L${W * 0.72} ${H * 0.6} L${W} ${H * 0.72} L${W} ${H} L0 ${H}Z`} fill={MID} />
         </Svg>
@@ -81,20 +81,24 @@ export function Welcome({ onStart }: { onStart: () => void }) {
           />
           <Rect x={0} y={H * 0.86} width={W} height={H * 0.14 + 1} fill="url(#welcome-fade)" />
         </Svg>
-        {/* Speech bubble, once the goat is up: up and left of its head, away from the sun, its tail pointing down at the goat. */}
+        {/* Speech bubble, once the goat is up: beside its face on the side away from the sun, the tail pointing at its mouth. */}
         <Animated.View
           entering={reduceMotion ? FadeIn.duration(1) : FadeIn.delay(1300).duration(300)}
           style={{
             position: 'absolute',
-            top: Math.max(insets.top + 12, peakY - goat * 0.9),
-            right: W - peakX + goat * 0.1,
-            alignItems: 'flex-end',
+            top: peakY - goat * 0.34,
+            // Kept on screen: on narrow phones the line wraps rather than running off the edge.
+            left: 10,
+            right: W - (peakX - goat * 0.33),
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
           }}
         >
-          <View style={{ backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 }}>
+          <View style={{ flexShrink: 1, backgroundColor: '#FFFFFF', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 8 }}>
             <Text style={{ color: '#1C211E', fontFamily: fonts.uiSemibold, fontSize: 14 }}>Hey, trail friend!</Text>
           </View>
-          <View style={{ width: 12, height: 12, backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }], marginTop: -7, marginRight: 16 }} />
+          <View style={{ width: 12, height: 12, backgroundColor: '#FFFFFF', transform: [{ rotate: '45deg' }], marginLeft: -7 }} />
         </Animated.View>
       </View>
 

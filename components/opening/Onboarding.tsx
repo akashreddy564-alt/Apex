@@ -1,4 +1,6 @@
-import { Check, Mountain } from 'lucide-react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
+import { Check, MapPin, Mountain } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -219,6 +221,45 @@ function InterestsStep() {
   );
 }
 
+/** Same key the Log tab's location explainer uses, so it isn't asked twice. */
+const LOCATION_EXPLAINER_KEY = 'apex-location-explainer-accepted';
+
+/** Asks for location once; whatever the answer, onboarding moves on. */
+async function askForLocation(): Promise<boolean> {
+  await AsyncStorage.setItem(LOCATION_EXPLAINER_KEY, '1').catch(() => {});
+  const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
+  return permission?.granted === true;
+}
+
+function LocationStep() {
+  const c = useColors();
+  return (
+    <View style={{ gap: 24 }}>
+      <Title
+        eyebrow="NEAR YOU"
+        title="Find trails around you"
+        body="Apex uses your location to show popular trails nearby and to record your route. Only while you’re using the app."
+      />
+      <View style={{ gap: 12 }}>
+        {[
+          ['Popular trails near you', 'The trails other Apex hikers love, close to home.'],
+          ['Your route, mile by mile', 'Every switchback and foot of climb, even with no signal.'],
+        ].map(([title, hint]) => (
+          <View key={title} style={{ flexDirection: 'row', gap: 14, alignItems: 'center', padding: 16, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised }}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(c.climb, 0.12) }}>
+              <MapPin size={19} strokeWidth={1.9} color={c.climb} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{title}</Text>
+              <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>{hint}</Text>
+            </View>
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 function AccountStep() {
   return (
     <View style={{ gap: 8 }}>
@@ -377,6 +418,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {step === 'distance' ? <DistanceStep /> : null}
           {step === 'goal' ? <GoalStep choice={goalChoice} /> : null}
           {step === 'interests' ? <InterestsStep /> : null}
+          {step === 'location' ? <LocationStep /> : null}
           {step === 'account' ? <AccountStep /> : null}
         </Animated.View>
       </ScrollView>
@@ -396,6 +438,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       >
         {step === 'account' ? (
           <SecondaryButton label="Not now" onPress={finish} />
+        ) : step === 'location' ? (
+          <PrimaryButton
+            label="Allow location"
+            onPress={() => {
+              void askForLocation().then((granted) => {
+                if (granted) haptics.success();
+                next();
+              });
+            }}
+          />
         ) : (
           <PrimaryButton label={step === 'interests' && interests.length === 0 ? 'Not sure yet' : 'Continue'} disabled={!canContinue} onPress={next} />
         )}

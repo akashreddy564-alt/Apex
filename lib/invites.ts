@@ -39,7 +39,7 @@ export interface Reward {
 export const REWARDS: readonly Reward[] = [
   { id: 'topo', friends: 1, name: 'Topo flyovers', detail: 'Fly your hike over a trail map.' },
   { id: 'dusk', friends: 3, name: 'Dusk and Night flyovers', detail: 'Golden hour and starlight over your route.' },
-  { id: 'archive', friends: 5, name: 'Trail Words archive', detail: 'Play any past day’s grid.' },
+  { id: 'archive', friends: 5, name: 'Switchback archive', detail: 'Play any past day’s grid.' },
 ];
 
 export interface InviteProgress {
@@ -91,7 +91,7 @@ export function progressLine(p: InviteProgress): { headline: string; detail: str
   if (!next) {
     return {
       headline: `${p.counted} friends hiked · everything unlocked`,
-      detail: `Topo, Dusk and Night flyovers and the Trail Words archive are yours.${waiting}`,
+      detail: `Topo, Dusk and Night flyovers and the Switchback archive are yours.${waiting}`,
     };
   }
   const friends = next.friends === 1 ? 'friend' : 'friends';
@@ -199,7 +199,7 @@ export function parseClaimResult(raw: unknown): ClaimResult {
 }
 
 // ---------------------------------------------------------------------------
-// Trail Words archive
+// Switchback archive
 // ---------------------------------------------------------------------------
 
 /** Trail Words started here; the archive goes no further back. */

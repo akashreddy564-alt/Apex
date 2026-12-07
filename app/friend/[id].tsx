@@ -1,6 +1,7 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Lock, Mountain } from 'lucide-react-native';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 
 import { PostCard } from '@/components/feed/PostCard';
 import { Skeleton } from '@/components/motion';
@@ -15,13 +16,44 @@ import { useFollowCounts } from '@/hooks/useFollows';
 import { useFriendships, usePerson } from '@/hooks/useFriends';
 import { useMyRankedTrails } from '@/hooks/useMyRankedTrails';
 import type { FeedPost } from '@/lib/feed';
-import { fonts } from '@/theme/tokens';
+import { cardStyle, fonts } from '@/theme/tokens';
+import { withAlpha } from '@/theme/color';
+import { TopoHeader } from '@/components/motion/TopoHeader';
+import { PersonTrophyCase } from '@/components/profile/Trophies';
+import { ShareProfileButton } from '@/components/profile/ShareProfileButton';
 import { FirstAscentBadge } from '@/components/profile/FirstAscentBadge';
 import { OrgLabel } from '@/components/profile/OrgLabel';
 import { RankedList } from '@/components/profile/RankedList';
 import { TasteLine } from '@/components/profile/TasteLine';
 import { Segmented } from '@/components/social/Segmented';
 import { usePersonRankings, useTasteMatch } from '@/hooks/useRankLists';
+
+/** A designed empty box: a mark, a line, and what will fill it. */
+function EmptyShelf({ title, body, locked = false }: { title: string; body: string; locked?: boolean }) {
+  const c = useColors();
+  const Icon = locked ? Lock : Mountain;
+  return (
+    <View
+      style={{
+        marginTop: 12,
+        alignItems: 'center',
+        paddingVertical: 26,
+        paddingHorizontal: 18,
+        borderRadius: 16,
+        borderWidth: 1,
+        borderStyle: 'dashed',
+        borderColor: withAlpha(c.climb, 0.3),
+        backgroundColor: withAlpha(c.climb, 0.05),
+      }}
+    >
+      <View style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: withAlpha(c.climb, 0.12) }}>
+        <Icon size={22} strokeWidth={1.8} color={c.climb} />
+      </View>
+      <Text style={{ marginTop: 12, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15, textAlign: 'center' }}>{title}</Text>
+      <Text style={{ marginTop: 4, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, lineHeight: 19, textAlign: 'center' }}>{body}</Text>
+    </View>
+  );
+}
 
 /** Their ranked hikes, newest first. Friends and yourself only. */
 function TheirHikes({ id, name, posts, loading, error, onMore }: {
@@ -38,7 +70,7 @@ function TheirHikes({ id, name, posts, loading, error, onMore }: {
   const mine = useMyRankedTrails();
   const first = name.split(/\s+/)[0];
   return (
-    <View className="mt-5 self-stretch" accessibilityLabel={`${first}’s hikes`}>
+    <View className="mt-2 self-stretch" accessibilityLabel={`${first}’s hikes`}>
       {loading ? (
         <View className="mt-3">
           <Skeleton shape="row" count={3} />
@@ -46,9 +78,7 @@ function TheirHikes({ id, name, posts, loading, error, onMore }: {
       ) : null}
       {error ? <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 8 }}>{error}</Text> : null}
       {!loading && !error && posts.length === 0 ? (
-        <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 8 }}>
-          {first} hasn’t ranked a hike yet. Their hikes show up here and on Home once they do.
-        </Text>
+        <EmptyShelf title="No hikes yet" body={`${first}’s hikes land here, and on your Home, once they head out.`} />
       ) : null}
       {posts.map((post, index) => (
         <View key={post.id} className={index === 0 ? 'mt-4' : 'mt-4 border-t border-raised pt-5'}>
@@ -119,6 +149,13 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
 
   return (
     <View className="items-center pt-6">
+      {relation !== 'self' ? (
+        <Stack.Screen
+          options={{
+            headerRight: () => <ShareProfileButton personId={person.id} username={person.username} name={person.display_name} self={false} />,
+          }}
+        />
+      ) : null}
       <ProfileAvatar personId={person.id} name={person.display_name} path={person.avatar_path} self={relation === 'self'} />
       {/* The First Ascent tag sits right beside the name (first 100 hikers only). */}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 10, rowGap: 6, marginTop: 16 }}>
@@ -181,22 +218,25 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
       ) : null}
       {afterHeader ? <View style={{ alignSelf: 'stretch', marginHorizontal: -20 }}>{afterHeader}</View> : null}
       {relation !== 'self' ? (
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => safety({ person: person.id, name: person.display_name })}
-          hitSlop={10}
-          className="mt-10 active:opacity-60"
-        >
-          <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>Report or block</Text>
-        </Pressable>
+        <View style={{ alignSelf: 'stretch', marginHorizontal: -20 }}>
+          <PersonTrophyCase firstName={first} />
+        </View>
       ) : null}
-      {canSee && !canSeeList ? (
-        <Text style={{ marginTop: 24, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, textAlign: 'center' }}>
-          Their ranked list shows once you follow each other.
-        </Text>
-      ) : null}
+      <View style={[cardStyle(c), { alignSelf: 'stretch', marginTop: 24 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
+          <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>{relation === 'self' ? 'Your hikes' : `${first}’s hikes`}</Text>
+          {canSeeList && list.data.length > 0 ? (
+            <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{list.data.length} ranked</Text>
+          ) : null}
+        </View>
+        {!canSee ? (
+          <EmptyShelf locked title={`Follow ${first} to see their hikes`} body="Their ranked list, flyovers and every hike they log show up here." />
+        ) : null}
+        {canSee && !canSeeList ? (
+          <Text style={{ marginTop: 10, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>Their ranked list shows once you follow each other.</Text>
+        ) : null}
       {canSeeList ? (
-        <View className="mt-8 self-stretch">
+        <View className="mt-4 self-stretch">
           <Segmented
             options={[
               { value: 'list', label: list.data.length > 0 ? `List · ${list.data.length}` : 'List' },
@@ -214,9 +254,10 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
             <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 }}>{list.error}</Text>
           ) : null}
           {!list.loading && !list.error && list.data.length === 0 ? (
-            <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>
-              {relation === 'self' ? 'You haven’t ranked a trail yet. Log a hike and it lands here.' : `${first} hasn’t ranked a trail yet.`}
-            </Text>
+            <EmptyShelf
+              title="No ranked trails yet"
+              body={relation === 'self' ? 'Log a hike and it lands here, in order.' : `${first}’s list of every trail, best to worst, fills in as they hike.`}
+            />
           ) : null}
           {list.data.length > 0 ? (
             <RankedList rows={list.data} firstName={first} self={relation === 'self'} />
@@ -240,6 +281,17 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
           </Text>
         </Pressable>
       ) : null}
+      </View>
+      {relation !== 'self' ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => safety({ person: person.id, name: person.display_name })}
+          hitSlop={10}
+          className="mt-10 active:opacity-60"
+        >
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>Report or block</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -247,8 +299,12 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
 /** Someone's page. Invite links and QR codes open here (apex://friend/<id>). */
 export default function FriendScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const c = useColors();
+  const { width } = useWindowDimensions();
   return (
     <ScrollView className="flex-1 bg-bg" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
+      {/* The same topo lines as your own Profile, drawn from their id so each page has its own. */}
+      <TopoHeader seed={`person-${id ?? ''}`} width={width} height={300} top={-40} color={withAlpha(c.climb, 0.28)} />
       <SignInGate why="add friends">{() => (id ? <PersonPage id={id} /> : null)}</SignInGate>
     </ScrollView>
   );

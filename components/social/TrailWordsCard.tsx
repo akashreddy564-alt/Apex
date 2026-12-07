@@ -50,7 +50,7 @@ export function TrailWordsCard() {
     <PressScale
       to={0.985}
       accessibilityRole="button"
-      accessibilityLabel={`Play Trail Words number ${n}. ${line}. ${game.streak} day streak.`}
+      accessibilityLabel={`Play Switchback number ${n}. ${line}. ${game.streak} day streak.`}
       onPress={() => router.push('/trailwords')}
       style={{ marginHorizontal: 16, marginTop: 12, height: 168, borderRadius: 20, overflow: 'hidden', backgroundColor: c.raised }}
     >
@@ -80,7 +80,7 @@ export function TrailWordsCard() {
         </View>
         <View>
           <Text numberOfLines={1} style={{ color: CREAM, fontFamily: fonts.displayExtraBold, fontSize: 22, lineHeight: 26 }}>
-            Play Trail Words #{n}
+            Play Switchback #{n}
           </Text>
           <Text style={{ color: 'rgba(244,241,234,0.82)', fontFamily: fonts.ui, fontSize: 13, marginTop: 3 }}>{line}</Text>
           <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
