@@ -164,9 +164,10 @@ it('keeps an already ranked trail out of the ranking steps', () => {
 it('shows an empty batch, a rating gate, and undo', () => {
   const trail = useTrailCache.getState().trails[1]!;
   let model!: PastBacklogModel;
+  const commit = jest.fn();
   function SheetHarness() {
     model = usePastBacklog();
-    return <PastBacklogSheet visible trails={useTrailCache.getState().trails} model={model} onClose={jest.fn()} onCommit={jest.fn()} onDetailed={jest.fn()} />;
+    return <PastBacklogSheet visible trails={useTrailCache.getState().trails} model={model} onClose={jest.fn()} onCommit={commit} onDetailed={jest.fn()} />;
   }
   let tree!: ReturnType<typeof create>;
   act(() => {
@@ -179,7 +180,13 @@ it('shows an empty batch, a rating gate, and undo', () => {
 
   act(() => model.onAddTrail(trail.id));
   expect(labels()).toContain('Rate each hike');
-  expect(tree.root.findByProps({ accessibilityLabel: 'Rate each hike' }).props.accessibilityState.disabled).toBe(true);
+  // Still a gate: pressing points at the unrated hike instead of saving.
+  act(() => {
+    tree.root.findByProps({ accessibilityLabel: 'Rate each hike' }).props.onPress();
+  });
+  expect(model.items).toHaveLength(1);
+  expect(labels()).toContain(`${trail.name} needs a rating`);
+  expect(commit).not.toHaveBeenCalled();
 
   act(() => model.onBucket(model.items[0]!.key, 'loved'));
   expect(labels()).toContain('Rank hike');
@@ -195,4 +202,71 @@ it('shows an empty batch, a rating gate, and undo', () => {
     tree.root.findByProps({ accessibilityLabel: `Undo remove ${trail.name}` }).props.onPress();
   });
   expect(model.items.map((item) => item.trailId)).toEqual([trail.id]);
+});
+
+it('never leaves the button dead: with one past hike ranked, the next hike can be flagged, rated and ranked', () => {
+  const [first, second] = useTrailCache.getState().trails;
+  // The first past hike is already ranked.
+  useRankingStore.setState({
+    rankings: [
+      {
+        id: 'r1',
+        user_id: 'me',
+        trail_id: first!.id,
+        hike_type: 'hike',
+        bucket: 'loved',
+        position: 'a0',
+        comparison_count: 0,
+        score: 10,
+        updated_at: '',
+        difficulty: null,
+      },
+    ],
+    comparisons: [],
+  });
+  let model!: PastBacklogModel;
+  let ranking!: UseTrailComparisonResult;
+  const onCommit = jest.fn(() => {
+    // What the Log screen does: save the batch, then start ranking its first step.
+    const result = model.commit({
+      logPast: (draft) => buildPastHikeLog(draft),
+      addTrail: () => undefined,
+      pushTrail: () => undefined,
+      pushLog: () => undefined,
+    });
+    const step = result.steps[0];
+    if (step) ranking.start(step.trailId, step.logId, step.bucket);
+  });
+  function SheetHarness() {
+    model = usePastBacklog();
+    ranking = useTrailComparison();
+    return <PastBacklogSheet visible trails={useTrailCache.getState().trails} model={model} onClose={jest.fn()} onCommit={onCommit} onDetailed={jest.fn()} />;
+  }
+  let tree!: ReturnType<typeof create>;
+  act(() => {
+    tree = create(<SheetHarness />);
+    mounted.push(tree);
+  });
+
+  act(() => model.onAddTrail(second!.id));
+  const rate = tree.root.findByProps({ accessibilityLabel: 'Rate each hike' });
+  // Not a dead button: on a phone the rating chips can sit under the keyboard or the date picker.
+  expect(rate.props.accessibilityState.disabled).toBe(false);
+  act(() => {
+    rate.props.onPress();
+  });
+  expect(onCommit).not.toHaveBeenCalled();
+  expect(tree.root.findAll((node) => node.props.accessibilityLabel === `${second!.name} needs a rating`).length).toBeGreaterThan(0);
+
+  act(() => model.onBucket(model.items[0]!.key, 'loved'));
+  expect(tree.root.findAll((node) => node.props.accessibilityLabel === `${second!.name} needs a rating`)).toHaveLength(0);
+  const rank = tree.root.findByProps({ accessibilityLabel: 'Rank hike' });
+  expect(rank.props.accessibilityState.disabled).toBe(false);
+  act(() => {
+    rank.props.onPress();
+  });
+  expect(onCommit).toHaveBeenCalledTimes(1);
+  expect(ranking.phase).toBe('compare');
+  expect(ranking.trailId).toBe(second!.id);
+  expect(ranking.round?.opponent.id).toBe(first!.id);
 });
