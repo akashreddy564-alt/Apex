@@ -32,3 +32,37 @@ describe('applyFinish', () => {
     assert.deepEqual(parseRecord(null), emptyRecord());
   });
 });
+
+describe('a normal daily streak', () => {
+  it('counts consecutive days, breaks on a miss, and keeps the best run', () => {
+    let r = emptyRecord();
+    r = applyFinish(r, '2026-12-01', 60, 'low');
+    r = applyFinish(r, '2026-12-02', 50, 'low');
+    r = applyFinish(r, '2026-12-03', 40, 'low');
+    assert.equal(visibleStreak(r, '2026-12-03'), 3);
+    // Not played yet today: yesterday's streak still shows, ready to extend.
+    assert.equal(visibleStreak(r, '2026-12-04'), 3);
+    // A whole day missed: back to 0 until the next solve.
+    assert.equal(visibleStreak(r, '2026-12-05'), 0);
+    r = applyFinish(r, '2026-12-05', 30, 'low');
+    assert.equal(visibleStreak(r, '2026-12-05'), 1);
+    assert.equal(r.maxStreak, 3);
+  });
+
+  it('counts a day once: replaying today or an old grid never moves it', () => {
+    let r = applyFinish(emptyRecord(), '2026-12-01', 60, 'low');
+    r = applyFinish(r, '2026-12-02', 50, 'low');
+    r = applyFinish(r, '2026-12-02', 20, 'low');
+    assert.equal(r.currentStreak, 2);
+    assert.equal(r.days['2026-12-02'], 20);
+    r = applyFinish(r, '2026-11-20', 10, 'low');
+    assert.equal(r.currentStreak, 2);
+    assert.equal(r.lastSolved, '2026-12-02');
+  });
+
+  it('runs across a month end', () => {
+    let r = applyFinish(emptyRecord(), '2026-11-30', 60, 'low');
+    r = applyFinish(r, '2026-12-01', 60, 'low');
+    assert.equal(visibleStreak(r, '2026-12-01'), 2);
+  });
+});

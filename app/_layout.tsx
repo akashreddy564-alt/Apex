@@ -213,7 +213,11 @@ export default function RootLayout() {
               <Stack.Screen name="add-friends" options={{ title: 'Find hikers', headerBackTitle: 'Social' }} />
               <Stack.Screen name="friend-requests" options={{ title: 'Friend requests', headerBackTitle: 'Social' }} />
               {/* Photo pagers swipe sideways on these two; back is the edge swipe. */}
-              <Stack.Screen name="friend/[id]" options={{ title: '', headerBackTitle: 'Back', fullScreenGestureEnabled: false }} />
+              <Stack.Screen
+                name="friend/[id]"
+                // See-through, so the profile's topo lines reach the top of the screen.
+                options={{ title: '', headerBackTitle: 'Back', headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, fullScreenGestureEnabled: false }}
+              />
               <Stack.Screen name="follows/[id]" options={{ title: 'People', headerBackTitle: 'Back' }} />
               <Stack.Screen name="post/[id]" options={{ title: 'Hike', headerBackTitle: 'Home', fullScreenGestureEnabled: false }} />
               <Stack.Screen name="create-group" options={{ title: 'New group', headerBackTitle: 'Social' }} />

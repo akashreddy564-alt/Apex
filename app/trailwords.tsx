@@ -63,6 +63,19 @@ export default function TrailWordsScreen() {
   };
   const restored = useRef(false);
 
+  // A new day while open (or back from the background): start the new grid fresh.
+  const shownDay = useRef(day);
+  useEffect(() => {
+    if (shownDay.current === day) return;
+    shownDay.current = day;
+    setFound([]);
+    setSeconds(0);
+    setStarted(false);
+    setAnchor(null);
+    setDrag(null);
+    restored.current = false;
+  }, [day]);
+
   // Pick up where they left off today.
   useEffect(() => {
     if (!game.ready || deciding || restored.current) return;

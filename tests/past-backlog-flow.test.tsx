@@ -7,6 +7,8 @@ import { buildPastHikeLog } from '@/lib/pastHike';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 
+jest.mock('expo-router', () => ({ useFocusEffect: jest.fn(), useRouter: () => ({ push: jest.fn() }) }));
+
 jest.mock('@/lib/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
 jest.mock('@/lib/remoteSync', () => ({
   pushRankings: jest.fn(async () => undefined),

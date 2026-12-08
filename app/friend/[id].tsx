@@ -1,6 +1,9 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { HeaderHeightContext } from 'expo-router/build/react-navigation/elements';
+import { useContext, useState, type ReactNode } from 'react';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 
 import { GoatSays } from '@/components/brand/GoatSays';
 import { PostCard } from '@/components/feed/PostCard';
@@ -133,7 +136,7 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
       {relation !== 'self' ? (
         <Stack.Screen
           options={{
-            headerRight: () => <ShareProfileButton personId={person.id} username={person.username} name={person.display_name} self={false} />,
+            headerRight: () => <ShareProfileButton personId={person.id} username={person.username} name={person.display_name} self={false} inHeader />,
           }}
         />
       ) : null}
@@ -267,11 +270,24 @@ export default function FriendScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
   const { width } = useWindowDimensions();
+  // The header is see-through here (app/_layout), so the topo runs to the top of the screen.
+  // Outside a header (tests), the status bar plus a standard bar.
+  const insets = useContext(SafeAreaInsetsContext);
+  const headerHeight = useContext(HeaderHeightContext) ?? (insets?.top ?? 0) + 44;
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
+    <Animated.ScrollView
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      className="flex-1 bg-bg"
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: headerHeight, paddingBottom: 40 }}
+    >
       {/* The same topo lines as your own Profile, drawn from their id so each page has its own. */}
-      <TopoHeader seed={`person-${id ?? ''}`} width={width} height={300} top={-40} color={withAlpha(c.climb, 0.28)} />
+      <TopoHeader seed={`person-${id ?? ''}`} width={width} height={300 + headerHeight} scrollY={scrollY} color={withAlpha(c.climb, 0.28)} />
       <SignInGate why="add friends">{() => (id ? <PersonPage id={id} /> : null)}</SignInGate>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }

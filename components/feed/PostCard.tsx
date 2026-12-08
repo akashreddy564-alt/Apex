@@ -284,6 +284,8 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
 }
 
 type TapGesture = ReturnType<typeof Gesture.Tap>;
+/** A finger that moves farther than this is a swipe or a scroll, not a tap, so it never opens the post. */
+export const TAP_SLOP = 10;
 const ShieldContext = createContext<TapGesture | null>(null);
 
 /**
@@ -326,6 +328,7 @@ export function DoubleTapLike<P extends { liked: boolean }>({
   const shield = useMemo(() => Gesture.Tap().cancelsTouchesInView(false), []);
   const doubleTap = Gesture.Tap()
     .requireExternalGestureToFail(shield)
+    .maxDistance(TAP_SLOP)
     .numberOfTaps(2)
     .maxDelay(260)
     .runOnJS(true)
@@ -340,6 +343,7 @@ export function DoubleTapLike<P extends { liked: boolean }>({
     });
   const singleTap = Gesture.Tap()
     .requireExternalGestureToFail(shield)
+    .maxDistance(TAP_SLOP)
     .enabled(Boolean(onOpen))
     .runOnJS(true)
     .onEnd((_e, success) => {

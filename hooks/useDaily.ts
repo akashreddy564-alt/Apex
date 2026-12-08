@@ -1,13 +1,39 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { dateKey } from '@/lib/daily/date';
 import { visibleStreak, type GameDraft, type GameId, type ScoreMode } from '@/lib/daily/record';
 import { useDailyHydrated, useDailyStore } from '@/stores/dailyStore';
 
+/** Milliseconds from `now` to the phone's next midnight. */
+export function msToMidnight(now: Date): number {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  return next.getTime() - now.getTime();
+}
+
+/**
+ * Today's date on this phone. Turns over at midnight while the screen is
+ * open, and when the app comes back from the background on a new day (the
+ * screen's focus doesn't fire then), so a streak is never scored against
+ * yesterday's grid.
+ */
 export function useToday(): string {
   const [today, setToday] = useState(() => dateKey(new Date()));
-  useFocusEffect(useCallback(() => setToday(dateKey(new Date())), []));
+  const check = useCallback(() => setToday(dateKey(new Date())), []);
+  useFocusEffect(check);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
+    return () => sub.remove();
+  }, [check]);
+  useEffect(() => {
+    // A second past midnight, so the new date has surely begun.
+    const timer = setTimeout(check, msToMidnight(new Date()) + 1000);
+    return () => clearTimeout(timer);
+  }, [check, today]);
   return today;
 }
 

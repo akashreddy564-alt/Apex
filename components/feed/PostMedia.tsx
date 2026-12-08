@@ -19,6 +19,9 @@ import { usePhotoUri } from '@/hooks/usePhotoUri';
 import { projectPoints } from '@/lib/projectPath';
 import { mapCoverUrl } from '@/lib/trailCover';
 
+/** Same as the post's own: farther than this is a swipe, not a tap. */
+const TAP_SLOP = 10;
+
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 /** Mapbox's static API caps each side at 1280. */
 const MAP_MAX = 1280;
@@ -115,7 +118,9 @@ export function PostMedia({
     transform: [{ scale: 0.6 + burst.value * 0.5 }],
   }));
 
+  // A swipe to the next photo moves the finger; only a still finger is a tap.
   const doubleTap = Gesture.Tap()
+    .maxDistance(TAP_SLOP)
     .numberOfTaps(2)
     .maxDelay(260)
     .enabled(Boolean(onDoubleTap))
@@ -130,6 +135,7 @@ export function PostMedia({
           withSequence(withTiming(1, { duration: 120, easing: Easing.out(Easing.back(2)) }), withTiming(0, { duration: 160 }));
     });
   const singleTap = Gesture.Tap()
+    .maxDistance(TAP_SLOP)
     .enabled(Boolean(onTap))
     .runOnJS(true)
     .onEnd((_event, success) => {

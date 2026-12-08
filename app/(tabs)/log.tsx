@@ -121,7 +121,7 @@ export default function LogScreen() {
   const location = useLiveLocation(tracker.isTracking, tracker.isPaused);
   const params = useLocalSearchParams<{ recording?: string; view?: string }>();
   const router = useRouter();
-  const [view, setView] = useState<LogView>(params.view === 'rankings' ? 'rankings' : 'hikes');
+  const [view, setView] = useState<LogView>(params.view === 'hikes' ? 'hikes' : 'rankings');
 
   useEffect(() => {
     if (params.view === 'rankings' || params.view === 'hikes') setView(params.view);
