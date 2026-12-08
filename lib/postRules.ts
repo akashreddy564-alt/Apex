@@ -98,7 +98,8 @@ export function mapFeedPost(row: Record<string, unknown>): FeedPost | null {
     bucket: row.bucket == null ? null : (row.bucket as Bucket),
     score: num(row.score) ?? 0,
     bucketSize: Math.max(1, num(row.bucket_size) ?? 1),
-    hikedAt: String(row.hiked_at ?? row.posted_at ?? ''),
+    // Null for a hike logged without a day: the card shows no date.
+    hikedAt: row.hiked_at == null ? '' : String(row.hiked_at),
     postedAt: String(row.posted_at ?? ''),
     isPast: row.is_past === true,
     batchCount: Math.max(1, num(row.batch_count) ?? 1),

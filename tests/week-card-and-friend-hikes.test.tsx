@@ -112,7 +112,7 @@ describe('friend page', () => {
     mockTaste = null;
   });
 
-  it('opens on their ranked list: the top ten apart, then the rest from #11', () => {
+  it('opens on their top 3, and only three, with no count on the tab', () => {
     mockRelation = 'friend';
     let tree!: ReactTestRenderer;
     act(() => {
@@ -120,23 +120,12 @@ describe('friend page', () => {
     });
     const all = texts(tree);
     expect(mockRankings).toHaveBeenCalledWith('u2', true);
-    expect(all).toContain('Maya’s best trails');
-    expect(all).toContain('The rest of the list');
-    expect(all).toContain('#11');
-    expect(all).toContain('A private trail');
-    expect(all).toContain('Not hiked yet');
+    expect(all).toContain('Top 3');
+    expect(all).toContain('Maya’s favorite trails');
+    expect(all).not.toContain('The rest of the list');
+    expect(all).not.toContain('#11');
+    expect(all).not.toMatch(/\d+ ranked|List ·/);
     expect(all).not.toContain('post:Lake Serene');
-  });
-
-  it('leaves out the rest of the list with ten or fewer', () => {
-    mockRelation = 'friend';
-    mockRankings.mockReturnValue({ data: rankedRows(10), loading: false, error: null, refetch: jest.fn() });
-    let tree!: ReactTestRenderer;
-    act(() => {
-      tree = create(<FriendScreen />);
-    });
-    expect(texts(tree)).toContain('Top 10');
-    expect(texts(tree)).not.toContain('The rest of the list');
   });
 
   it('shows how much your taste agrees, or only the shared count below four', () => {

@@ -125,7 +125,7 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
   }
 
   const relation = relationTo(person.id);
-  const note = relation !== 'self' && !counts?.iFollow ? `Follow ${person.display_name.split(/\s+/)[0] || person.display_name} to see their hikes and ranked list.` : null;
+  const note = relation !== 'self' && !counts?.iFollow ? `Follow ${person.display_name.split(/\s+/)[0] || person.display_name} to see their hikes and top 3.` : null;
   const first = person.display_name.split(/\s+/)[0] || person.display_name;
 
   return (
@@ -199,18 +199,15 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
       <View style={[cardStyle(c), { alignSelf: 'stretch', marginTop: 24 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>{relation === 'self' ? 'Your hikes' : `${first}’s hikes`}</Text>
-          {canSeeList && list.data.length > 0 ? (
-            <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{list.data.length} ranked</Text>
-          ) : null}
         </View>
         {!canSee ? (
-          <EmptyShelf locked title={`Follow ${first} to see their hikes`} body="Their ranked list, flyovers and every hike they log show up here." />
+          <EmptyShelf locked title={`Follow ${first} to see their hikes`} body="Their top 3, flyovers and every hike they log show up here." />
         ) : null}
       {canSeeList ? (
         <View className="mt-4 self-stretch">
           <Segmented
             options={[
-              { value: 'list', label: list.data.length > 0 ? `List · ${list.data.length}` : 'List' },
+              { value: 'list', label: 'Top 3' },
               { value: 'hikes', label: 'Hikes' },
             ]}
             value={tab}
@@ -226,8 +223,8 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
           ) : null}
           {!list.loading && !list.error && list.data.length === 0 ? (
             <EmptyShelf
-              title="No ranked trails yet"
-              body={relation === 'self' ? 'Log a hike and it lands here, in order.' : `${first}’s list of every trail, best to worst, fills in as they hike.`}
+              title="No favorites yet"
+              body={relation === 'self' ? 'Rank a hike and your top 3 show here.' : `${first}’s top 3 trails show here once they rank a hike.`}
             />
           ) : null}
           {list.data.length > 0 ? (

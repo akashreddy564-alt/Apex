@@ -66,6 +66,7 @@ import {
 } from '@/lib/notificationPermission';
 import { usePendingStart } from '@/stores/pendingStart';
 import { useRankingStore } from '@/stores/rankingStore';
+import { unrankedHikes } from '@/lib/unrankedHikes';
 import { MOCK_USER_ID, useTrailCache } from '@/stores/trailCache';
 import { cardStyle, fonts, numericStyle, tabBarStyle, tabletColumn } from '@/theme/tokens';
 import { withAlpha } from '@/theme/color';
@@ -87,14 +88,10 @@ function hikeClock(totalSeconds: number): string {
 }
 
 /** A batch of past hikes as one post: the most recently hiked leads, the rest ride along. */
-function batchPostOf(logIds: string[]): { primary: string; batch: string[] } | null {
+/** Every hike gets its own post, dated or not, so your Hikes match your Log. */
+function postsOf(logIds: string[]): string[] {
   const { logs } = useTrailCache.getState();
-  // A hike with no day can't say when it was; it stays off the feed.
-  const dated = logIds.filter((id) => logs.some((log) => log.id === id && !log.date_unknown));
-  if (dated.length === 0) return null;
-  const when = (id: string) => Date.parse(logs.find((log) => log.id === id)?.created_at ?? '') || 0;
-  const [primary, ...batch] = [...dated].sort((a, b) => when(b) - when(a));
-  return { primary: primary!, batch };
+  return logIds.filter((id) => logs.some((log) => log.id === id));
 }
 
 export default function LogScreen() {
@@ -116,6 +113,8 @@ export default function LogScreen() {
   const trails = useTrailCache((s) => s.trails);
   const logs = useTrailCache((s) => s.logs);
   const rankings = useRankingStore((s) => s.rankings);
+  // Logged but never ranked: listed under Rankings with a Rank button.
+  const unranked = useMemo(() => unrankedHikes(logs, rankings.map((r) => r.trail_id), trails), [logs, rankings, trails]);
   const { width: screenWidth } = useWindowDimensions();
   const tracker = useTrailTracker();
   const barInset = useTabBarInset();
@@ -138,12 +137,12 @@ export default function LogScreen() {
   // A recorded hike gets a details step (terrain, who with, gear) once ranking closes.
   const detailsPending = useRef<string | null>(null);
   // What posts to friends once the ranking step closes, ranked or skipped.
-  const postAfterClose = useRef<{ primary: string; batch: string[] } | null>(null);
+  const postAfterClose = useRef<string[] | null>(null);
   const [detailsLogId, setDetailsLogId] = useState<string | null>(null);
   const closeRanking = useCallback(() => {
     const post = postAfterClose.current;
     postAfterClose.current = null;
-    if (post) void pushPost(post.primary, post.batch);
+    for (const id of post ?? []) void pushPost(id);
     batchRef.current = null;
     setBatch(null);
     setModalOpen(false);
@@ -313,7 +312,7 @@ export default function LogScreen() {
     if (!log) return;
     haptics.success();
     detailsPending.current = log.id;
-    postAfterClose.current = { primary: log.id, batch: [] };
+    postAfterClose.current = [log.id];
     comparison.start(log.trail_id, log.id);
     const fly = shouldFly({
       coords: log.recorded_path?.coordinates,
@@ -441,7 +440,7 @@ export default function LogScreen() {
     const log = tracker.logPast({ ...draft, trailId });
     if (!log) return;
     haptics.success();
-    postAfterClose.current = { primary: log.id, batch: [] };
+    postAfterClose.current = [log.id];
     comparison.start(log.trail_id, log.id);
     setDetailOpen(false);
     setPastOpen(false);
@@ -459,17 +458,17 @@ export default function LogScreen() {
         void pushLog(log);
       },
     });
-    // The whole batch is one post, led by its most recent hike.
-    const batchPost = batchPostOf(result.logIds);
+    // Each hike posts on its own once ranking closes.
+    const posts = postsOf(result.logIds);
     if (result.refused || result.steps.length === 0) {
-      if (batchPost) void pushPost(batchPost.primary, batchPost.batch);
+      for (const id of posts) void pushPost(id);
       if (!result.refused && result.saved > 0) {
         haptics.success();
         setPastOpen(false);
       }
       return;
     }
-    postAfterClose.current = batchPost;
+    postAfterClose.current = posts;
     const run = { steps: result.steps, index: 0 };
     batchRef.current = run;
     setBatch(run);
@@ -679,7 +678,14 @@ export default function LogScreen() {
                 </Text>
               </Pressable>
             ) : null}
-            <RankingsList onOpenTrail={(id) => router.push(`/trail/${id}`)} />
+            <RankingsList
+              onOpenTrail={(id) => router.push(`/trail/${id}`)}
+              unranked={unranked}
+              onRank={(hike) => {
+                comparison.start(hike.trailId, hike.logId);
+                setModalOpen(true);
+              }}
+            />
           </>
         ) : (
         <View style={{ paddingHorizontal: 16 }}>

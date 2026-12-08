@@ -680,7 +680,7 @@ export async function flushOutbox(): Promise<void> {
  */
 export async function pushPost(logId: string, batch: string[] = []): Promise<void> {
   const log = useTrailCache.getState().logs.find((row) => row.id === logId);
-  if (!log || !shouldPost(log) || log.date_unknown) return;
+  if (!log || !shouldPost(log)) return;
   await loadOutbox();
   if (await sendPost(logId, batch)) dequeue('post', logId);
   else enqueuePost(logId, batch);
@@ -745,7 +745,8 @@ async function sendPost(logId: string, batch: string[] = []): Promise<boolean> {
     bucket: ranking?.bucket ?? null,
     score: ranking ? Math.round(ranking.score * 100) / 100 : null,
     bucket_size: Math.max(1, bucketSize),
-    hiked_at: log.created_at,
+    // No day picked: the post says nothing about when, rather than a made-up day.
+    hiked_at: log.date_unknown ? null : log.created_at,
     list_rank: placement?.rank ?? null,
     list_size: placement?.size ?? null,
     above_trail_id: placement?.aboveTrailId ?? null,

@@ -1,3 +1,4 @@
+import { lacksPlace } from '@/lib/placeLabel';
 import { useRouter } from 'expo-router';
 import { Bookmark, Heart, MessageCircle, MoreHorizontal } from 'lucide-react-native';
 import { useMemo, useState, type ReactNode } from 'react';
@@ -89,7 +90,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
   const tag = myRank == null ? comparisonTag(post, mine) : null;
   const verb = postVerb(post);
   const batch = batchLine(post);
-  const where = [batch ? null : post.region, hikeDayLabel(post.hikedAt)].filter(Boolean).join(' · ');
+  const where = [batch || lacksPlace({ region: post.region }) ? null : post.region, post.hikedAt ? hikeDayLabel(post.hikedAt) : null].filter(Boolean).join(' · ');
   // A batch's numbers would read as totals for all of them; show only the trails.
   const stats = (batch ? [] : [
     post.distanceKm != null ? formatDistance(post.distanceKm) : null,

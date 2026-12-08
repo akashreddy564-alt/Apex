@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { Trophy } from 'lucide-react-native';
+import { MapPin, Trophy } from 'lucide-react-native';
 import { GoatSays } from '@/components/brand/GoatSays';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -15,6 +15,7 @@ import { useYourTrailStats } from '@/hooks/useYourTrailStats';
 import { formatOptionalDistance, formatOptionalElevation } from '@/lib/format';
 import type { Bucket } from '@/lib/ranking';
 import { lacksPlace } from '@/lib/placeLabel';
+import type { UnrankedHike } from '@/lib/unrankedHikes';
 import { rankReason } from '@/lib/reasons';
 import { SHORT_LABELS } from '@/lib/scoreBadge';
 import { withAlpha } from '@/theme/color';
@@ -23,6 +24,52 @@ import type { LeaderboardEntry, Trail } from '@/types/trail';
 
 interface RankingsListProps {
   onOpenTrail: (trailId: string) => void;
+  /** Trails in your Log that aren't ranked yet, each with a Rank button. */
+  unranked?: UnrankedHike[];
+  onRank?: (hike: UnrankedHike) => void;
+}
+
+/** Logged, not ranked: the trail, where it is, and one tap to rank it. */
+function NotRankedYet({ hikes, onRank, onOpen }: { hikes: UnrankedHike[]; onRank?: (hike: UnrankedHike) => void; onOpen: (trailId: string) => void }) {
+  const c = useColors();
+  if (hikes.length === 0) return null;
+  return (
+    <View style={{ marginTop: 18 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 16, paddingBottom: 4 }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, borderWidth: 1.5, borderColor: c.fgMuted }} />
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.uiSemibold, fontSize: 12, letterSpacing: 0.9 }}>NOT RANKED YET</Text>
+        <View style={{ flex: 1, height: 1, backgroundColor: c.raised }} />
+      </View>
+      {hikes.map((hike, index) => (
+        <View
+          key={hike.trailId}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: index === 0 ? 0 : 1, borderColor: c.raised }}
+        >
+          <PressScale to={0.98} accessibilityRole="button" accessibilityLabel={`Open ${hike.name}`} onPress={() => onOpen(hike.trailId)} style={{ flex: 1 }}>
+            <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>{hike.name}</Text>
+            {!lacksPlace({ region: hike.region }) ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                <MapPin size={12} strokeWidth={1.8} color={c.fgMuted} />
+                <Text numberOfLines={1} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>{hike.region}</Text>
+              </View>
+            ) : null}
+          </PressScale>
+          {onRank ? (
+            <PressScale
+              to={0.95}
+              accessibilityRole="button"
+              accessibilityLabel={`Rank ${hike.name}`}
+              onPress={() => onRank(hike)}
+              hitSlop={6}
+              style={{ backgroundColor: c.accent, borderRadius: 999, paddingHorizontal: 16, minHeight: 36, justifyContent: 'center' }}
+            >
+              <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Rank</Text>
+            </PressScale>
+          ) : null}
+        </View>
+      ))}
+    </View>
+  );
 }
 
 type Filter = 'all' | Bucket;
@@ -239,7 +286,7 @@ function FilterChip({ label, count, tone, on, onPress }: { label: string; count?
  * then every trail with its place, route and score. Loved, Fine and Didn't
  * like each keep their color all the way down.
  */
-export function RankingsList({ onOpenTrail }: RankingsListProps) {
+export function RankingsList({ onOpenTrail, unranked = [], onRank }: RankingsListProps) {
   const c = useColors();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
@@ -285,6 +332,10 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
     }, delay);
     return () => clearTimeout(timer);
   }, [arrivedId, filter, placed, reduceMotion]);
+
+  if (placed.length === 0 && unranked.length > 0) {
+    return <NotRankedYet hikes={unranked} onRank={onRank} onOpen={onOpenTrail} />;
+  }
 
   if (placed.length === 0) {
     return (
@@ -363,6 +414,7 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
           );
         })}
       </View>
+      {filter === 'all' ? <NotRankedYet hikes={unranked} onRank={onRank} onOpen={onOpenTrail} /> : null}
     </View>
   );
 }

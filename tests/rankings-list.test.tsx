@@ -7,11 +7,12 @@ import { markRankArrival, useRankArrival } from '@/components/ranking/rankArriva
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 import type { Bucket } from '@/lib/ranking';
+import { unrankedHikes } from '@/lib/unrankedHikes';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('lucide-react-native', () => ({ ChevronRight: () => null, Mountain: () => null, Trophy: () => null }));
+jest.mock('lucide-react-native', () => ({ ChevronRight: () => null, MapPin: () => null, Mountain: () => null, Trophy: () => null }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 function ranking(trailId: string, bucket: Bucket, position: string) {
@@ -195,4 +196,31 @@ it('counts on the chips match the rows: duplicate and unknown-trail rankings are
   const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
   expect(shown.filter((t) => /^\d+\.\d\d$/.test(t) || t === 'Loved').length).toBeGreaterThan(0);
   expect(shown.some((t) => t.includes('↑–') || t.includes('· –'))).toBe(false);
+});
+
+it('lists every logged trail: ranked ones in order, the rest under Not ranked yet with a Rank button', () => {
+  const trails = useTrailCache.getState().trails.slice(0, 4);
+  const logs = trails.map((t, i) => ({ id: `log-${i}`, trail_id: t.id, created_at: `2026-0${i + 1}-01T12:00:00Z` }));
+  act(() => {
+    useRankingStore.getState().setRankings([ranking(trails[0]!.id, 'loved', 'a0'), ranking(trails[1]!.id, 'fine', 'a0')]);
+  });
+  const unranked = unrankedHikes(logs, [trails[0]!.id, trails[1]!.id], trails);
+  expect(unranked.map((u) => u.trailId)).toEqual([trails[3]!.id, trails[2]!.id]);
+  const onRank = jest.fn();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <RankingsList onOpenTrail={() => {}} unranked={unranked} onRank={onRank} />
+      </QueryClientProvider>,
+    );
+  });
+  const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
+  expect(shown).toContain('NOT RANKED YET');
+  // Ranked rows plus not-ranked rows is every trail in the Log.
+  const named = new Set(shown.filter((t) => trails.some((tr) => tr.name === t)));
+  expect(named.size).toBe(4);
+  const rank = tree.root.findAll((n) => n.props.accessibilityLabel === `Rank ${trails[2]!.name}` && typeof n.props.onPress === 'function')[0]!;
+  act(() => rank.props.onPress());
+  expect(onRank).toHaveBeenCalledWith(expect.objectContaining({ trailId: trails[2]!.id, logId: 'log-2' }));
 });
