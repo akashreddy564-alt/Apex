@@ -2,6 +2,7 @@
 
 import { WordsStagger } from "@/components/spell/words-stagger";
 import ActivityTerrain from "@/components/kokonutui/activity-terrain";
+import { usePhone } from "@/lib/usePhone";
 
 import { H2 } from "./reveal";
 
@@ -27,10 +28,15 @@ function yearOfHikes() {
 }
 
 const DATA = yearOfHikes();
+// A whole year is 53 columns, too thin to read on a phone; show the season
+// from July on instead.
+const PHONE_WEEKS = 20;
+const PHONE_DATA = DATA.slice(-PHONE_WEEKS * 7);
 
 export function Year() {
-  const data = DATA;
-  const total = data.filter(Boolean).length;
+  const phone = usePhone();
+  const data = phone ? PHONE_DATA : DATA;
+  const total = DATA.filter(Boolean).length;
   return (
     <section className="relative overflow-hidden bg-forest py-20 text-paper sm:py-36" id="year">
       <ContourField />
