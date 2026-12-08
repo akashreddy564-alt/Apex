@@ -79,7 +79,7 @@ export default function FollowsScreen() {
                   onPress={() => router.push({ pathname: '/friend/[id]', params: { id: item.id } })}
                   style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}
                 >
-                  <Avatar name={name} size={40} />
+                  <Avatar name={name} userId={item.id} size={40} />
                   <View style={{ flex: 1 }}>
                     <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }} numberOfLines={1}>
                       {name}

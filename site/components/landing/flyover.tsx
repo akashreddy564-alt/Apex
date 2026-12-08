@@ -21,7 +21,14 @@ export function Flyover() {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInView = useInView(chartRef, { once: true, margin: "-15% 0px" });
   const [scrollSettled, setScrollSettled] = useState(true);
+  // The chart draws in once, the first time it's on screen with the page at rest,
+  // and then stays. Scrolling afterwards must not unmount it and replay the draw.
+  const [chartShown, setChartShown] = useState(false);
   useEffect(() => {
+    if (chartInView && scrollSettled) setChartShown(true);
+  }, [chartInView, scrollSettled]);
+  useEffect(() => {
+    if (chartShown) return;
     let timer = 0;
     const onScroll = () => {
       setScrollSettled(false);
@@ -33,7 +40,7 @@ export function Flyover() {
       window.removeEventListener("scroll", onScroll);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [chartShown]);
   const reduce = useReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
@@ -94,7 +101,7 @@ export function Flyover() {
       </div>
       <div aria-hidden className="absolute inset-x-0 top-0 h-40 bg-gradient-to-b from-paper/0 to-transparent" />
 
-      <div className="relative mx-auto grid max-w-7xl items-center gap-16 px-5 py-28 sm:px-8 sm:py-40 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-5 py-20 sm:gap-16 sm:px-8 sm:py-40 lg:grid-cols-[1.1fr_0.9fr]">
         <div>
           <Step dark n={2} />
           <h2 className={`${H2} text-paper`}>
@@ -125,7 +132,7 @@ export function Flyover() {
                 </p>
               </div>
               <div className="h-44">
-                {chartInView && scrollSettled ? (
+                {chartShown ? (
                   <LineChart
                     aspectRatio=""
                     className="h-full"

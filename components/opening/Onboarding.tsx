@@ -1,4 +1,6 @@
-import { Check, Mountain } from 'lucide-react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Location from 'expo-location';
+import { Check } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Keyboard, ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -12,7 +14,10 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Ring } from '@/components/habit/GoalRing';
+import { AppMark } from '@/components/brand/Wordmark';
+import { GoatSays } from '@/components/brand/GoatSays';
+import { GoalDial } from '@/components/craft/GoalDial';
+import { Welcome } from '@/components/opening/Welcome';
 import { ContourTexture, haptics, PressScale } from '@/components/motion';
 import { EmailSignIn } from '@/components/social/EmailSignIn';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
@@ -28,7 +33,7 @@ import {
   toggleInterest,
   type DistanceBand,
 } from '@/lib/onboarding';
-import { GOAL_PRESETS, toStored, type GoalMetric } from '@/lib/weeklyGoal';
+import { toStored, type GoalMetric } from '@/lib/weeklyGoal';
 import { useGoal } from '@/stores/goalStore';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useOnboarding } from '@/stores/onboardingStore';
@@ -64,7 +69,7 @@ function Segment({ done, color, track }: { done: boolean; color: string; track: 
   );
 }
 
-function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body: string }) {
+function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body?: string }) {
   const c = useColors();
   return (
     <View>
@@ -73,7 +78,7 @@ function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body:
       <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...displayXL, lineHeight: undefined, color: c.fg, marginTop: 10 }}>
         {title}
       </Text>
-      <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text>
+      {body ? <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text> : null}
     </View>
   );
 }
@@ -177,21 +182,13 @@ function DistanceStep() {
 type GoalChoice = { metric: GoalMetric; display: number };
 
 function GoalStep({ choice }: { choice: { current: GoalChoice | null } }) {
-  const c = useColors();
   const band = useOnboarding((s) => s.band);
   const [metric, setMetric] = useState<GoalMetric>(() => useGoal.getState().metric);
   const [display, setDisplay] = useState(() => suggestedGoal(band, metric));
-  const presets = GOAL_PRESETS[metric];
-  const unit = metric === 'distance' ? 'mi' : 'ft';
   choice.current = { metric, display };
 
-  const choose = (next: number) => setDisplay(next);
-
-  const max = presets[presets.length - 1];
-  // Smaller ring on short phones (SE, mini) so the chips fit above the button.
-  const ringSize = useWindowDimensions().height < 740 ? 116 : 150;
   return (
-    <View style={{ gap: 24 }}>
+    <View style={{ gap: 20 }}>
       <Title eyebrow="WEEKLY GOAL" title="Set a goal for the week" body="A ring on Home fills as you hike. Change it any time." />
       <Segmented
         options={[
@@ -205,18 +202,8 @@ function GoalStep({ choice }: { choice: { current: GoalChoice | null } }) {
           setDisplay(suggestedGoal(band, next));
         }}
       />
-      <View style={{ alignItems: 'center', justifyContent: 'center', height: ringSize }}>
-        <Ring fraction={Math.max(0.12, display / max)} size={ringSize} stroke={ringSize < 150 ? 10 : 12} complete={false} color={metric === 'distance' ? c.distance : c.climb} />
-        <View style={{ position: 'absolute', alignItems: 'center' }}>
-          <Text style={{ color: c.fg, fontSize: ringSize < 150 ? 28 : 34, lineHeight: ringSize < 150 ? 32 : 38, ...numericStyle('semibold') }}>{display.toLocaleString('en-US')}</Text>
-          <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{unit} a week</Text>
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>
-        {presets.map((p) => (
-          <Chip key={p} label={`${p.toLocaleString('en-US')} ${unit}`} selected={p === display} onPress={() => choose(p)} />
-        ))}
-      </View>
+      {/* The same dial as the weekly goal screen, so it feels the same both places. */}
+      <GoalDial metric={metric} display={display} onChange={setDisplay} />
     </View>
   );
 }
@@ -236,13 +223,39 @@ function InterestsStep() {
   );
 }
 
+/** Same key the Log tab's location explainer uses, so it isn't asked twice. */
+const LOCATION_EXPLAINER_KEY = 'apex-location-explainer-accepted';
+
+/** Asks for location once; whatever the answer, onboarding moves on. */
+async function askForLocation(): Promise<boolean> {
+  await AsyncStorage.setItem(LOCATION_EXPLAINER_KEY, '1').catch(() => {});
+  const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
+  return permission?.granted === true;
+}
+
+function LocationStep() {
+  return (
+    <View style={{ gap: 20 }}>
+      <Title eyebrow="NEAR YOU" title="Find trails around you" />
+      <GoatSays
+        size={132}
+        lines={[
+          'I’ll show you the trails hikers love near you.',
+          'And I’ll keep your route, mile by mile, even with no signal.',
+          'Only while you’re using Apex. Promise.',
+        ]}
+      />
+    </View>
+  );
+}
+
 function AccountStep() {
   return (
     <View style={{ gap: 8 }}>
       <Title
         eyebrow="ACCOUNT"
         title="Save your hikes"
-        body="Sign in to back up your hikes and hike with friends. Logging works without it."
+        body="Sign in to back up your hikes and follow the people you hike with. Logging works without it."
       />
       <SignInOptions email={<EmailSignIn />} />
     </View>
@@ -268,6 +281,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const finished = useRef(false);
   const [exiting, setExiting] = useState(false);
   const goalChoice = useRef<GoalChoice | null>(null);
+  // The goat's hello comes first, before the questions.
+  const [welcomed, setWelcomed] = useState(false);
 
   const finish = () => {
     if (finished.current) return;
@@ -299,6 +314,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       useGoal.getState().setMetric(metric);
       useGoal.getState().setTarget(toStored(metric, display));
     }
+    Keyboard.dismiss();
     if (index < STEPS.length - 1) {
       setIndex(index + 1);
       scroll.current?.scrollTo({ y: 0, animated: false });
@@ -308,6 +324,23 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
 
   const canContinue = step !== 'distance' || band !== null;
   const entering = reduceMotion ? FadeIn.duration(1) : FadeInRight.duration(340).easing(Easing.out(Easing.cubic)).withInitialValues({ transform: [{ translateX: 28 }] });
+
+  if (!welcomed) {
+    return (
+      <Animated.View
+        accessibilityViewIsModal
+        exiting={reduceMotion ? undefined : FadeOut.duration(260)}
+        style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.bg, zIndex: 50 }}
+      >
+        <Welcome
+          onStart={() => {
+            haptics.tapMedium();
+            setWelcomed(true);
+          }}
+        />
+      </Animated.View>
+    );
+  }
 
   return (
     <Animated.View
@@ -329,7 +362,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           </PressScale>
         ) : (
           <View style={{ width: 44, height: 44, alignItems: 'flex-start', justifyContent: 'center' }}>
-            <Mountain size={22} strokeWidth={1.8} color={c.fg} />
+            <AppMark size={30} />
           </View>
         )}
         <Progress index={index} />
@@ -364,6 +397,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         style={{ flex: 1 }}
         contentContainerStyle={[tabletColumn, { paddingHorizontal: 20, paddingTop: 36, paddingBottom: 24 }]}
         keyboardShouldPersistTaps="handled"
+        // The number pad has no Return key: dragging the page puts it away.
+        keyboardDismissMode="interactive"
         automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
@@ -372,6 +407,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {step === 'distance' ? <DistanceStep /> : null}
           {step === 'goal' ? <GoalStep choice={goalChoice} /> : null}
           {step === 'interests' ? <InterestsStep /> : null}
+          {step === 'location' ? <LocationStep /> : null}
           {step === 'account' ? <AccountStep /> : null}
         </Animated.View>
       </ScrollView>
@@ -391,6 +427,16 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
       >
         {step === 'account' ? (
           <SecondaryButton label="Not now" onPress={finish} />
+        ) : step === 'location' ? (
+          <PrimaryButton
+            label="Allow location"
+            onPress={() => {
+              void askForLocation().then((granted) => {
+                if (granted) haptics.success();
+                next();
+              });
+            }}
+          />
         ) : (
           <PrimaryButton label={step === 'interests' && interests.length === 0 ? 'Not sure yet' : 'Continue'} disabled={!canContinue} onPress={next} />
         )}

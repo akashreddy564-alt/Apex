@@ -6,6 +6,7 @@ import { AltitudeRail } from "@/components/landing/altitude-rail";
 import { Gallery } from "@/components/landing/gallery";
 import { Handoff } from "@/components/landing/handoff";
 import { Hero } from "@/components/landing/hero";
+import { MobileCta } from "@/components/landing/mobile-cta";
 import { Nav } from "@/components/landing/nav";
 import { Rank } from "@/components/landing/rank";
 import { Record } from "@/components/landing/record";
@@ -49,6 +50,7 @@ export default function Home() {
         </div>
       </main>
       <Footer />
+      <MobileCta />
     </>
   );
 }

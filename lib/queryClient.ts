@@ -150,7 +150,7 @@ const persister = createAsyncStoragePersister({
 });
 
 /** Not worth keeping across launches. */
-const EPHEMERAL = new Set(['peopleSearch', 'unread']);
+const EPHEMERAL = new Set(['peopleSearch', 'unread', 'appMinBuild']);
 
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,

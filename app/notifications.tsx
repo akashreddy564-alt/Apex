@@ -23,7 +23,7 @@ function Row({ item }: { item: AppNotification }) {
       className="flex-row items-start gap-3 px-4 py-3 active:opacity-80"
       style={{ backgroundColor: item.read ? 'transparent' : c.surface }}
     >
-      <Avatar name={item.actorName} size={40} />
+      <Avatar name={item.actorName} userId={item.actorId} size={40} />
       <View className="flex-1">
         <Text numberOfLines={3} style={{ color: c.fg2, fontFamily: fonts.ui, fontSize: 15, lineHeight: 20 }}>
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold }}>{item.actorName}</Text> {text}

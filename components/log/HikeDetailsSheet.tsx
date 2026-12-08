@@ -1,20 +1,21 @@
 import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HikeDetailsFields, type HikeDetails } from '@/components/log/HikeDetailsFields';
 import { HikePhotosField } from '@/components/log/HikePhotosField';
 import { useColors } from '@/hooks/useColors';
 import { splitChips } from '@/lib/hikeDetails';
-import { pushLog } from '@/lib/remoteSync';
+import { pushLog, setHikeHidden } from '@/lib/remoteSync';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts } from '@/theme/tokens';
 
 const EMPTY: HikeDetails = { chips: [], gear: [], companions: [] };
 
 /**
- * After a recorded hike is ranked: photos, terrain and conditions, who you
- * hiked with, and gear. All optional; Skip closes it. Saves onto the hike and
+ * After a recorded hike is ranked, or from a hike in Log history: photos,
+ * terrain and conditions, who you hiked with, gear, and whether it shows in
+ * the feed. All optional; Skip closes it. Saves onto the hike and
  * syncs (tagged people are notified once it's posted).
  */
 export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onClose: () => void }) {
@@ -23,6 +24,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
   const log = useTrailCache((s) => (logId ? s.logs.find((l) => l.id === logId) ?? null : null));
   const [value, setValue] = useState<HikeDetails>(EMPTY);
   const [photos, setPhotos] = useState<string[]>([]);
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     if (!log) return;
@@ -32,6 +34,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
       companions: log.companions ?? [],
     });
     setPhotos(log.photos ?? []);
+    setHidden(log.hidden === true);
     // Only when a different hike opens; edits stay local until Save.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [logId]);
@@ -41,7 +44,8 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
       const { terrain, conditions } = splitChips(value.chips);
       const patch = { terrain, conditions, gear: value.gear, companions: value.companions, photos };
       useTrailCache.getState().updateLog(log.id, patch);
-      void pushLog({ ...log, ...patch });
+      if (hidden !== (log.hidden === true)) void setHikeHidden(log.id, hidden);
+      else void pushLog({ ...log, ...patch });
     }
     onClose();
   };
@@ -75,6 +79,21 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
               <HikePhotosField photos={photos} onChange={setPhotos} />
             </View>
             <HikeDetailsFields value={value} onChange={setValue} />
+            {/* Only the post: streaks, boards and your stats still count the hike. */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, marginTop: 6, borderTopWidth: 1, borderTopColor: c.raised }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Hide from feed</Text>
+                <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
+                  Friends won’t see a post. It still counts toward your stats.
+                </Text>
+              </View>
+              <Switch
+                accessibilityLabel="Hide from feed"
+                value={hidden}
+                onValueChange={setHidden}
+                trackColor={{ true: c.accent, false: c.raised }}
+              />
+            </View>
           </ScrollView>
           <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Save hike details" onPress={save}>

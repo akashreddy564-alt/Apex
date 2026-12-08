@@ -28,8 +28,8 @@ export function Difficulty() {
   const t = TRAILS[pick];
 
   return (
-    <section className="relative border-line border-y bg-white py-28 sm:py-36" id="difficulty">
-      <div className="mx-auto grid max-w-7xl items-center gap-14 px-5 sm:px-8 lg:grid-cols-2">
+    <section className="relative border-line border-y bg-white py-20 sm:py-36" id="difficulty">
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-5 sm:gap-14 sm:px-8 lg:grid-cols-2">
         <div>
           <h2 className={`${H2} text-ink`}>
             <WordsStagger inView stagger={0.06} speed={0.6}>

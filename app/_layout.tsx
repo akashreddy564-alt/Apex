@@ -22,12 +22,14 @@ import { vars } from 'nativewind';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { Onboarding } from '@/components/opening/Onboarding';
+import { useInviteLinks } from '@/hooks/useInviteLinks';
 import { OpeningScreen } from '@/components/opening/OpeningScreen';
 import { PeakIntro } from '@/components/opening/PeakIntro';
 import { useAuthLinks } from '@/hooks/useAuthLinks';
 import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useHomeTour } from '@/hooks/useHomeTour';
 import { HomeTour } from '@/components/tour/HomeTour';
+import { FirstAscentReveal } from '@/components/profile/FirstAscentReveal';
 import { useOpeningPlace } from '@/hooks/useOpeningPlace';
 import { useMyProfile } from '@/hooks/useProfile';
 import { usePrefetchFeed } from '@/hooks/useFeed';
@@ -38,6 +40,8 @@ import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
 import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
+import { useUpdateRequired } from '@/hooks/useUpdateRequired';
+import { UpdateRequired } from '@/components/opening/UpdateRequired';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
@@ -77,6 +81,7 @@ function AfterOnboarding() {
 /** Reminders need the router, so they start once the navigator is up. */
 function NudgeKeeper() {
   useNudges();
+  useInviteLinks();
   usePrefetchFeed();
   return null;
 }
@@ -195,7 +200,8 @@ export default function RootLayout() {
               <Stack.Screen name="trails" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen name="account" options={{ title: 'Settings' }} />
               <Stack.Screen name="username" options={{ title: '', headerBackTitle: 'Back' }} />
-              <Stack.Screen name="add-friends" options={{ title: 'Add friends', headerBackTitle: 'Social' }} />
+              <Stack.Screen name="invited-by" options={{ title: '', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="add-friends" options={{ title: 'Find hikers', headerBackTitle: 'Social' }} />
               <Stack.Screen name="friend-requests" options={{ title: 'Friend requests', headerBackTitle: 'Social' }} />
               {/* Photo pagers swipe sideways on these two; back is the edge swipe. */}
               <Stack.Screen name="friend/[id]" options={{ title: '', headerBackTitle: 'Back', fullScreenGestureEnabled: false }} />
@@ -211,6 +217,9 @@ export default function RootLayout() {
               <Stack.Screen name="blocked" options={{ title: 'Blocked people', headerBackTitle: 'Settings' }} />
               <Stack.Screen name="goal" options={{ title: 'Weekly goal', headerBackTitle: 'Back' }} />
               <Stack.Screen name="peakline" options={{ title: 'Peak Line', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="trailwords" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="trailwords-archive" options={{ title: 'Past grids', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="game-post" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen
                 name="flyover/[logId]"
@@ -240,15 +249,24 @@ export default function RootLayout() {
               />
             ) : null}
             {tour.show ? <HomeTour onDone={tour.done} /> : null}
+            {/* First 100 hikers: their number's one-time reveal, once nothing else is on screen. */}
+            <FirstAscentReveal blocked={tour.show || onboarding || (opening.status === 'show' && !openingDone)} />
             {/* Takes over from the splash once it hides, then opens onto the photo above. */}
             {opening.status === 'show' && !introDone ? (
               <PeakIntro play={fontsSettled && openingSettled && !onboarding} onDone={onIntroDone} />
             ) : null}
             {onboarding ? <Onboarding onDone={onOnboardingDone} /> : null}
             {onboardingShown.current && introDone ? <AfterOnboarding /> : null}
+            {/* An out-of-date build: covers everything until it's updated (042). */}
+            <UpdateGate />
           </BottomSheetModalProvider>
         </PersistQueryClientProvider>
       </View>
     </GestureHandlerRootView>
   );
+}
+
+/** Inside the query provider, so it can read the minimum build. */
+function UpdateGate() {
+  return useUpdateRequired() ? <UpdateRequired /> : null;
 }

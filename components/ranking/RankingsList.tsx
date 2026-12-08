@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router';
-import { Mountain, Trophy } from 'lucide-react-native';
+import { Trophy } from 'lucide-react-native';
+import { GoatSays } from '@/components/brand/GoatSays';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-native-reanimated';
@@ -297,13 +298,12 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
   if (placed.length === 0) {
     return (
       <Animated.View entering={FadeIn.duration(300)} style={{ alignItems: 'center', paddingHorizontal: 32, paddingTop: 36, paddingBottom: 24 }}>
-        <View style={{ width: 64, height: 64, borderRadius: 20, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised, alignItems: 'center', justifyContent: 'center' }}>
-          <Mountain size={28} strokeWidth={1.6} color={c.fg2} />
-        </View>
-        <Text style={{ marginTop: 16, color: c.fg, fontFamily: fonts.display, fontSize: 20, textAlign: 'center' }}>Your list starts here</Text>
-        <Text style={{ marginTop: 6, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, textAlign: 'center' }}>
-          Rate a hike Loved, Fine or Didn’t like, then pick between hikes. Apex builds your ranked list from those picks.
-        </Text>
+        <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 20, textAlign: 'center', marginBottom: 14 }}>Your list starts here</Text>
+        <GoatSays
+          align="center"
+          size={92}
+          lines={['Rate a hike Loved, Fine or Didn’t like, then pick between two. I’ll build your ranked list from those picks.']}
+        />
         <PressScale
           to={0.96}
           accessibilityRole="button"

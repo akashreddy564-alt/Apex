@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Eyebrow } from '@/components/motion';
 import { HERO_PLACES } from '@/data/heroPlaces';
+import { LANDMARK_PHOTOS } from '@/data/landmarkPhotos';
 import { useColors } from '@/hooks/useColors';
 import { cardStyle } from '@/theme/tokens';
 
@@ -59,6 +60,28 @@ export default function CreditsScreen() {
             <Text className="text-[15px] text-fg">{place.name}</Text>
             <Text className="mt-1 font-mono text-[11px] text-fg-faint">
               {place.photoCredit.author} · {place.photoCredit.license}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <View style={[cardStyle(c), { marginTop: 16, paddingVertical: 8 }]}>
+        <View style={{ paddingTop: 8, paddingBottom: 4 }}>
+          <Eyebrow>Switchback photos</Eyebrow>
+          <Text className="mt-2 text-[13px] leading-5 text-fg-muted">
+            The daily game’s landmark photos, from Wikimedia Commons. Tap one to open its source and license.
+          </Text>
+        </View>
+        {LANDMARK_PHOTOS.map((photo) => (
+          <Pressable
+            key={photo.id}
+            accessibilityRole="link"
+            accessibilityLabel={`${photo.name}, photo by ${photo.author}, ${photo.license}`}
+            onPress={() => void Linking.openURL(photo.page)}
+            className="border-t border-raised py-3 active:opacity-70"
+          >
+            <Text className="text-[15px] text-fg">{photo.name}</Text>
+            <Text className="mt-1 font-mono text-[11px] text-fg-faint">
+              {photo.author} · {photo.license}
             </Text>
           </Pressable>
         ))}

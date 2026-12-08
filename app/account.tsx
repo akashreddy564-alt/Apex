@@ -91,7 +91,7 @@ export default function AccountScreen() {
 
   if (!configured || !supabase) {
     return (
-      <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
+      <ScrollView className="flex-1 bg-bg" keyboardDismissMode="interactive" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
         <DisplaySettings />
         <Section eyebrow="Account" title="On this phone">
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
@@ -116,7 +116,7 @@ export default function AccountScreen() {
   };
 
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
+    <ScrollView className="flex-1 bg-bg" keyboardDismissMode="interactive" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
       <DisplaySettings />
       <Section eyebrow="Account" title={session ? 'Signed in' : 'Sign in'}>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 4 }}>
@@ -136,7 +136,7 @@ export default function AccountScreen() {
                 {profile ? profile.display_name : 'Choose a username'}
               </Text>
               <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
-                {profile ? `@${profile.username}` : 'Friends find you by it'}
+                {profile ? `@${profile.username}` : 'Hikers find you by it'}
               </Text>
               {profile ? <OrgLabel personId={profile.id} style={{ marginTop: 4 }} /> : null}
               {profile ? <FirstAscentBadge userId={profile.id} style={{ marginTop: 6 }} /> : null}

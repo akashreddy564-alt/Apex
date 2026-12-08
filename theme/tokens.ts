@@ -37,8 +37,8 @@ export interface Palette {
 }
 
 /**
- * Light mode can't use Bone as a fill on white, so its accent is Bone's dark
- * ink with Bone text on it.
+ * Light mode (the default) leads with alpenglow orange: the color of the
+ * weekly ring and the climb number, used for buttons and highlights too.
  */
 export const palettes: Record<'dark' | 'light', Palette> = {
   dark: {
@@ -72,8 +72,8 @@ export const palettes: Record<'dark' | 'light', Palette> = {
     fg2: '#2F3531',
     fgMuted: '#5E5F58',
     fgFaint: '#8A877D',
-    accent: '#1C211E',
-    onAccent: '#F5F1E8',
+    accent: '#94552A',
+    onAccent: '#FFFFFF',
     loved: '#2F7A4A',
     fine: '#A86F0C',
     disliked: '#B4462B',

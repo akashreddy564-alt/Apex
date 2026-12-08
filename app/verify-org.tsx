@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { haptics } from '@/components/motion';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
@@ -167,7 +167,10 @@ function VerifyFlow() {
         <Field
           value={code}
           onChangeText={(text) => {
-            setCode(normalizeOrgCode(text));
+            const next = normalizeOrgCode(text);
+            setCode(next);
+            // The number pad has no Return key; put it away once the code is in.
+            if (next.length === ORG_CODE_LENGTH) Keyboard.dismiss();
             setError(null);
           }}
           placeholder="123456"
@@ -259,6 +262,7 @@ export default function VerifyOrgScreen() {
       className="flex-1 bg-bg"
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
     >
       <SignInGate why="join your school or company board">{() => <VerifyFlow />}</SignInGate>
     </ScrollView>

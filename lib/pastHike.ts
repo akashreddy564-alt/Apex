@@ -1,4 +1,5 @@
 import { MOCK_USER_ID } from '../data/mockTrails.ts';
+import { newId } from './geo.ts';
 import { DEFAULT_HIKE_TYPE } from './ranking.ts';
 import { LIMITS, sanitizeOptional } from './sanitize.ts';
 import type { HikeLog } from '../types/trail.ts';
@@ -80,7 +81,8 @@ export function buildPastHikeLog(draft: PastHikeDraft): HikeLog | null {
   const duration = durationFromParts(draft.hours ?? 0, draft.minutes ?? 0);
   const gain = draft.elevationGainM;
   return {
-    id: draft.id ?? `log-${Date.now()}`,
+    // A real UUID: the server only takes those, and a `log-…` id never synced.
+    id: draft.id ?? newId(),
     user_id: draft.userId ?? MOCK_USER_ID,
     trail_id: draft.trailId,
     duration_seconds: duration,

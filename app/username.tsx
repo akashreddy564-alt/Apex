@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import { ChevronDown } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import { Keyboard, ScrollView, Text, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 
 import { haptics, PressScale, Skeleton } from '@/components/motion';
@@ -14,6 +14,7 @@ import { TermsCheckbox } from '@/components/social/TermsAgreement';
 import { useColors } from '@/hooks/useColors';
 import { profileKey, useMyProfile } from '@/hooks/useProfile';
 import { oldEnough } from '@/lib/age';
+import { canClaimInviter } from '@/lib/invites';
 import { saveProfile } from '@/lib/profile';
 import { useSignIn } from '@/stores/signInStore';
 import {
@@ -99,7 +100,9 @@ export default function UsernameScreen() {
       }
       queryClient.setQueryData(profileKey(uid), result.profile);
       haptics.success();
-      if (router.canGoBack()) router.back();
+      // A new account gets the chance to say who invited them (optional, first 14 days).
+      if (!profile && canClaimInviter(session?.user.created_at)) router.replace('/invited-by');
+      else if (router.canGoBack()) router.back();
       else router.replace('/');
     } finally {
       setBusy(false);
@@ -113,6 +116,7 @@ export default function UsernameScreen() {
       className="flex-1 bg-bg"
       contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="interactive"
     >
       <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 28, lineHeight: 32 }}>
         {profile ? 'Your profile' : 'Pick a username'}
@@ -183,7 +187,11 @@ export default function UsernameScreen() {
               to={0.98}
               accessibilityRole="button"
               accessibilityLabel={birthYear ? `Birth year ${birthYear}. Change` : 'Choose your birth year'}
-              onPress={() => ageSheet.current?.present()}
+              onPress={() => {
+                // The name keyboard would sit over the wheel.
+                Keyboard.dismiss();
+                ageSheet.current?.present();
+              }}
               style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderRadius: 12, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, paddingHorizontal: 12, minHeight: 48 }}
             >
               <Text style={{ color: birthYear ? c.fg : c.fgFaint, fontFamily: fonts.ui, fontSize: 16 }}>

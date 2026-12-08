@@ -1,6 +1,6 @@
 import { milesToKm, toFeet } from './format.ts';
+import { splitChips } from './hikeDetails.ts';
 import { LIMITS, sanitizeOptional } from './sanitize.ts';
-import { shouldPost } from './postRules.ts';
 import {
   hikeTimestamp,
   isFutureDay,
@@ -35,7 +35,18 @@ export interface BacklogItem {
   distanceText: string;
   /** Feet, as typed. */
   climbText: string;
+  /** Local photo URIs, uploaded with the hike. */
+  photos: string[];
+  /** Terrain and condition chips, as the details picker keeps them. */
+  chips: string[];
+  gear: string[];
+  companions: string[];
 }
+
+/** What a row's details can change. */
+export type BacklogPatch = Partial<
+  Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText' | 'photos' | 'chips' | 'gear' | 'companions'>
+>;
 
 export interface KnownTrail {
   id: string;
@@ -92,16 +103,12 @@ export function backlogDateLabel(when: BacklogWhen): string {
   return 'No date';
 }
 
-/** A line when this date would move the week or the feed. Null when it would not. */
+/** A line when this date would move the week. Null when it would not. (Every hike posts now.) */
 export function whenNote(when: BacklogWhen, now: Date = new Date()): string | null {
   const stamp = hikeTimestamp(backlogHikeDate(when, now), now, 0);
   const at = Date.parse(stamp);
-  const post = shouldPost(stamp, now);
   const week = Number.isFinite(at) && at >= weekStart(now).getTime() && at <= now.getTime();
-  if (post && week) return 'Counts this week and can post to friends.';
-  if (week) return 'Counts toward this week.';
-  if (post) return 'Can post to friends.';
-  return null;
+  return week ? 'Counts toward this week.' : null;
 }
 
 export function cleanMeasure(raw: string, decimals: boolean): string {
@@ -114,7 +121,7 @@ export function cleanMeasure(raw: string, decimals: boolean): string {
 
 export function withDetails(
   item: BacklogItem,
-  patch: Partial<Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText'>>,
+  patch: BacklogPatch,
 ): BacklogItem {
   const hours = patch.hours == null ? item.hours : Math.min(23, Math.max(0, Math.floor(patch.hours)));
   const minutes = patch.minutes == null ? item.minutes : Math.min(59, Math.max(0, Math.floor(patch.minutes)));
@@ -126,6 +133,10 @@ export function withDetails(
     notes,
     distanceText: patch.distanceText == null ? item.distanceText : cleanMeasure(patch.distanceText, true),
     climbText: patch.climbText == null ? item.climbText : cleanMeasure(patch.climbText, false),
+    photos: patch.photos ?? item.photos,
+    chips: patch.chips ?? item.chips,
+    gear: patch.gear ?? item.gear,
+    companions: patch.companions ?? item.companions,
   };
 }
 
@@ -186,6 +197,10 @@ export function addToBacklog(
       notes: '',
       distanceText: '',
       climbText: '',
+      photos: [],
+      chips: [],
+      gear: [],
+      companions: [],
     },
   };
 }
@@ -293,6 +308,7 @@ export function itemToDraft(
   const miles = item.distanceText.trim() === '' ? null : Number(item.distanceText);
   const feet = item.climbText.trim() === '' ? null : Number(item.climbText);
   const notes = sanitizeOptional(item.notes, LIMITS.notes) ?? '';
+  const { terrain, conditions } = splitChips(item.chips);
   return {
     id: ids.logId,
     trailId: ids.trailId,
@@ -302,6 +318,11 @@ export function itemToDraft(
     notes,
     distanceKm: miles != null && Number.isFinite(miles) ? milesToKm(miles) : null,
     elevationGainM: feet != null && Number.isFinite(feet) ? Math.round(feet / toFeet(1)) : null,
+    terrain,
+    conditions,
+    gear: item.gear,
+    companions: item.companions,
+    photos: item.photos,
     dateUnknown: item.when.kind === 'unset',
     now,
   };

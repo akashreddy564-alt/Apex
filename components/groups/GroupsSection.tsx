@@ -3,8 +3,8 @@ import { ArrowDown, ArrowUp, ChevronRight } from 'lucide-react-native';
 import { Pressable, Text, View } from 'react-native';
 
 import { GroupMark } from '@/components/groups/GroupMark';
-import { Eyebrow, Skeleton } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
+import { Skeleton } from '@/components/motion';
 import { useColors } from '@/hooks/useColors';
 import { useMyGroups, usePrefetchGroup } from '@/hooks/useGroups';
 import { movement, ordinal, type Group } from '@/lib/groupRules';
@@ -48,10 +48,9 @@ export function GroupsSection() {
   const router = useRouter();
   const { groups, loading, error, refetch } = useMyGroups();
   return (
-    <View className="mx-4 mt-8">
+    <View className="mx-4 mt-4">
       <View style={cardStyle(c)}>
-        <Eyebrow>Weekly climbs</Eyebrow>
-        <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18, marginTop: 6 }}>Groups</Text>
+        <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>Your groups</Text>
         {error ? (
           <View className="mt-3 gap-2">
             <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 }}>{error}</Text>

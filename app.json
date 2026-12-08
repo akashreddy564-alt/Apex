@@ -2,7 +2,15 @@
   "expo": {
     "name": "Apex",
     "slug": "apex",
-    "version": "1.0.0",
+    "version": "1.0.3",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/07c9116e-2ab4-49d5-9856-55ebe08111d0",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "apex",
@@ -145,6 +153,6 @@
         "projectId": "07c9116e-2ab4-49d5-9856-55ebe08111d0"
       }
     },
-    "owner": "akashreddy564"
+    "owner": "akashreddy564s-team"
   }
 }

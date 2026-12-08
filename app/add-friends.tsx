@@ -1,24 +1,29 @@
-import * as Linking from 'expo-linking';
+import { Check, Lock } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 
-import { SecondaryButton } from '@/components/social/Buttons';
+import { PrimaryButton } from '@/components/social/Buttons';
 import { PersonRow } from '@/components/social/PersonRow';
 import { QrCode } from '@/components/social/QrCode';
-import { RelationButton } from '@/components/social/RelationButton';
+import { FollowButton } from '@/components/social/FollowButton';
 import { SignInGate } from '@/components/social/SignInGate';
+import { useAuth } from '@/hooks/useAuth';
 import { useColors } from '@/hooks/useColors';
-import { useFriendships, usePeopleSearch } from '@/hooks/useFriends';
-import { withStoreLink } from '@/lib/appStore';
-import { friendInvitePath } from '@/lib/friends';
+import { usePeopleSearch } from '@/hooks/useFriends';
+import { useMyFollowing } from '@/hooks/useFollows';
+import { useInviteProgress, useInviteToken, useResetInviteLink } from '@/hooks/useInviteProgress';
+import { apiError } from '@/lib/apiError';
+import { canClaimInviter, inviteUrl, isUnlocked, progressLine, REWARDS } from '@/lib/invites';
 import type { Profile } from '@/lib/profile';
-import { fonts } from '@/theme/tokens';
+import { withAlpha } from '@/theme/color';
+import { cardStyle, fonts } from '@/theme/tokens';
 
 function Search() {
   const c = useColors();
   const [query, setQuery] = useState('');
   const { people, searching, error } = usePeopleSearch(query);
-  const { relationTo } = useFriendships();
+  const { ids: following } = useMyFollowing();
   const typed = query.trim().length > 0;
 
   return (
@@ -49,12 +54,7 @@ function Search() {
             key={person.id}
             person={person}
             action={
-              <RelationButton
-                personId={person.id}
-                name={person.display_name}
-                username={person.username}
-                relation={relationTo(person.id)}
-              />
+              <FollowButton compact personId={person.id} name={person.display_name} following={following.has(person.id)} />
             }
           />
         ))}
@@ -68,20 +68,105 @@ function Search() {
   );
 }
 
+function shareInvite(profile: Profile, token: string | null) {
+  void Share.share({
+    message: `Hike with me on Apex. I’m @${profile.username}. ${inviteUrl(profile.id, token)}`,
+  });
+}
+
+/**
+ * Invite rewards: how many friends have joined with your link and hiked,
+ * what that's unlocked, and the share button. Counts come from the server.
+ */
+function Rewards({ profile }: { profile: Profile }) {
+  const c = useColors();
+  const router = useRouter();
+  const { session } = useAuth();
+  const { progress, loading } = useInviteProgress();
+  const token = useInviteToken();
+  const line = progressLine(progress);
+  // New here (first 14 days) and haven't said who invited you yet.
+  const canName = !loading && !progress.invitedBy && canClaimInviter(session?.user.created_at);
+  return (
+    <View style={[cardStyle(c), { marginTop: 28, padding: 20 }]}>
+      <Text style={{ color: c.climb, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>INVITE REWARDS</Text>
+      <Text accessibilityRole="header" style={{ color: c.fg, fontFamily: fonts.display, fontSize: 20, marginTop: 6, lineHeight: 25 }}>
+        {line.headline}
+      </Text>
+      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 6, lineHeight: 20 }}>{line.detail}</Text>
+      <View style={{ marginTop: 14, gap: 2 }}>
+        {REWARDS.map((reward) => {
+          const open = isUnlocked(reward.id, progress.counted);
+          return (
+            <View
+              key={reward.id}
+              accessible
+              accessibilityLabel={`${reward.name}: ${open ? 'unlocked' : `unlocks at ${reward.friends} ${reward.friends === 1 ? 'friend' : 'friends'}`}`}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9 }}
+            >
+              <View
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 15,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  backgroundColor: open ? c.fg : withAlpha(c.fg, 0.06),
+                }}
+              >
+                {open ? <Check size={15} strokeWidth={2.6} color={c.bg} /> : <Lock size={13} strokeWidth={2.2} color={c.fgMuted} />}
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: open ? c.fg : c.fg2, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{reward.name}</Text>
+                <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 1 }}>{reward.detail}</Text>
+              </View>
+              <Text style={{ color: open ? c.streak : c.fgFaint, fontFamily: fonts.uiMedium, fontSize: 13 }}>
+                {open ? 'Unlocked' : `${reward.friends} ${reward.friends === 1 ? 'friend' : 'friends'}`}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+      <View style={{ marginTop: 14 }}>
+        <PrimaryButton tone="ink" label="Share invite link" onPress={() => shareInvite(profile, token)} />
+      </View>
+      {canName ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => router.push('/invited-by')}
+          hitSlop={8}
+          style={({ pressed }) => ({ alignSelf: 'center', marginTop: 14, minHeight: 32, justifyContent: 'center', opacity: pressed ? 0.6 : 1 })}
+        >
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>Did someone invite you? Say who</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
 function Invite({ profile }: { profile: Profile }) {
   const c = useColors();
-  const link = Linking.createURL(friendInvitePath(profile.id));
-  const share = () => {
-    void Share.share({
-      message: withStoreLink(`Add me on Apex: I'm @${profile.username}. ${link}`),
-    });
-  };
+  const reset = useResetInviteLink();
+  const confirmReset = () =>
+    Alert.alert(
+      'Reset your invite link?',
+      'Your old link and QR code will still open your profile, but won’t count as your invite. Anyone who already joined with it still follows you.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Reset',
+          style: 'destructive',
+          onPress: () => reset.mutate(undefined, { onError: (e) => Alert.alert('Couldn’t reset', apiError(e).message) }),
+        },
+      ],
+    );
+  // A web link, so a phone without Apex lands on the App Store page instead of nothing.
+  const link = inviteUrl(profile.id, useInviteToken());
   return (
-    <View className="mt-8 rounded-2xl bg-surface px-5 py-6">
-      <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>Your invite</Text>
+    <View className="mt-4 rounded-2xl bg-surface px-5 py-6">
+      <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>In person</Text>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 6, lineHeight: 20 }}>
-        In person, have them point their camera here. Otherwise send your link, or tell them your
-        username.
+        Have them point their camera here, or tell them your username.
       </Text>
       <View className="mt-5 items-center">
         <View style={{ borderRadius: 16, overflow: 'hidden' }}>
@@ -93,9 +178,17 @@ function Invite({ profile }: { profile: Profile }) {
         >
           @{profile.username}
         </Text>
-      </View>
-      <View className="mt-5">
-        <SecondaryButton label="Share invite link" onPress={share} />
+        <Pressable
+          accessibilityRole="button"
+          onPress={confirmReset}
+          disabled={reset.isPending}
+          hitSlop={8}
+          style={({ pressed }) => ({ marginTop: 14, minHeight: 32, justifyContent: 'center', opacity: pressed || reset.isPending ? 0.6 : 1 })}
+        >
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>
+            {reset.isPending ? 'Resetting…' : 'Shared it too widely? Reset link'}
+          </Text>
+        </Pressable>
       </View>
     </View>
   );
@@ -108,10 +201,11 @@ export default function AddFriendsScreen() {
       contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 40 }}
       keyboardShouldPersistTaps="handled"
     >
-      <SignInGate why="add friends">
+      <SignInGate why="find hikers">
         {(profile) => (
           <>
             <Search />
+            <Rewards profile={profile} />
             <Invite profile={profile} />
           </>
         )}

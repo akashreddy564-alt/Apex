@@ -20,7 +20,7 @@ export function PersonRow({ person, action }: { person: PersonSummary; action?: 
         onPress={() => router.push({ pathname: '/friend/[id]', params: { id: person.id } })}
         className="flex-1 flex-row items-center gap-3 active:opacity-80"
       >
-        <Avatar name={person.display_name} />
+        <Avatar name={person.display_name} path={person.avatar_path} />
         <View className="flex-1">
           <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
             {person.display_name}

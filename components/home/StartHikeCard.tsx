@@ -72,13 +72,13 @@ export function SignInStrip() {
   let label: string;
   let onPress: () => void;
   if (!session) {
-    label = "Sign in to see friends' hikes";
+    label = 'Sign in to follow hikers';
     onPress = () => router.push('/account');
   } else if (error) {
     label = 'Couldn’t load your profile. Try again';
     onPress = () => void refetch();
   } else if (!profile) {
-    label = "Pick a username to see friends' hikes";
+    label = 'Pick a username to follow hikers';
     onPress = () => router.push('/username');
   } else {
     return null;

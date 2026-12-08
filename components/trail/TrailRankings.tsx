@@ -107,7 +107,7 @@ export function TrailRankings({ trailId }: { trailId: string }) {
           <Row
             key={person.personId}
             name={person.displayName || `@${person.username}`}
-            tag="Friend"
+            tag="Following"
             bucket={person.bucket}
             score={person.score}
             count={3}

@@ -5,6 +5,7 @@ import { Pressable, ScrollView, Share, Text, View } from 'react-native';
 import { challengeTone } from '@/components/home/ChallengesCard';
 import { GrowBar, haptics, Skeleton } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
+import { Medal } from '@/components/profile/Trophies';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { useAuth } from '@/hooks/useAuth';
 import { useChallengeBoard, useChallengeToggle, useMyChallenges } from '@/hooks/useChallenges';
@@ -78,8 +79,20 @@ export default function ChallengeScreen() {
         {challenge.title}
       </Text>
       <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
-        Recorded hikes count. Friends who join show up on the board with you.
+        Recorded hikes count. People you follow who join show up on the board with you.
       </Text>
+
+      {/* The prize: a medal for your trophy case, once you've joined and finished. */}
+      <View style={[cardStyle(c), { marginTop: 18, flexDirection: 'row', alignItems: 'center', gap: 14 }]}>
+        <Medal metric={challenge.metric} earned={done && isIn} fraction={fraction} size={58} />
+        <View style={{ flex: 1 }}>
+          <Text style={label}>{done && isIn ? 'TROPHY WON' : 'TROPHY'}</Text>
+          <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15, marginTop: 3 }}>
+            {done && isIn ? 'It’s in your trophy case for good.' : `Join and finish to win the ${challenge.month} medal.`}
+          </Text>
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>It shows in the trophy case on your profile.</Text>
+        </View>
+      </View>
 
       <View style={[cardStyle(c), { marginTop: 18 }]}>
         <Text style={label}>{done ? 'DONE' : 'YOU'}</Text>
@@ -100,7 +113,7 @@ export default function ChallengeScreen() {
           <PrimaryButton label="Sign in to join" onPress={() => router.push('/account')} />
         ) : isIn ? (
           <>
-            <PrimaryButton label="Invite friends" onPress={invite} />
+            <PrimaryButton tone="ink" label="Invite friends" onPress={invite} />
             <SecondaryButton label="Leave challenge" onPress={leave} busy={toggle.isPending && toggle.variables?.join === false} />
           </>
         ) : past ? null : (
@@ -149,7 +162,7 @@ export default function ChallengeScreen() {
                     }}
                   >
                     <Text style={{ width: 22, color: c.fgMuted, fontFamily: fonts.uiSemibold, fontSize: 14 }}>{row.place}</Text>
-                    <Avatar name={row.displayName || row.username} size={34} />
+                    <Avatar name={row.displayName || row.username} userId={row.userId} size={34} />
                     <View style={{ flex: 1 }}>
                       <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }} numberOfLines={1}>
                         {row.isMe ? 'You' : row.displayName}

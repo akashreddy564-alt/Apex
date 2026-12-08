@@ -54,13 +54,15 @@ export function mapCoverUrl(
   path: LineString,
   token: string | undefined,
   size: CoverSize = CARD_SIZE,
+  /** Space around the route, in logical pixels; small cards want less. */
+  padding = 60,
 ): string | null {
   if (!token || path.coordinates.length < 2) return null;
   const line = encodeURIComponent(encodePolyline(thin(path.coordinates)));
   return (
     'https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/' +
     `path-4+${ROUTE_COLOR}-0.9(${line})/auto/${size.width}x${size.height}@2x` +
-    `?padding=60&access_token=${token}`
+    `?padding=${padding}&access_token=${token}`
   );
 }
 

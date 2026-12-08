@@ -13,6 +13,8 @@ import {
 } from "motion/react";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+import { usePhone } from "@/lib/usePhone";
+
 import { Phone, Shot } from "./phone";
 
 const SCREENS = [
@@ -205,12 +207,63 @@ function Ring({ spin }: { spin: MotionValue<number> }) {
   );
 }
 
+
+/**
+ * Phones: no pinned ring (it held the page for almost six screens). The
+ * screens sit in a row you swipe through, each with its caption under it.
+ */
+function SwipeGallery() {
+  const row = useRef<HTMLDivElement>(null);
+  const [at, setAt] = useState(0);
+  return (
+    <section className="relative bg-paper py-20" id="screens">
+      <h2 className="px-5 font-display font-extrabold text-[2rem] text-ink leading-[0.98] tracking-[-0.035em] [text-wrap:balance]">
+        <WordsStagger inView stagger={0.06} speed={0.6}>
+          Every screen, made for the trail.
+        </WordsStagger>
+      </h2>
+      <div
+        className="mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-[19vw] pb-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const card = el.firstElementChild as HTMLElement | null;
+          if (!card) return;
+          const next = Math.round(el.scrollLeft / (card.offsetWidth + 16));
+          setAt((prev) => (prev === next ? prev : Math.max(0, Math.min(SCREENS.length - 1, next))));
+        }}
+        ref={row}
+      >
+        {SCREENS.map((screen, i) => (
+          <figure className="w-[62vw] shrink-0 snap-center" key={screen.src}>
+            <Phone>
+              <Shot alt={`${screen.title}: ${screen.note}`} src={screen.src} />
+            </Phone>
+            <figcaption className={`mt-4 text-center transition-opacity duration-200 ${i === at ? "opacity-100" : "opacity-40"}`}>
+              <span className="block font-bold font-display text-ink text-lg tracking-[-0.02em]">{screen.title}</span>
+              <span className="block text-muted-ink text-sm">{screen.note}</span>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+      <div aria-hidden className="mt-2 flex justify-center gap-1.5">
+        {SCREENS.map((screen, i) => (
+          <span className={`h-1.5 rounded-full transition-all duration-200 ${i === at ? "w-5 bg-climb" : "w-1.5 bg-line"}`} key={screen.src} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /**
  * Pinned while you scroll: the screens ride a tilted 3D ring that turns with
  * the scroll, stopping on each screen in turn so it can square
  * up and come forward. The page lets go on the last screen.
  */
 export function Gallery() {
+  return usePhone() ? <SwipeGallery /> : <RingGallery />;
+}
+
+function RingGallery() {
   const ref = useRef<HTMLElement>(null);
   const stage = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();

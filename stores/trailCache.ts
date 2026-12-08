@@ -19,6 +19,7 @@ interface TrailCacheState {
   rememberTrails: (trails: Trail[]) => void;
   upsertLog: (log: HikeLog) => void;
   updateLog: (id: string, patch: Partial<HikeLog>) => void;
+  removeLog: (id: string) => void;
 }
 
 /** Trails a hike or a ranking points at; these survive a catalog update. */
@@ -55,6 +56,7 @@ export const useTrailCache = create<TrailCacheState>()(
         set((state) => ({
           logs: [log, ...state.logs.filter((l) => l.id !== log.id)],
         })),
+      removeLog: (id) => set((state) => ({ logs: state.logs.filter((l) => l.id !== id) })),
       updateLog: (id, patch) =>
         set((state) => ({
           logs: state.logs.map((l) => (l.id === id ? { ...l, ...patch } : l)),

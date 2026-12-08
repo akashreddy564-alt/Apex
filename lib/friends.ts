@@ -27,7 +27,7 @@ export async function searchPeople(query: string, myId: string): Promise<PersonS
   if (!pattern) return [];
   const { data, error } = await client()
     .from('profiles')
-    .select('id, username, display_name')
+    .select('id, username, display_name, avatar_path')
     .like('username', pattern)
     .neq('id', myId)
     .order('username')

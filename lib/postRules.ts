@@ -1,14 +1,11 @@
 import type { Bucket } from './ranking.ts';
 
-/** Past hikes older than this don't post, so a backlog never floods friends' feeds. */
-export const POST_WINDOW_DAYS = 7;
-
-/** A ranked hike posts when it happened within the last week. */
-export function shouldPost(hikedAt: string, now: Date = new Date()): boolean {
-  const at = Date.parse(hikedAt);
-  if (!Number.isFinite(at)) return false;
-  const ageMs = now.getTime() - at;
-  return ageMs <= POST_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+/**
+ * Every hike posts, ranked or not, past or present, unless hidden from the
+ * feed. A batch of past hikes logged together is one post.
+ */
+export function shouldPost(log: { hidden?: boolean | null }): boolean {
+  return log.hidden !== true;
 }
 
 export interface FeedPost {
@@ -19,10 +16,17 @@ export interface FeedPost {
   trailId: string;
   trailName: string;
   region: string;
-  bucket: Bucket;
+  /** Null for a hike posted without a ranking. */
+  bucket: Bucket | null;
   score: number;
   bucketSize: number;
   hikedAt: string;
+  /** Logged more than a day after it was hiked. */
+  isPast: boolean;
+  /** Hikes in this post: 1, or more for a batch of past hikes logged together. */
+  batchCount: number;
+  /** Up to three of the batch's other trails, newest first. */
+  batchTrailNames: string[];
   postedAt: string;
   durationSeconds: number | null;
   distanceKm: number | null;
@@ -82,7 +86,7 @@ const BUCKETS = new Set(['loved', 'fine', 'disliked']);
 /** One row of `feed_posts()`. Null when the row is unusable. */
 export function mapFeedPost(row: Record<string, unknown>): FeedPost | null {
   if (typeof row.post_id !== 'string' || typeof row.username !== 'string') return null;
-  if (typeof row.bucket !== 'string' || !BUCKETS.has(row.bucket)) return null;
+  if (row.bucket != null && (typeof row.bucket !== 'string' || !BUCKETS.has(row.bucket))) return null;
   return {
     id: row.post_id,
     authorId: String(row.author_id ?? ''),
@@ -91,11 +95,14 @@ export function mapFeedPost(row: Record<string, unknown>): FeedPost | null {
     trailId: String(row.trail_id ?? ''),
     trailName: typeof row.trail_name === 'string' ? row.trail_name : 'A hike',
     region: typeof row.region === 'string' ? row.region : '',
-    bucket: row.bucket as Bucket,
+    bucket: row.bucket == null ? null : (row.bucket as Bucket),
     score: num(row.score) ?? 0,
     bucketSize: Math.max(1, num(row.bucket_size) ?? 1),
     hikedAt: String(row.hiked_at ?? row.posted_at ?? ''),
     postedAt: String(row.posted_at ?? ''),
+    isPast: row.is_past === true,
+    batchCount: Math.max(1, num(row.batch_count) ?? 1),
+    batchTrailNames: strings(row.batch_trail_names),
     durationSeconds: num(row.duration_seconds),
     distanceKm: num(row.distance_km),
     elevationGainM: num(row.elevation_gain_m),
@@ -138,9 +145,10 @@ const NEIGHBOURS: Record<Bucket, Bucket[]> = {
  * or a neighbouring bucket, and never against the same trail.
  */
 export function comparisonTag(post: Pick<FeedPost, 'trailId' | 'bucket' | 'score' | 'bucketSize' | 'isMine'>, mine: MyRankedTrail[]): string | null {
-  if (post.isMine || post.bucketSize < 3) return null;
+  const bucket = post.bucket;
+  if (post.isMine || bucket == null || post.bucketSize < 3) return null;
   const nearby = mine.filter(
-    (row) => row.trailId !== post.trailId && NEIGHBOURS[post.bucket].includes(row.bucket),
+    (row) => row.trailId !== post.trailId && NEIGHBOURS[bucket].includes(row.bucket),
   );
   if (nearby.length === 0) return null;
   const below = nearby.filter((row) => row.score < post.score).sort((a, b) => b.score - a.score)[0];
@@ -171,4 +179,22 @@ export function caughtUpIndex(postedAts: string[], seenUpTo: string | null): num
   if (!Number.isFinite(seen)) return null;
   const index = postedAts.findIndex((at) => Date.parse(at) <= seen);
   return index > 0 ? index : null;
+}
+
+/**
+ * The post's headline after the name: "ranked Mount Si", "hiked Mount Si",
+ * "logged a past hike at Mount Si", or "logged 12 past hikes" (then the trails).
+ */
+export function postVerb(post: Pick<FeedPost, 'bucket' | 'isPast' | 'batchCount'>): { before: string; showTrail: boolean } {
+  if (post.batchCount > 1) return { before: ` logged ${post.batchCount} past hikes`, showTrail: false };
+  if (post.isPast) return { before: ' logged a past hike at ', showTrail: true };
+  return { before: post.bucket ? ' ranked ' : ' hiked ', showTrail: true };
+}
+
+/** "Mount Si, Rattlesnake Ledge, Poo Poo Point and 9 more" for a batch post. */
+export function batchLine(post: Pick<FeedPost, 'trailName' | 'batchCount' | 'batchTrailNames'>): string | null {
+  if (post.batchCount <= 1) return null;
+  const names = [post.trailName, ...post.batchTrailNames.filter((name) => name && name !== post.trailName)].slice(0, 3);
+  const more = post.batchCount - names.length;
+  return more > 0 ? `${names.join(', ')} and ${more} more` : names.join(', ');
 }

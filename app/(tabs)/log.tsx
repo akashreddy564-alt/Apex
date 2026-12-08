@@ -19,7 +19,9 @@ import { onlineManager } from '@tanstack/react-query';
 
 import { StreakGrid } from '@/components/craft/StreakGrid';
 import { SummitRegister } from '@/components/craft/SummitRegister';
-import { ContourTexture, Eyebrow, haptics, SlideToStart } from '@/components/motion';
+import { Eyebrow, haptics, SlideToStart } from '@/components/motion';
+import { TopoHeader } from '@/components/motion/TopoHeader';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
 import { useTourTarget } from '@/hooks/useTourTarget';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
@@ -29,6 +31,7 @@ import { LocationExplainer } from '@/components/log/LocationExplainer';
 import { PastBacklogSheet } from '@/components/log/PastBacklogSheet';
 import { PastHikeSheet } from '@/components/log/PastHikeSheet';
 import { RecordSession } from '@/components/log/RecordSession';
+import { SwipeToDelete } from '@/components/log/SwipeToDelete';
 import { TrailAssignSheet } from '@/components/log/TrailAssignSheet';
 import { HikeDetailsSheet } from '@/components/log/HikeDetailsSheet';
 import { PairwiseModal } from '@/components/ranking/PairwiseModal';
@@ -50,7 +53,7 @@ import { streakGrid } from '@/lib/streakGrid';
 import { shouldRequestNotificationPermission } from '@/lib/notificationPermission';
 import { recordingLinkPlan } from '@/lib/recordingLink';
 import { startPlan } from '@/lib/pendingStartPlan';
-import { pushLog, pushTrail } from '@/lib/remoteSync';
+import { deleteLog, pushLog, pushPost, pushTrail } from '@/lib/remoteSync';
 import { matchTrails } from '@/lib/trailMatch';
 import { buildUserTrail } from '@/lib/userTrail';
 import {
@@ -94,9 +97,24 @@ function hikeClock(totalSeconds: number): string {
   return `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 }
 
+/** A batch of past hikes as one post: the most recently hiked leads, the rest ride along. */
+function batchPostOf(logIds: string[]): { primary: string; batch: string[] } | null {
+  const { logs } = useTrailCache.getState();
+  // A hike with no day can't say when it was; it stays off the feed.
+  const dated = logIds.filter((id) => logs.some((log) => log.id === id && !log.date_unknown));
+  if (dated.length === 0) return null;
+  const when = (id: string) => Date.parse(logs.find((log) => log.id === id)?.created_at ?? '') || 0;
+  const [primary, ...batch] = [...dated].sort((a, b) => when(b) - when(a));
+  return { primary: primary!, batch };
+}
+
 export default function LogScreen() {
   const c = useColors();
   const scroll = useRef<ScrollView>(null);
+  const logScrollY = useSharedValue(0);
+  const onLogScroll = useAnimatedScrollHandler((e) => {
+    logScrollY.value = e.contentOffset.y;
+  });
   const sliderTarget = useTourTarget('slider');
   // A second tap on Log scrolls back to the top.
   useScrollToTop(scroll);
@@ -130,8 +148,13 @@ export default function LogScreen() {
   const [batch, setBatch] = useState<{ steps: RankStep[]; index: number } | null>(null);
   // A recorded hike gets a details step (terrain, who with, gear) once ranking closes.
   const detailsPending = useRef<string | null>(null);
+  // What posts to friends once the ranking step closes, ranked or skipped.
+  const postAfterClose = useRef<{ primary: string; batch: string[] } | null>(null);
   const [detailsLogId, setDetailsLogId] = useState<string | null>(null);
   const closeRanking = useCallback(() => {
+    const post = postAfterClose.current;
+    postAfterClose.current = null;
+    if (post) void pushPost(post.primary, post.batch);
     batchRef.current = null;
     setBatch(null);
     setModalOpen(false);
@@ -300,6 +323,7 @@ export default function LogScreen() {
     if (!log) return;
     haptics.success();
     detailsPending.current = log.id;
+    postAfterClose.current = { primary: log.id, batch: [] };
     comparison.start(log.trail_id, log.id);
     const fly = shouldFly({
       coords: log.recorded_path?.coordinates,
@@ -425,6 +449,7 @@ export default function LogScreen() {
     const log = tracker.logPast({ ...draft, trailId });
     if (!log) return;
     haptics.success();
+    postAfterClose.current = { primary: log.id, batch: [] };
     comparison.start(log.trail_id, log.id);
     setDetailOpen(false);
     setPastOpen(false);
@@ -442,13 +467,17 @@ export default function LogScreen() {
         void pushLog(log);
       },
     });
+    // The whole batch is one post, led by its most recent hike.
+    const batchPost = batchPostOf(result.logIds);
     if (result.refused || result.steps.length === 0) {
+      if (batchPost) void pushPost(batchPost.primary, batchPost.batch);
       if (!result.refused && result.saved > 0) {
         haptics.success();
         setPastOpen(false);
       }
       return;
     }
+    postAfterClose.current = batchPost;
     const run = { steps: result.steps, index: 0 };
     batchRef.current = run;
     setBatch(run);
@@ -627,10 +656,8 @@ export default function LogScreen() {
   return (
     <>
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + 12 }}>
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: CONTOUR_H }}>
-        <ContourTexture seed="log" width={screenWidth} height={CONTOUR_H} opacity={0.6} color={withAlpha(c.climb, 0.28)} />
-      </View>
-      <ScrollView ref={scroll} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
+      <TopoHeader seed="log" width={screenWidth} height={CONTOUR_H} scrollY={logScrollY} fixed color={withAlpha(c.climb, 0.28)} />
+      <Animated.ScrollView ref={scroll} onScroll={onLogScroll} scrollEventThrottle={16} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
         <LogHeader
           view={view}
           onView={setView}
@@ -656,7 +683,7 @@ export default function LogScreen() {
                 className="mx-4 mb-2 self-start active:opacity-60"
               >
                 <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>
-                  See your list as friends see it
+                  See your list as followers see it
                 </Text>
               </Pressable>
             ) : null}
@@ -726,7 +753,49 @@ export default function LogScreen() {
         ) : (
           <>
             <View style={{ marginTop: 18 }}>
-              <StreakGrid grid={craft.grid} streakWeeks={craft.streak.weeks} atRisk={craft.streak.atRisk} />
+              <Eyebrow>Log history</Eyebrow>
+              <View style={{ ...card, marginTop: 12, paddingVertical: logs.length === 0 ? 16 : 4 }}>
+                {logs.length === 0 ? (
+                  <Text style={{ fontFamily: fonts.ui, fontSize: 13, color: c.fgFaint }}>No hikes logged yet.</Text>
+                ) : (
+                  logs.map((log, i) => {
+                    const trail = trails.find((t) => t.id === log.trail_id);
+                    return (
+                      <SwipeToDelete
+                        key={log.id}
+                        title="Delete this hike?"
+                        message={`${trail?.name ?? 'This hike'} comes off your log and your followers’ feeds. This can’t be undone.`}
+                        onDelete={() => void deleteLog(log.id)}
+                      >
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${trail?.name ?? 'Trail'} details`}
+                        onPress={() => setDetailsLogId(log.id)}
+                        style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised, backgroundColor: c.surface }}
+                      >
+                        <View className="flex-row items-baseline justify-between gap-3">
+                          <Text style={{ flex: 1, fontFamily: fonts.uiMedium, fontSize: 15, color: c.fg }} numberOfLines={1}>
+                            {trail?.name ?? 'Trail'}
+                          </Text>
+                          <Text style={{ ...numericStyle(), fontSize: 13, color: c.fgMuted }}>
+                            {formatDuration(log.duration_seconds)}
+                          </Text>
+                        </View>
+                        {log.notes ? (
+                          <Text style={{ fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fgFaint, marginTop: 4 }} numberOfLines={2}>
+                            {log.notes}
+                          </Text>
+                        ) : null}
+                        {log.hidden ? (
+                          <Text style={{ fontFamily: fonts.ui, fontSize: 12, color: c.fgFaint, marginTop: 4 }}>Hidden from feed</Text>
+                        ) : null}
+                        <PhotoStrip photos={log.photos} />
+                      </Pressable>
+                      </SwipeToDelete>
+                    );
+                  })
+                )}
+              </View>
             </View>
             <View style={{ marginTop: 26 }}>
               <View style={{ marginBottom: 12 }}>
@@ -742,45 +811,14 @@ export default function LogScreen() {
                 onOpen={craft.trail ? () => router.push(`/trail/${craft.trail?.id}`) : undefined}
               />
             </View>
+            <View style={{ marginTop: 26 }}>
+              <StreakGrid grid={craft.grid} streakWeeks={craft.streak.weeks} atRisk={craft.streak.atRisk} />
+            </View>
           </>
         )}
-
-        <View style={{ marginTop: 26 }}>
-          <Eyebrow>Log history</Eyebrow>
-          <View style={{ ...card, marginTop: 12, paddingVertical: logs.length === 0 ? 16 : 4 }}>
-            {logs.length === 0 ? (
-              <Text style={{ fontFamily: fonts.ui, fontSize: 13, color: c.fgFaint }}>No hikes logged yet.</Text>
-            ) : (
-              logs.map((log, i) => {
-                const trail = trails.find((t) => t.id === log.trail_id);
-                return (
-                  <View
-                    key={log.id}
-                    style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised }}
-                  >
-                    <View className="flex-row items-baseline justify-between gap-3">
-                      <Text style={{ flex: 1, fontFamily: fonts.uiMedium, fontSize: 15, color: c.fg }} numberOfLines={1}>
-                        {trail?.name ?? 'Trail'}
-                      </Text>
-                      <Text style={{ ...numericStyle(), fontSize: 13, color: c.fgMuted }}>
-                        {formatDuration(log.duration_seconds)}
-                      </Text>
-                    </View>
-                    {log.notes ? (
-                      <Text style={{ fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fgFaint, marginTop: 4 }} numberOfLines={2}>
-                        {log.notes}
-                      </Text>
-                    ) : null}
-                    <PhotoStrip photos={log.photos} />
-                  </View>
-                );
-              })
-            )}
-          </View>
-        </View>
         </View>
         )}
-      </ScrollView>
+      </Animated.ScrollView>
 
       {showSlider ? (
         // A band in the page color behind the slider, so cards scrolling under it fade out instead of colliding with it.

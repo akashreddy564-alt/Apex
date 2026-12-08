@@ -13,7 +13,7 @@ import {
   toFeet,
   toMiles,
 } from '@/lib/format';
-import { paceSecondsPerKm } from '@/lib/hikeStats';
+import { paceSecondsPerKm, recentPaceSecondsPerKm } from '@/lib/hikeStats';
 import { fonts, numericStyle } from '@/theme/tokens';
 import type { ElevationSample, GeoJSONLineString } from '@/types/trail';
 
@@ -24,6 +24,7 @@ interface TrackPoint {
   longitude: number;
   latitude: number;
   accuracy: number | null;
+  timestamp: number;
 }
 
 interface RecordSessionProps {
@@ -67,8 +68,8 @@ function pausedClock(totalSeconds: number): string {
   return `${minutes}:${String(seconds).padStart(2, '0')}`;
 }
 
-function paceValue(distanceM: number, movingSeconds: number): string {
-  const pace = paceSecondsPerMile(paceSecondsPerKm(distanceM, movingSeconds));
+function paceValue(secondsPerKm: number | null): string {
+  const pace = paceSecondsPerMile(secondsPerKm);
   if (pace == null) return '—';
   const total = Math.round(pace);
   const minutes = Math.floor(total / 60);
@@ -469,7 +470,7 @@ export function RecordSession({
         <View style={{ marginTop: paused ? 12 : 18 }}>
           <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.raised }}>
             <StatCell label="Distance" value={distance} unit={DISTANCE_UNIT} tone={c.distance} />
-            <StatCell label="Pace" value={paceValue(distanceM, movingSeconds)} unit={`/${DISTANCE_UNIT}`} edge />
+            <StatCell label="Pace" value={paceValue(paused ? paceSecondsPerKm(distanceM, movingSeconds) : recentPaceSecondsPerKm(points, now))} unit={`/${DISTANCE_UNIT}`} edge />
           </View>
           <View style={{ flexDirection: 'row', borderTopWidth: 1, borderTopColor: c.raised }}>
             <StatCell label="Gained" value={`↑ ${Math.round(toFeet(gainM))}`} unit={ELEVATION_UNIT} tone={c.climb} />

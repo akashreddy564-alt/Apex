@@ -111,8 +111,8 @@ describe('a new user', () => {
 
   it('gets a sign-in strip that opens sign-in', () => {
     const tree = draw(<SignInStrip />);
-    expect(text(tree)).toContain("Sign in to see friends' hikes");
-    act(() => pressable(tree, "Sign in to see friends' hikes").props.onPress());
+    expect(text(tree)).toContain("Sign in to follow hikers");
+    act(() => pressable(tree, "Sign in to follow hikers").props.onPress());
     expect(mockPush).toHaveBeenCalledWith('/account');
   });
 });
@@ -142,12 +142,14 @@ describe('Your top trails', () => {
 });
 
 describe('Popular trails near you', () => {
-  it('without location, never asks the server and shows bundled trails', async () => {
+  it('without location, never asks the server, shows bundled trails and says so', async () => {
     const tree = draw(<NearbyTrails />);
     await act(async () => {});
     expect(mockCatalogNear).not.toHaveBeenCalled();
     expect(mockPopularNear).not.toHaveBeenCalled();
-    expect(text(tree)).toContain('Popular trails near you');
+    expect(text(tree)).toContain('Popular on Apex');
+    expect(text(tree)).not.toContain('Popular trails near you');
+    expect(text(tree)).toContain('Near me');
     expect(text(tree)).toContain(CATALOG_TRAILS[0].name);
   });
 
@@ -166,6 +168,7 @@ describe('Popular trails near you', () => {
     const tree = draw(<NearbyTrails />);
     await act(async () => {});
     expect(text(tree)).toContain('12 hikers');
+    expect(text(tree)).toContain('Popular trails near you');
     expect(mockCatalogNear).not.toHaveBeenCalled();
   });
 });
@@ -203,9 +206,9 @@ describe('the account strip', () => {
   it('asks a signed-in hiker with no username to pick one', () => {
     mockProfile.session = { user: { id: 'me' } };
     const tree = draw(<SignInStrip />);
-    expect(text(tree)).toContain("Pick a username to see friends' hikes");
+    expect(text(tree)).toContain("Pick a username to follow hikers");
     expect(text(tree)).not.toContain('Sign in');
-    act(() => pressable(tree, "Pick a username to see friends' hikes").props.onPress());
+    act(() => pressable(tree, "Pick a username to follow hikers").props.onPress());
     expect(mockPush).toHaveBeenCalledWith('/username');
   });
 

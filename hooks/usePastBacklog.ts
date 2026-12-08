@@ -14,6 +14,7 @@ import {
   summaryLine,
   withDetails,
   type BacklogItem,
+  type BacklogPatch,
   type BacklogSummary,
   type BacklogWhen,
 } from '@/lib/pastBacklog';
@@ -46,6 +47,8 @@ export interface BacklogCommitIo {
 export interface CommitResult {
   steps: RankStep[];
   saved: number;
+  /** Every hike saved, ranked or not: the batch posts as one. */
+  logIds: string[];
   refused: boolean;
 }
 
@@ -67,7 +70,7 @@ export interface PastBacklogModel {
   onRankAgain: (key: string) => void;
   onKeep: (key: string) => void;
   onWhen: (key: string, when: BacklogWhen) => void;
-  onPatch: (key: string, patch: Partial<Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText'>>) => void;
+  onPatch: (key: string, patch: BacklogPatch) => void;
   commit: (io: BacklogCommitIo) => CommitResult;
   discard: () => void;
 }
@@ -195,7 +198,7 @@ export function usePastBacklog(): PastBacklogModel {
   }, []);
 
   const onPatch = useCallback(
-    (key: string, patch: Partial<Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText'>>) => {
+    (key: string, patch: BacklogPatch) => {
       setItems((current) => current.map((item) => (item.key === key ? withDetails(item, patch) : item)));
     },
     [],
@@ -208,16 +211,17 @@ export function usePastBacklog(): PastBacklogModel {
       logId: newId(),
       trailId: item.trailId || newId(),
     }));
-    if (snapshot.length === 0) return { steps: [], saved: 0, refused: false };
+    if (snapshot.length === 0) return { steps: [], saved: 0, logIds: [], refused: false };
     if (planned.blocked.length > 0) {
       setNotice('Rate each hike.');
-      return { steps: [], saved: 0, refused: true };
+      return { steps: [], saved: 0, logIds: [], refused: true };
     }
     // A second tap in the same moment sees an empty queue.
     itemsRef.current = [];
     const steps: RankStep[] = [];
     const done = new Set<string>();
     const failed: string[] = [];
+    const logIds: string[] = [];
     for (const row of planned.ready) {
       if (!row.item.trailId) {
         const trail = buildUserTrail({
@@ -240,6 +244,7 @@ export function usePastBacklog(): PastBacklogModel {
         continue;
       }
       io.pushLog(log);
+      logIds.push(log.id);
       done.add(row.item.key);
       if (row.rank) {
         steps.push({ trailId: log.trail_id, logId: log.id, bucket: row.rank, name: row.item.name });
@@ -250,7 +255,7 @@ export function usePastBacklog(): PastBacklogModel {
     setItems(kept);
     setUndo(null);
     setNotice(failed.length > 0 ? `Couldn't save ${failed[0]}.` : null);
-    return { steps, saved: done.size, refused: false };
+    return { steps, saved: done.size, logIds, refused: false };
   }, []);
 
   const discard = useCallback(() => {

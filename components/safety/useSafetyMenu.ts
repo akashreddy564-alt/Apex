@@ -23,7 +23,7 @@ export function useSafetyMenu(onBlocked?: () => void) {
   const confirmBlock = (target: SafetyTarget) =>
     Alert.alert(
       `Block ${first(target.name)}?`,
-      'You’ll stop being friends and won’t see each other’s hikes, comments or requests. They aren’t told.',
+      'You’ll unfollow each other and won’t see each other’s hikes or comments. They aren’t told.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
