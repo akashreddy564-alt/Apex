@@ -16,7 +16,7 @@ const DESCRIPTION =
 const TITLE = "Apex: rank every trail you climb";
 // The link preview card. Source and re-render steps: og/og-card.html.
 const OG_IMAGE = {
-  url: "/og.png",
+  url: "/og-home.png",
   width: 1200,
   height: 630,
   alt: "Apex: rank every trail you climb. The rankings screen in a phone over Mount Rainier.",
