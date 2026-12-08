@@ -11,6 +11,7 @@ import { PlaceSearchField } from '@/components/log/PlaceSearchField';
 import { lacksPlace } from '@/lib/placeLabel';
 import { TrailNameField } from '@/components/log/TrailNameField';
 import { Eyebrow, PressScale } from '@/components/motion';
+import { Wheel } from '@/components/motion/YearWheel';
 import type { PastBacklogModel } from '@/hooks/usePastBacklog';
 import { useColors } from '@/hooks/useColors';
 import { backlogDateLabel, whenNote, type BacklogItem, type BacklogPatch, type BacklogWhen } from '@/lib/pastBacklog';
@@ -18,6 +19,7 @@ import { BUCKETS, BUCKET_BANDS, type Bucket } from '@/lib/ranking';
 import { withAlpha } from '@/theme/color';
 import { fonts, numericStyle } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 interface PastBacklogSheetProps {
   visible: boolean;
@@ -45,6 +47,9 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
   const [armed, setArmed] = useState(false);
   const [datingKey, setDatingKey] = useState<string | null>(null);
   const [detailsKey, setDetailsKey] = useState<string | null>(null);
+  // The hike whose time is being set, in a panel over the list (never inside it, so the page still scrolls).
+  const [timingKey, setTimingKey] = useState<string | null>(null);
+  const timing = model.items.find((item) => item.key === timingKey) ?? null;
   // Set when "Rate each hike" is pressed: the hikes still waiting on a rating get called out.
   const [flagged, setFlagged] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
@@ -58,6 +63,7 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
       setArmed(false);
       setDatingKey(null);
       setDetailsKey(null);
+      setTimingKey(null);
       setFlagged(false);
     }
   }, [visible]);
@@ -84,6 +90,7 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={requestClose}>
+      <KeyboardDismissRoot>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: c.bg }}>
         <View style={{ flex: 1, paddingTop: insets.top + 8 }}>
           <View style={{ paddingHorizontal: 16, flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
@@ -188,6 +195,10 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
                     details={detailsKey === item.key}
                     reduceMotion={Boolean(reduceMotion)}
                     onToggleDate={() => setDatingKey((current) => (current === item.key ? null : item.key))}
+                    onEditTime={() => {
+                      Keyboard.dismiss();
+                      setTimingKey(item.key);
+                    }}
                     onToggleDetails={() => setDetailsKey((current) => (current === item.key ? null : item.key))}
                     onRemove={() => model.onRemove(item.key)}
                     onBucket={(bucket) => model.onBucket(item.key, bucket)}
@@ -263,6 +274,17 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
           </View>
         </View>
       </KeyboardAvoidingView>
+      {timing ? (
+        <TimePanel
+          name={timing.name}
+          hours={timing.hours}
+          minutes={timing.minutes}
+          bottomInset={insets.bottom}
+          onPatch={(patch) => model.onPatch(timing.key, patch)}
+          onDone={() => setTimingKey(null)}
+        />
+      ) : null}
+      </KeyboardDismissRoot>
     </Modal>
   );
 }
@@ -301,6 +323,7 @@ function BacklogRow({
   details,
   reduceMotion,
   onToggleDate,
+  onEditTime,
   onToggleDetails,
   onRemove,
   onBucket,
@@ -318,6 +341,7 @@ function BacklogRow({
   details: boolean;
   reduceMotion: boolean;
   onToggleDate: () => void;
+  onEditTime: () => void;
   onToggleDetails: () => void;
   onRemove: () => void;
   onBucket: (bucket: Bucket) => void;
@@ -386,42 +410,24 @@ function BacklogRow({
             {backlogDateLabel(item.when)}
           </Text>
         </Pressable>
-        <View
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={hasTime ? `Time, ${item.hours} hours ${item.minutes} minutes` : 'Add time'}
+          onPress={onEditTime}
           style={{ flex: 1, borderRadius: 14, borderWidth: 1, borderColor: c.border, backgroundColor: hasTime ? withAlpha(c.accent, 0.1) : 'transparent', paddingHorizontal: 12, paddingVertical: 8 }}
         >
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
             <Clock size={11} strokeWidth={2} color={c.fgFaint} />
             <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Time</Text>
           </View>
-          <View style={{ marginTop: 2, flexDirection: 'row', alignItems: 'baseline' }}>
-            <TextInput
-              accessibilityLabel={`Hours for ${item.name}`}
-              value={item.hours > 0 ? String(item.hours) : ''}
-              onChangeText={(text) => onPatch({ hours: Number(text.replace(/[^0-9]/g, '').slice(0, 2)) || 0 })}
-              placeholder="0"
-              placeholderTextColor={c.fgFaint}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              maxLength={2}
-              selectTextOnFocus
-              style={{ minWidth: 22, padding: 0, color: c.fg, fontSize: 18, textAlign: 'right', ...numericStyle('semibold') }}
-            />
-            <Text style={{ fontSize: 12, color: c.fgMuted, fontFamily: fonts.uiMedium, marginLeft: 2, marginRight: 8 }}>h</Text>
-            <TextInput
-              accessibilityLabel={`Minutes for ${item.name}`}
-              value={item.minutes > 0 || item.hours > 0 ? String(item.minutes).padStart(2, '0') : ''}
-              onChangeText={(text) => onPatch({ minutes: Math.min(59, Number(text.replace(/[^0-9]/g, '').slice(-2)) || 0) })}
-              placeholder="00"
-              placeholderTextColor={c.fgFaint}
-              keyboardType="number-pad"
-              returnKeyType="done"
-              maxLength={2}
-              selectTextOnFocus
-              style={{ minWidth: 26, padding: 0, color: c.fg, fontSize: 18, textAlign: 'right', ...numericStyle('semibold') }}
-            />
-            <Text style={{ fontSize: 12, color: c.fgMuted, fontFamily: fonts.uiMedium, marginLeft: 2 }}>m</Text>
-          </View>
-        </View>
+          {hasTime ? (
+            <Text style={{ marginTop: 2, color: c.fg, fontSize: 15, ...numericStyle('semibold') }}>
+              {item.hours}h {String(item.minutes).padStart(2, '0')}m
+            </Text>
+          ) : (
+            <Text style={{ marginTop: 2, color: c.fg2, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Add time</Text>
+          )}
+        </Pressable>
       </View>
       {dating ? (
         <View style={{ marginTop: 8 }}>
@@ -567,6 +573,66 @@ function Field({
         maxLength={6}
         style={{ marginTop: 2, height: 32, color: c.fg, ...numericStyle('semibold'), fontSize: 16, borderBottomWidth: 1, borderBottomColor: c.border }}
       />
+    </View>
+  );
+}
+
+/** Wheel values: 0–23 hours, every minute. */
+const HOURS = Array.from({ length: 24 }, (_, i) => i);
+const MINUTES = Array.from({ length: 60 }, (_, i) => i);
+
+/**
+ * Hours and minutes on two wheels, in a panel over the list. The list behind
+ * can't scroll while it's up, so a flick only ever turns a wheel.
+ */
+function TimePanel({
+  name,
+  hours,
+  minutes,
+  bottomInset,
+  onPatch,
+  onDone,
+}: {
+  name: string;
+  hours: number;
+  minutes: number;
+  bottomInset: number;
+  onPatch: (patch: BacklogPatch) => void;
+  onDone: () => void;
+}) {
+  const c = useColors();
+  return (
+    <View style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, justifyContent: 'flex-end' }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="Done setting time" onPress={onDone} style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.28)' }} />
+      <Animated.View
+        entering={FadeInDown.duration(180)}
+        style={{ backgroundColor: c.surface, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingTop: 14, paddingBottom: Math.max(bottomInset, 16) }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 12 }}>How long it took</Text>
+            <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>{name}</Text>
+          </View>
+          <Pressable accessibilityRole="button" accessibilityLabel="Done" onPress={onDone} hitSlop={8} style={{ minHeight: 40, justifyContent: 'center', paddingHorizontal: 8 }}>
+            <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Done</Text>
+          </Pressable>
+        </View>
+        <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 4 }}>
+          <View style={{ flex: 1 }}>
+            <Wheel values={HOURS} value={hours} onChange={(next) => onPatch({ hours: next })} label="Hours" format={(n) => `${n} h`} rim={c.surface} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Wheel
+              values={MINUTES}
+              value={minutes}
+              onChange={(next) => onPatch({ minutes: next })}
+              label="Minutes"
+              format={(n) => `${String(n).padStart(2, '0')} m`}
+              rim={c.surface}
+            />
+          </View>
+        </View>
+      </Animated.View>
     </View>
   );
 }

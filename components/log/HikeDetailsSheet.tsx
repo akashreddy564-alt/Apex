@@ -9,6 +9,7 @@ import { splitChips } from '@/lib/hikeDetails';
 import { pushLog, setHikeHidden } from '@/lib/remoteSync';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts } from '@/theme/tokens';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 const EMPTY: HikeDetails = { chips: [], gear: [], companions: [] };
 
@@ -52,6 +53,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
 
   return (
     <Modal visible={logId != null && log != null} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardDismissRoot>
       <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.5)' }}>
         <View
           style={{
@@ -104,6 +106,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
           </View>
         </View>
       </View>
+      </KeyboardDismissRoot>
     </Modal>
   );
 }

@@ -37,6 +37,7 @@ import { formatHikeDay } from '@/lib/pastHike';
 import { DEFAULT_HIKE_TYPE, HIKE_TYPE_LABELS, HIKE_TYPES } from '@/lib/ranking';
 import { fonts, numericStyle } from '@/theme/tokens';
 import type { ElevationSample, Trail } from '@/types/trail';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 interface PastHikeSheetProps {
   visible: boolean;
@@ -159,6 +160,7 @@ export function PastHikeSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardDismissRoot>
       {/* Lifts the sheet above the keyboard, so the trail name and notes fields stay visible while typing. */}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
@@ -632,6 +634,7 @@ export function PastHikeSheet({
           </Glass>
         </Glass>
       </KeyboardAvoidingView>
+      </KeyboardDismissRoot>
     </Modal>
   );
 }

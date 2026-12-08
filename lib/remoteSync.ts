@@ -301,6 +301,7 @@ function mapLog(row: Record<string, unknown>): HikeLog {
     hike_type: row.hike_type == null ? null : String(row.hike_type),
     elevation_gain_m: optionalNum(row.elevation_gain_m),
     hidden: row.hidden === true,
+    date_unknown: row.date_unknown === true,
   };
 }
 
@@ -485,8 +486,14 @@ async function sendLog(log: HikeLog): Promise<boolean> {
     hike_type: log.hike_type ?? null,
     elevation_gain_m: log.elevation_gain_m == null ? null : Math.round(log.elevation_gain_m),
     hidden: log.hidden === true,
+    date_unknown: log.date_unknown === true,
   };
   let { error } = await supabase.from('hike_logs').upsert(row);
+  if (error && /date_unknown/.test(error.message)) {
+    // 046 hasn't run yet. Sync the rest.
+    delete row.date_unknown;
+    ({ error } = await supabase.from('hike_logs').upsert(row));
+  }
   if (error && /hidden/.test(error.message)) {
     // 038 hasn't run yet. Sync the rest.
     delete row.hidden;

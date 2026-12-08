@@ -20,6 +20,7 @@ const TextWithDefaults = Text as unknown as { defaultProps?: { maxFontSizeMultip
 TextWithDefaults.defaultProps = { ...TextWithDefaults.defaultProps, maxFontSizeMultiplier: 1.5 };
 import { vars } from 'nativewind';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 import { Onboarding } from '@/components/opening/Onboarding';
 import { useInviteLinks } from '@/hooks/useInviteLinks';
@@ -167,6 +168,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardDismissRoot>
       <View style={[{ flex: 1, backgroundColor: c.bg }, vars(cssVars(c))]}>
         <PersistQueryClientProvider
           client={queryClient}
@@ -269,6 +271,7 @@ export default function RootLayout() {
           </BottomSheetModalProvider>
         </PersistQueryClientProvider>
       </View>
+      </KeyboardDismissRoot>
     </GestureHandlerRootView>
   );
 }

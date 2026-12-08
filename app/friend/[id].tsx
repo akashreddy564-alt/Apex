@@ -138,16 +138,14 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
         />
       ) : null}
       <ProfileAvatar personId={person.id} name={person.display_name} path={person.avatar_path} self={relation === 'self'} />
-      {/* The First Ascent tag sits right beside the name (first 100 hikers only). */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 10, rowGap: 6, marginTop: 16 }}>
-        <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, textAlign: 'center' }}>
-          {person.display_name}
-        </Text>
-        <FirstAscentBadge userId={person.id} size="lg" />
-      </View>
-      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 4 }}>
+      {/* Name, then handle, then the First Ascent tag on its own line (first 100 hikers only). */}
+      <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, textAlign: 'center', marginTop: 16 }}>
+        {person.display_name}
+      </Text>
+      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 2 }}>
         @{person.username}
       </Text>
+      <FirstAscentBadge userId={person.id} size="lg" style={{ marginTop: 10 }} />
       <OrgLabel personId={person.id} size={14} center style={{ marginTop: 6 }} />
       {relation !== 'self' ? <TasteLine match={taste.data} firstName={first} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>

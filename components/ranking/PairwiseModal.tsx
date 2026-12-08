@@ -10,7 +10,9 @@ import { withAlpha } from '@/theme/color';
 import { useColors } from '@/hooks/useColors';
 import { LeaderboardReveal } from '@/components/ranking/LeaderboardReveal';
 import { markRankArrival } from '@/components/ranking/rankArrival';
-import { ElevationStrip, RouteThumb } from '@/components/ranking/RouteFigure';
+import { HikeTile } from '@/components/ranking/HikeTile';
+import { ElevationStrip } from '@/components/ranking/RouteFigure';
+import { lacksPlace } from '@/lib/placeLabel';
 import type { UseTrailComparisonResult } from '@/hooks/useTrailComparison';
 import {
   DISTANCE_UNIT,
@@ -106,6 +108,11 @@ function HikePanel({
   });
   const missing = shape.origin === 'none' || shape.coordinates.length < 2;
   const when = log?.date_unknown ? '' : hikeWhen(log?.created_at ?? null);
+  const place = lacksPlace(trail) ? null : trail.region;
+  // Your newest photo of this trail, if you added one.
+  const photo = [...logs]
+    .filter((row) => row.trail_id === trail.id && row.photos.length > 0)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]?.photos[0] ?? null;
   // Your own hike's numbers, never the catalog's.
   const yours = yourTrailStats(trail.id, logs);
   const km = yours?.distanceKm ?? null;
@@ -146,28 +153,27 @@ function HikePanel({
               >
                 {trail.name}
               </Text>
-              <Text style={{ marginTop: 5, fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }}>
-                {trail.region}
-                {when ? ` · ${when}` : ''}
-              </Text>
+              {place || when ? (
+                <Text style={{ marginTop: 5, fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }}>
+                  {[place, when].filter(Boolean).join(' · ')}
+                </Text>
+              ) : null}
+              {/* Only what you know: no row of dashes. */}
               <View style={{ flexDirection: 'row', gap: 14, marginTop: 12 }}>
-                <Stat
-                  label="Distance"
-                  value={km == null ? MISSING_METRIC : toMiles(km).toFixed(1)}
-                  unit={km == null ? undefined : DISTANCE_UNIT}
-                  tone={km == null ? undefined : c.distance}
-                />
-                <Stat
-                  label="Gain"
-                  value={gainM == null ? MISSING_METRIC : String(Math.round(toFeet(gainM)))}
-                  unit={gainM == null ? undefined : ELEVATION_UNIT}
-                  tone={gainM == null ? undefined : c.climb}
-                />
-                <Stat label="Time" value={duration} />
+                {km != null ? <Stat label="Distance" value={toMiles(km).toFixed(1)} unit={DISTANCE_UNIT} tone={c.distance} /> : null}
+                {gainM != null ? <Stat label="Gain" value={String(Math.round(toFeet(gainM)))} unit={ELEVATION_UNIT} tone={c.climb} /> : null}
+                {duration !== MISSING_METRIC ? <Stat label="Time" value={duration} /> : null}
               </View>
+              {missing && log?.notes ? (
+                <Text numberOfLines={3} style={{ marginTop: 12, fontSize: 14, lineHeight: 19, color: c.fg2, fontFamily: fonts.ui, fontStyle: 'italic' }}>
+                  “{log.notes}”
+                </Text>
+              ) : null}
             </View>
-            <RouteThumb shape={shape} />
+            <HikeTile photo={photo} shape={shape} seed={trail.id} place={place} />
           </View>
+          {missing ? null : (
+          <>
           <View
             style={{ marginTop: 12 }}
             onLayout={(event) => {
@@ -186,9 +192,11 @@ function HikePanel({
               {routeSourceLabel(shape.origin)}
             </Text>
             <Text style={{ fontSize: 11, color: c.fgMuted, ...numericStyle() }}>
-              {missing ? 'No elevation data' : rangeLabel(shape.elevation)}
+              {rangeLabel(shape.elevation)}
             </Text>
           </View>
+          </>
+          )}
         </View>
       )}
     </Pressable>
