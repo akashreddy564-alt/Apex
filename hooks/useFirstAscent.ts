@@ -27,10 +27,32 @@ function useRoster() {
   });
 }
 
+/**
+ * One person's number, asked directly. The roster is kept for an hour, so
+ * someone who signed up since would show no badge without this.
+ */
+function useOwnNumber(userId: string | null | undefined, missing: boolean) {
+  return useQuery({
+    queryKey: ['first-ascent', userId],
+    enabled: Boolean(supabase && userId && missing),
+    staleTime: (query) => (typeof query.state.data === 'number' ? Infinity : 60 * 1000),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase!.from('profiles').select('ascent_no').eq('id', userId!).maybeSingle();
+      if (error) return null;
+      const n = (data as { ascent_no?: unknown } | null)?.ascent_no;
+      return typeof n === 'number' ? n : null;
+    },
+  });
+}
+
 /** This person's First Ascent number, or null. */
 export function useFirstAscent(userId: string | null | undefined): number | null {
-  const { data } = useRoster();
-  if (!userId || !data || typeof data !== 'object') return null;
-  const n = (data as Record<string, unknown>)[userId];
-  return typeof n === 'number' ? n : null;
+  const { data, isSuccess } = useRoster();
+  const fromRoster = userId && data && typeof data === 'object' ? (data as Record<string, unknown>)[userId] : undefined;
+  const inRoster = typeof fromRoster === 'number';
+  const own = useOwnNumber(userId, isSuccess && !inRoster);
+  if (!userId) return null;
+  if (inRoster) return fromRoster;
+  return typeof own.data === 'number' ? own.data : null;
 }
