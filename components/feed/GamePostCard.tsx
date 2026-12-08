@@ -5,7 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { haptics, PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
-import { DoubleTapLike } from '@/components/feed/PostCard';
+import { DoubleTapLike, TapShield } from '@/components/feed/PostCard';
 import { useColors } from '@/hooks/useColors';
 import { switchbackNumber } from '@/lib/daily/date';
 import { gamePostLine, type GamePost } from '@/lib/gamePostRules';
@@ -106,6 +106,7 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
         </View>
       </View>
 
+      <TapShield>
       <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <Pressable
           accessibilityRole="button"
@@ -154,6 +155,7 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
           <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Play</Text>
         </PressScale>
       </View>
+      </TapShield>
     </View>
   );
 
