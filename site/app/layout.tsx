@@ -13,18 +13,30 @@ const anton = Anton({ variable: "--font-anton", subsets: ["latin"], weight: "400
 const DESCRIPTION =
   "Apex records your hike, flies you back over it in 3D, and ranks it against every trail you've done.";
 
+const TITLE = "Apex: rank every trail you climb";
+// The link preview card. Source and re-render steps: og/og-card.html.
+const OG_IMAGE = {
+  url: "/og.png",
+  width: 1200,
+  height: 630,
+  alt: "Apex: rank every trail you climb. The rankings screen in a phone over Mount Rainier.",
+};
+
 export const metadata: Metadata = {
-  title: "Apex: rank every trail you climb",
+  metadataBase: new URL("https://www.hikeapex.com"),
+  title: TITLE,
   description: DESCRIPTION,
   openGraph: {
-    title: "Apex: rank every trail you climb",
+    title: TITLE,
     description: DESCRIPTION,
+    siteName: "Apex",
+    locale: "en_US",
     type: "website",
-    images: [{ url: "/screens/light-07-trail-page.png", width: 780, height: 1688, alt: "The Apex trail page" }],
+    images: [OG_IMAGE],
   },
   // Safari on iPhone shows an "Open / Get" banner for Apex at the top of every page.
   itunes: { appId: APP_STORE_ID },
-  twitter: { card: "summary_large_image", title: "Apex: rank every trail you climb", description: DESCRIPTION },
+  twitter: { card: "summary_large_image", title: TITLE, description: DESCRIPTION, images: [OG_IMAGE] },
 };
 
 export const viewport: Viewport = {

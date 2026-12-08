@@ -31,7 +31,7 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
     openGraph: {
       title: "You’re invited to Apex",
       description: "A friend wants to hike with you. Get Apex and add them.",
-      images: [{ url: "/screens/light-07-trail-page.png", width: 780, height: 1688, alt: "The Apex trail page" }],
+      images: [{ url: "/og.png", width: 1200, height: 630, alt: "Apex: rank every trail you climb" }],
     },
     // Safari's Apex banner: "Open" goes straight to the friend when Apex is installed.
     itunes: open ? { appId: APP_STORE_ID, appArgument: open } : { appId: APP_STORE_ID },
