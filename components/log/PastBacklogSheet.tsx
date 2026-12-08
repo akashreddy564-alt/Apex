@@ -1,6 +1,6 @@
 import { Camera, Clock, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView, Platform } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Keyboard, Modal, Pressable, ScrollView, Text, TextInput, View, KeyboardAvoidingView, Platform } from 'react-native';
 import Animated, { FadeInDown, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -44,15 +44,37 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit, on
   const [armed, setArmed] = useState(false);
   const [datingKey, setDatingKey] = useState<string | null>(null);
   const [detailsKey, setDetailsKey] = useState<string | null>(null);
+  // Set when "Rate each hike" is pressed: the hikes still waiting on a rating get called out.
+  const [flagged, setFlagged] = useState(false);
+  const scrollRef = useRef<ScrollView>(null);
+  const listY = useRef(0);
+  const rowY = useRef(new Map<string, number>());
   const note = whenNote(model.defaultWhen);
+  const unrated = model.items.find((item) => !item.keepRank && !item.bucket) ?? null;
 
   useEffect(() => {
     if (!visible) {
       setArmed(false);
       setDatingKey(null);
       setDetailsKey(null);
+      setFlagged(false);
     }
   }, [visible]);
+
+  useEffect(() => {
+    if (!unrated) setFlagged(false);
+  }, [unrated]);
+
+  // A press while a hike still needs a rating. The rating chips can sit under the keyboard
+  // or the date picker on a phone, so the button must never just ignore the tap: bring the
+  // first unrated hike into view and call it out.
+  const showUnrated = () => {
+    if (!unrated) return;
+    Keyboard.dismiss();
+    setFlagged(true);
+    const y = rowY.current.get(unrated.key);
+    if (y != null) scrollRef.current?.scrollTo?.({ y: Math.max(0, listY.current + y - 12), animated: !reduceMotion });
+  };
 
   const requestClose = () => {
     if (model.items.length === 0) onClose();
@@ -91,6 +113,7 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit, on
           </View>
 
           <ScrollView
+            ref={scrollRef}
             contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 128 }}
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
@@ -161,11 +184,13 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit, on
                 </Pressable>
               </View>
             ) : (
-              <View style={{ marginTop: 8 }}>
+              <View style={{ marginTop: 8 }} onLayout={(e) => (listY.current = e.nativeEvent.layout.y)}>
                 {model.items.map((item) => (
                   <BacklogRow
                     key={item.key}
                     item={item}
+                    flagged={flagged && !item.keepRank && !item.bucket}
+                    onLayoutY={(y) => rowY.current.set(item.key, y)}
                     status={model.statusFor(item.trailId)}
                     dating={datingKey === item.key}
                     details={detailsKey === item.key}
@@ -226,9 +251,10 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit, on
               <PressScale
                 accessibilityRole="button"
                 accessibilityLabel={model.summary.label}
-                accessibilityState={{ disabled: !model.summary.canCommit }}
-                disabled={!model.summary.canCommit}
-                onPress={onCommit}
+                accessibilityState={{ disabled: !model.summary.canCommit && !unrated }}
+                accessibilityHint={unrated ? 'Shows the hikes that still need a rating' : undefined}
+                disabled={!model.summary.canCommit && !unrated}
+                onPress={model.summary.canCommit ? onCommit : showUnrated}
                 haptic={false}
                 style={{
                   height: 52,
@@ -279,6 +305,8 @@ function WhenChip({ label, on, onPress }: { label: string; on: boolean; onPress:
 
 function BacklogRow({
   item,
+  flagged,
+  onLayoutY,
   status,
   dating,
   details,
@@ -293,6 +321,9 @@ function BacklogRow({
   onPatch,
 }: {
   item: BacklogItem;
+  /** Still unrated after "Rate each hike" was pressed. */
+  flagged: boolean;
+  onLayoutY: (y: number) => void;
   status: { rankedLabel: string | null; loggedBefore: boolean };
   dating: boolean;
   details: boolean;
@@ -314,6 +345,7 @@ function BacklogRow({
     <Animated.View
       entering={reduceMotion ? undefined : FadeInDown.springify().damping(18).stiffness(260)}
       layout={reduceMotion ? undefined : LinearTransition.springify().damping(20).stiffness(210)}
+      onLayout={(e) => onLayoutY(e.nativeEvent.layout.y)}
       style={{ borderTopWidth: 1, borderTopColor: c.border, paddingVertical: 12 }}
     >
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
@@ -418,7 +450,17 @@ function BacklogRow({
           </Pressable>
         </View>
       ) : (
-        <View style={{ marginTop: 10, flexDirection: 'row', gap: 6 }}>
+        <>
+        {flagged ? (
+          <Text
+            accessibilityLabel={`${item.name} needs a rating`}
+            accessibilityLiveRegion="polite"
+            style={{ marginTop: 10, color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 13 }}
+          >
+            Rate this hike to rank it
+          </Text>
+        ) : null}
+        <View style={{ marginTop: flagged ? 6 : 10, flexDirection: 'row', gap: 6 }}>
           {BUCKETS.map((bucket) => {
             const on = item.bucket === bucket;
             const tone = c[bucket];
@@ -434,7 +476,7 @@ function BacklogRow({
                   height: 36,
                   borderRadius: 12,
                   borderWidth: 1,
-                  borderColor: on ? tone : c.border,
+                  borderColor: on ? tone : flagged ? c.accent : c.border,
                   backgroundColor: on ? withAlpha(tone, 0.18) : 'transparent',
                   alignItems: 'center',
                   justifyContent: 'center',
@@ -448,6 +490,7 @@ function BacklogRow({
             );
           })}
         </View>
+        </>
       )}
       {!item.keepRank && status.rankedLabel ? (
         <Pressable accessibilityRole="button" accessibilityLabel={`Keep current rank for ${item.name}`} onPress={onKeep} hitSlop={6} style={{ alignSelf: 'flex-start', marginTop: 6, minHeight: 32, justifyContent: 'center' }}>
