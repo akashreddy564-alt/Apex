@@ -13,7 +13,7 @@ import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Appearance, Text, View } from 'react-native';
+import { Appearance, Text, View } from 'react-native';
 
 // Prevent fixed-lineHeight labels from colliding at extreme Dynamic Type / Android font scales.
 const TextWithDefaults = Text as unknown as { defaultProps?: { maxFontSizeMultiplier?: number } };
@@ -39,8 +39,7 @@ import { hydrateHike } from '@/lib/activeHike';
 import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
 import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
-import { reconcileTracking, trackingIsRunning } from '@/lib/locationTask';
-import { applyWaitingUpdate, RESUME_AWAY_MS } from '@/lib/launchUpdate';
+import { reconcileTracking } from '@/lib/locationTask';
 import { useUpdateRequired } from '@/hooks/useUpdateRequired';
 import { UpdateRequired } from '@/components/opening/UpdateRequired';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
@@ -52,10 +51,6 @@ import { persistOptions, queryClient } from '@/lib/queryClient';
 watchConnectivity();
 
 SplashScreen.preventAutoHideAsync().catch(() => undefined);
-
-// Starts before anything renders: a waiting update downloads under the splash
-// and the app restarts into it, so nobody has to close and reopen.
-const launchUpdate = applyWaitingUpdate();
 
 /**
  * Links that open a screen directly (sign-in links to /account, invite links
@@ -113,28 +108,6 @@ export default function RootLayout() {
   }, [appearance]);
 
   const [hikeReady] = useState(() => hydrateHike());
-  const [updateSettled, setUpdateSettled] = useState(false);
-  useEffect(() => {
-    void launchUpdate.then((restarting) => {
-      if (!restarting) setUpdateSettled(true);
-    });
-  }, []);
-
-  // Back after a while away (not mid-hike): pick up an update the same way.
-  useEffect(() => {
-    let awaySince: number | null = null;
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'background') awaySince = Date.now();
-      if (state !== 'active' || awaySince == null) return;
-      const away = Date.now() - awaySince;
-      awaySince = null;
-      if (away < RESUME_AWAY_MS) return;
-      void trackingIsRunning()
-        .catch(() => true)
-        .then((recording) => (recording ? false : applyWaitingUpdate()));
-    });
-    return () => sub.remove();
-  }, []);
   const opening = useOpeningPlace(hikeReady);
   const [photoShown, setPhotoShown] = useState(false);
   const [openingDone, setOpeningDone] = useState(false);
@@ -176,10 +149,10 @@ export default function RootLayout() {
 
   useEffect(() => {
     // Onboarding doesn't wait for the opening photo; the intro after it does.
-    if (updateSettled && fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
+    if (fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
       SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [updateSettled, fontsSettled, onboarding, onboardingLoaded, openingSettled]);
+  }, [fontsSettled, onboarding, onboardingLoaded, openingSettled]);
 
   if (!fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
     return null;
