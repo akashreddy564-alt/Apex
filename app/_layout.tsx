@@ -46,6 +46,7 @@ import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
 import { watchConnectivity } from '@/lib/connectivity';
+import { launchUpdate } from '@/lib/launchUpdate';
 import { persistOptions, queryClient } from '@/lib/queryClient';
 
 watchConnectivity();
@@ -144,15 +145,21 @@ export default function RootLayout() {
   // The Week ring home-screen widget follows hikes and the goal.
   useEffect(() => startWeekWidgetSync(), []);
 
+  // The splash stays up while a new update is checked for and applied (lib/launchUpdate).
+  const [updateSettled, setUpdateSettled] = useState(false);
+  useEffect(() => {
+    void launchUpdate.then(() => setUpdateSettled(true));
+  }, []);
+
   const fontsSettled = fontsLoaded || Boolean(fontError);
   const openingSettled = opening.status === 'skip' || (opening.status === 'show' && photoShown);
 
   useEffect(() => {
     // Onboarding doesn't wait for the opening photo; the intro after it does.
-    if (fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
+    if (updateSettled && fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
       SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [fontsSettled, onboarding, onboardingLoaded, openingSettled]);
+  }, [updateSettled, fontsSettled, onboarding, onboardingLoaded, openingSettled]);
 
   if (!fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
     return null;
