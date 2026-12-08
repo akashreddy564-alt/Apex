@@ -55,6 +55,7 @@ import { recordingLinkPlan } from '@/lib/recordingLink';
 import { startPlan } from '@/lib/pendingStartPlan';
 import { deleteLog, pushLog, pushPost, pushTrail } from '@/lib/remoteSync';
 import { matchTrails } from '@/lib/trailMatch';
+import { placeName } from '@/lib/geocodePlace';
 import { buildUserTrail } from '@/lib/userTrail';
 import {
   LOCK_SCREEN_NOTIFICATION_NOTE,
@@ -69,25 +70,10 @@ import { withAlpha } from '@/theme/color';
 const LOCATION_EXPLAINER_KEY = 'apex-location-explainer-accepted';
 /** Record without choosing a trail; it is settled at Finish. */
 const FREEFORM = '';
-const GEOCODE_WAIT_MS = 2500;
 /** SlideToStart's track height, and its gap above the tab bar. */
 const SLIDER_H = 62;
 const SLIDER_GAP = 16;
 const CONTOUR_H = 300;
-
-/** "Boulder, CO" for a new trail's subtitle, or null when offline or unsupported. */
-async function placeName(latitude: number, longitude: number): Promise<string | null> {
-  try {
-    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), GEOCODE_WAIT_MS));
-    const result = await Promise.race([Location.reverseGeocodeAsync({ latitude, longitude }), timeout]);
-    const place = result?.[0];
-    if (!place) return null;
-    const parts = [place.city ?? place.subregion, place.region].filter(Boolean);
-    return parts.length > 0 ? parts.join(', ') : null;
-  } catch {
-    return null;
-  }
-}
 
 function hikeClock(totalSeconds: number): string {
   const safe = Math.max(0, Math.floor(totalSeconds));
@@ -414,6 +400,7 @@ export default function LogScreen() {
   const savePast = (draft: {
     trailId: string;
     newTrailName: string | null;
+    newTrailPlace: string | null;
     hikedOn: Date;
     hours: number;
     minutes: number;
@@ -434,7 +421,7 @@ export default function LogScreen() {
         id: newId(),
         ownerId: MOCK_USER_ID,
         name: draft.newTrailName,
-        region: null,
+        region: draft.newTrailPlace,
         points: [],
         distanceM: 0,
         gainM: 0,
