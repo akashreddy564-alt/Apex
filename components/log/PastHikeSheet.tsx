@@ -23,6 +23,8 @@ import { Wheel } from '@/components/motion/YearWheel';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
 import { HikeDateField } from '@/components/log/HikeDateField';
 import { TrailNameField } from '@/components/log/TrailNameField';
+import { PlaceSearchField } from '@/components/log/PlaceSearchField';
+import { cleanPlace } from '@/lib/placeLabel';
 import {
   DISTANCE_UNIT,
   ELEVATION_UNIT,
@@ -47,6 +49,8 @@ interface PastHikeSheetProps {
     trailId: string;
     /** A trail the hiker typed that is not in the list yet. */
     newTrailName: string | null;
+    /** "City, State" typed for that new trail. */
+    newTrailPlace: string | null;
     hikedOn: Date;
     hours: number;
     minutes: number;
@@ -105,6 +109,7 @@ export function PastHikeSheet({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const [newTrailName, setNewTrailName] = useState<string | null>(null);
+  const [newTrailPlace, setNewTrailPlace] = useState('');
   const picked = trails.find((item) => item.id === trailId) ?? trails[0] ?? null;
   const trail = newTrailName ? null : picked;
   const ready = trail != null || newTrailName != null;
@@ -306,6 +311,14 @@ export function PastHikeSheet({
                   <MiniProfile samples={trail?.elevation_profile ?? []} />
                   <ChevronRight size={16} strokeWidth={2.2} color={c.fgFaint} />
                 </Pressable>
+                {newTrailName ? (
+                  <View style={{ paddingBottom: 10 }}>
+                    <Text style={{ fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }}>Where</Text>
+                    <View style={{ marginTop: 6 }}>
+                      <PlaceSearchField value={newTrailPlace} onChangeText={setNewTrailPlace} onPick={setNewTrailPlace} />
+                    </View>
+                  </View>
+                ) : null}
 
                 <View
                   style={{
@@ -579,6 +592,7 @@ export function PastHikeSheet({
                 onContinue({
                   trailId: trail?.id ?? '',
                   newTrailName,
+                  newTrailPlace: newTrailName ? cleanPlace(newTrailPlace) : null,
                   hikedOn,
                   hours,
                   minutes,

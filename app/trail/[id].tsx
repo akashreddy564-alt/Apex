@@ -20,6 +20,7 @@ import { TrailRankings } from '@/components/trail/TrailRankings';
 import { TrailStats } from '@/components/trail/TrailStats';
 import { TrailHero, heroHeight } from '@/components/trail/TrailHero';
 import { TrailMap } from '@/components/trail/TrailMap';
+import { TrailPlaceField } from '@/components/trail/TrailPlaceField';
 import { trailNotes } from '@/data/trailNotes';
 import { useColors } from '@/hooks/useColors';
 import { withAlpha } from '@/theme/color';
@@ -168,6 +169,7 @@ export default function TrailDetailScreen() {
         />
 
         <Animated.View style={[entranceStyle, { gap: 12, paddingHorizontal: 16, paddingTop: 14 }]}>
+          <TrailPlaceField key={trail.id} trail={trail} />
           <ElevationScrubber profile={trail.elevation_profile} shape={trail.shape} progress={along} />
 
           {hasRoute || routeHeading || notes.route ? (
