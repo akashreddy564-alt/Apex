@@ -85,8 +85,8 @@ function PhotoSlide({ stored, width, height }: { stored: string; width: number; 
 }
 
 /**
- * The swipeable strip on a post: the route map first, then the hiker's
- * photos. No photos means just the map; neither means no strip.
+ * The swipeable strip on a post: the hiker's photos first, then the route
+ * map. No photos means just the map; neither means no strip.
  */
 export function PostMedia({
   route,
@@ -166,10 +166,10 @@ export function PostMedia({
           scrollEventThrottle={32}
           nestedScrollEnabled
         >
-          {hasRoute ? <RouteSlide route={route} width={width} height={height} /> : null}
           {photos.map((photo, index) => (
             <PhotoSlide key={`${index}:${photo}`} stored={photo} width={width} height={height} />
           ))}
+          {hasRoute ? <RouteSlide route={route} width={width} height={height} /> : null}
         </ScrollView>
         {count > 1 ? (
           <View
