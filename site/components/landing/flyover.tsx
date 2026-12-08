@@ -21,7 +21,14 @@ export function Flyover() {
   const chartRef = useRef<HTMLDivElement>(null);
   const chartInView = useInView(chartRef, { once: true, margin: "-15% 0px" });
   const [scrollSettled, setScrollSettled] = useState(true);
+  // The chart draws in once, the first time it's on screen with the page at rest,
+  // and then stays. Scrolling afterwards must not unmount it and replay the draw.
+  const [chartShown, setChartShown] = useState(false);
   useEffect(() => {
+    if (chartInView && scrollSettled) setChartShown(true);
+  }, [chartInView, scrollSettled]);
+  useEffect(() => {
+    if (chartShown) return;
     let timer = 0;
     const onScroll = () => {
       setScrollSettled(false);
@@ -33,7 +40,7 @@ export function Flyover() {
       window.removeEventListener("scroll", onScroll);
       window.clearTimeout(timer);
     };
-  }, []);
+  }, [chartShown]);
   const reduce = useReducedMotion();
   const videoRef = useRef<HTMLVideoElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start end", "end start"] });
@@ -125,7 +132,7 @@ export function Flyover() {
                 </p>
               </div>
               <div className="h-44">
-                {chartInView && scrollSettled ? (
+                {chartShown ? (
                   <LineChart
                     aspectRatio=""
                     className="h-full"
