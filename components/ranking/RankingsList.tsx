@@ -14,6 +14,7 @@ import { useRankings, type BucketSection } from '@/hooks/useRankings';
 import { useYourTrailStats } from '@/hooks/useYourTrailStats';
 import { formatOptionalDistance, formatOptionalElevation } from '@/lib/format';
 import type { Bucket } from '@/lib/ranking';
+import { lacksPlace } from '@/lib/placeLabel';
 import { rankReason } from '@/lib/reasons';
 import { SHORT_LABELS } from '@/lib/scoreBadge';
 import { withAlpha } from '@/theme/color';
@@ -40,7 +41,7 @@ function Meta({ trail }: { trail: Trail }) {
   const km = yours?.distanceKm ?? null;
   const gain = yours?.elevationGainM ?? null;
   const parts: { text: string; color: string }[] = [];
-  if (trail.region) parts.push({ text: trail.region, color: c.fgFaint });
+  if (!lacksPlace(trail)) parts.push({ text: trail.region, color: c.fgMuted });
   if (km != null && km > 0) parts.push({ text: formatOptionalDistance(km), color: c.distance });
   if (gain != null && gain > 0) parts.push({ text: `↑${formatOptionalElevation(gain)}`, color: c.climb });
   if (parts.length === 0) return null;

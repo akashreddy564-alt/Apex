@@ -110,7 +110,8 @@ export function PastHikeSheet({
   const insets = useSafeAreaInsets();
   const [newTrailName, setNewTrailName] = useState<string | null>(null);
   const [newTrailPlace, setNewTrailPlace] = useState('');
-  const picked = trails.find((item) => item.id === trailId) ?? trails[0] ?? null;
+  // Only a trail you chose. Falling back to the newest trail put hikes on the wrong one.
+  const picked = trails.find((item) => item.id === trailId) ?? null;
   const trail = newTrailName ? null : picked;
   const ready = trail != null || newTrailName != null;
   const [hikedOn, setHikedOn] = useState(() => new Date());

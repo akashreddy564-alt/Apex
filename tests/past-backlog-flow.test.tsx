@@ -175,7 +175,9 @@ it('shows an empty batch, a rating gate, and undo', () => {
     mounted.push(tree);
   });
   const labels = () => tree.root.findAll((node) => typeof node.props.accessibilityLabel === 'string').map((node) => node.props.accessibilityLabel as string);
-  expect(labels()).toEqual(expect.arrayContaining(['Add a hike', 'One hike, with photos']));
+  expect(labels()).toContain('Add a hike');
+  // Photos, notes and the place are on each row; there's no second form to send people to.
+  expect(labels()).not.toContain('One hike, with photos');
   expect(tree.root.findByProps({ accessibilityLabel: 'Add a hike' }).props.accessibilityState).toEqual({ disabled: true });
 
   act(() => model.onAddTrail(trail.id));
@@ -269,4 +271,36 @@ it('never leaves the button dead: with one past hike ranked, the next hike can b
   expect(ranking.phase).toBe('compare');
   expect(ranking.trailId).toBe(second!.id);
   expect(ranking.round?.opponent.id).toBe(first!.id);
+});
+
+it('gives a new trail the place typed on its row, and each typed name its own trail', () => {
+  act(() => {
+    mounted.push(create(<BacklogHarness />));
+  });
+  act(() => backlog.onCreate('Crystal Lake'));
+  act(() => backlog.onCreate('Edge of the World'));
+  expect(backlog.items).toHaveLength(2);
+  act(() => backlog.onPatch(backlog.items[0]!.key, { place: 'Ketchikan, AK' }));
+  act(() => backlog.onBucket(backlog.items[0]!.key, 'loved'));
+  act(() => backlog.onBucket(backlog.items[1]!.key, 'fine'));
+  const added: { id: string; name: string; region: string }[] = [];
+  const logged: { trailId: string }[] = [];
+  act(() => {
+    backlog.commit({
+      logPast: (draft) => {
+        logged.push({ trailId: draft.trailId });
+        return buildPastHikeLog(draft);
+      },
+      addTrail: (trail) => {
+        added.push({ id: trail.id, name: trail.name, region: trail.region });
+      },
+      pushTrail: () => undefined,
+      pushLog: () => undefined,
+    });
+  });
+  expect(added.map((t) => t.name)).toEqual(['Crystal Lake', 'Edge of the World']);
+  expect(added[0]!.region).toBe('Ketchikan, AK');
+  // Two names, two trails, and each hike on its own.
+  expect(new Set(added.map((t) => t.id)).size).toBe(2);
+  expect(logged.map((l) => l.trailId)).toEqual(added.map((t) => t.id));
 });

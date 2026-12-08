@@ -38,10 +38,13 @@ export const useTrailCache = create<TrailCacheState>()(
         set({ trails: mergeCatalog(trails, CATALOG_TRAILS, loggedIds(logs)) });
       },
       getTrail: (id) => get().trails.find((t) => t.id === id),
+      // A new trail goes on top; an edit (a place, a name) stays where it is.
       addTrail: (trail) =>
-        set((state) => ({
-          trails: [trail, ...state.trails.filter((t) => t.id !== trail.id)],
-        })),
+        set((state) =>
+          state.trails.some((t) => t.id === trail.id)
+            ? { trails: state.trails.map((t) => (t.id === trail.id ? trail : t)) }
+            : { trails: [trail, ...state.trails] },
+        ),
       rememberTrails: (fetched) => {
         if (fetched.length === 0) return;
         set((state) => {

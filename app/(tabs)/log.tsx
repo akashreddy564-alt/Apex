@@ -1,8 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as Location from 'expo-location';
+import { MapPin } from 'lucide-react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, useScrollToTop } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+import { lacksPlace } from '@/lib/placeLabel';
 import {
   Modal,
   PermissionsAndroid,
@@ -151,7 +154,8 @@ export default function LogScreen() {
   }, []);
   const addTrail = useTrailCache((s) => s.addTrail);
   const [selectedTrailId, setSelectedTrailId] = useState(FREEFORM);
-  const [pastTrailId, setPastTrailId] = useState(trails[0]?.id ?? '');
+  // Empty until you pick one: a hike must never land on a trail you didn't choose.
+  const [pastTrailId, setPastTrailId] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -431,8 +435,9 @@ export default function LogScreen() {
       addTrail(trail);
       void pushTrail(trail);
       trailId = trail.id;
-      setPastTrailId(trail.id);
     }
+    // The next past hike starts with no trail picked.
+    setPastTrailId('');
     const log = tracker.logPast({ ...draft, trailId });
     if (!log) return;
     haptics.success();
@@ -768,6 +773,14 @@ export default function LogScreen() {
                             {formatDuration(log.duration_seconds)}
                           </Text>
                         </View>
+                        {trail && !lacksPlace(trail) ? (
+                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
+                            <MapPin size={12} strokeWidth={2} color={c.fgMuted} />
+                            <Text style={{ flex: 1, fontFamily: fonts.ui, fontSize: 13, color: c.fgMuted }} numberOfLines={1}>
+                              {trail.region}
+                            </Text>
+                          </View>
+                        ) : null}
                         {log.notes ? (
                           <Text style={{ fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fgFaint, marginTop: 4 }} numberOfLines={2}>
                             {log.notes}

@@ -105,20 +105,32 @@ export async function pullRemote(): Promise<SyncResult> {
   if (!uid) return { ok: true, message: 'Signed out' };
   await reidUnsyncedLogs(uid);
 
-  const [trailsRes, logsRes, ranksRes, pairsRes] = await Promise.all([
-    // Your trails and friends' trails. Catalog rows are fetched as needed (023).
+  const [ownRes, sharedRes, logsRes, ranksRes, pairsRes] = await Promise.all([
+    // Your own trails: a quick read by owner.
+    supabase.from('trails_api').select('*').eq('source', 'user').eq('owner_id', uid),
+    // Friends' trails as well. This read can be slow; a failure here must not
+    // stop the sync, or nothing below (merge, uploads) ever runs.
     supabase.from('trails_api').select('*').eq('source', 'user'),
     supabase.from('hike_logs_api').select('*').eq('user_id', uid),
     supabase.from('trail_rankings').select('*').eq('user_id', uid),
     supabase.from('pairwise_comparisons').select('*').eq('user_id', uid),
   ]);
 
-  const error = trailsRes.error || logsRes.error || ranksRes.error || pairsRes.error;
-  if (error) return { ok: false, message: error.message };
+  const error = ownRes.error || logsRes.error || ranksRes.error || pairsRes.error;
+  if (error) {
+    // Hikes and rankings made on this phone still go up.
+    void flushOutbox();
+    return { ok: false, message: error.message };
+  }
 
-  const remoteTrails = (trailsRes.data ?? [])
-    .map((row) => mapTrail(row as Record<string, unknown>))
-    .filter((trail): trail is Trail => trail !== null);
+  const remoteTrails = [
+    ...new Map(
+      [...(ownRes.data ?? []), ...(sharedRes.error ? [] : (sharedRes.data ?? []))]
+        .map((row) => mapTrail(row as Record<string, unknown>))
+        .filter((trail): trail is Trail => trail !== null)
+        .map((trail) => [trail.id, trail] as const),
+    ).values(),
+  ];
   await loadOutbox();
   const dirty = new Set(outbox.map((entry) => `${entry.kind}:${entry.id}`));
   // A hike deleted here whose delete hasn't reached the server yet stays gone.
@@ -137,10 +149,13 @@ export async function pullRemote(): Promise<SyncResult> {
   const dirtyTrails = dirtyIds(dirty, 'trail');
   const logs = mergeById(local.logs, remoteLogs, dirtyIds(dirty, 'log'));
   // A friend's trail goes once they unfriend or block you, unless you hiked it.
+  // Only judged when the friends' read came back; otherwise keep what's here.
   const trails =
     remoteTrails.length === 0
       ? local.trails
-      : dropUnreadableFriendTrails(
+      : sharedRes.error
+        ? mergeById(local.trails, remoteTrails, dirtyTrails)
+        : dropUnreadableFriendTrails(
           mergeById(local.trails, remoteTrails, dirtyTrails),
           new Set(remoteTrails.map((trail) => trail.id)),
           uid,
@@ -208,7 +223,7 @@ async function reidUnsyncedLogs(uid: string): Promise<void> {
   for (const id of renamed.values()) enqueue('log', id);
 }
 
-/** Catalog trails a hike or ranking points at but this phone hasn't seen yet. */
+/** Trails a hike or ranking points at but this phone hasn't seen yet: catalog ones, and your own. */
 async function fetchReferencedCatalog(): Promise<void> {
   if (!supabase) return;
   const cache = useTrailCache.getState();
@@ -216,7 +231,18 @@ async function fetchReferencedCatalog(): Promise<void> {
     ...cache.logs.map((log) => log.trail_id),
     ...useRankingStore.getState().rankings.map((row) => row.trail_id),
   ]);
-  const missing = [...ids].filter((id) => isUuid(id) && !cache.getTrail(id));
+  const missingAny = [...ids].filter((id) => isUuid(id) && !cache.getTrail(id));
+  // Your own (or a friend's) trail by id. Without it the hike and its ranking stay hidden.
+  for (let i = 0; i < missingAny.length; i += 200) {
+    const { data, error } = await supabase.from('trails_api').select('*').in('id', missingAny.slice(i, i + 200));
+    if (error || !Array.isArray(data)) break;
+    useTrailCache
+      .getState()
+      .rememberTrails(
+        data.map((row) => mapTrail(row as Record<string, unknown>)).filter((t): t is Trail => t !== null),
+      );
+  }
+  const missing = missingAny.filter((id) => !useTrailCache.getState().getTrail(id));
   for (let i = 0; i < missing.length; i += 200) {
     const { data, error } = await supabase.rpc('catalog_trails', { ids: missing.slice(i, i + 200) });
     if (error || !Array.isArray(data)) return;
