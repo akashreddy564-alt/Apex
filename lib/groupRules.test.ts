@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  groupInviteUrl,
   isCompleteCode,
   mapBoardRow,
   mapGroup,
@@ -81,5 +82,11 @@ describe('mapping rows', () => {
     assert.equal(summary?.topClimber, null);
     assert.equal(summary?.tasteMatch, null);
     assert.equal(mapSummary(null), null);
+  });
+});
+
+describe('groupInviteUrl', () => {
+  it('links to the site page, which works without Apex installed', () => {
+    assert.equal(groupInviteUrl('AB3K9Q'), 'https://hikeapex.com/g/AB3K9Q');
   });
 });

@@ -1,4 +1,3 @@
-import * as Linking from 'expo-linking';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, RefreshControl, ScrollView, Share, Text, View } from 'react-native';
@@ -14,7 +13,7 @@ import { useColors } from '@/hooks/useColors';
 import { useGroupActions, useGroupPage, useMyGroups } from '@/hooks/useGroups';
 import { formatDistance, formatElevation, MISSING_METRIC } from '@/lib/format';
 import {
-  groupInvitePath,
+  groupInviteUrl,
   periodLabel,
   spacedCode,
   togetherLine,
@@ -119,7 +118,7 @@ function Board({ rows, group }: { rows: BoardRow[]; group: Group | undefined }) 
 
 function Invite({ group, fresh }: { group: Group; fresh: boolean }) {
   const c = useColors();
-  const link = Linking.createURL(groupInvitePath(group.code));
+  const link = groupInviteUrl(group.code);
   const share = () => {
     void Share.share({
       message: `Join ${group.name} on Apex and see who climbs the most each week. Code ${group.code}: ${link}`,
