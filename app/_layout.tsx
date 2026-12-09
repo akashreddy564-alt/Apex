@@ -5,7 +5,7 @@ import {
   BricolageGrotesque_700Bold,
   BricolageGrotesque_800ExtraBold,
 } from '@expo-google-fonts/bricolage-grotesque';
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
@@ -96,6 +96,7 @@ export default function RootLayout() {
     [fonts.ui]: Inter_400Regular,
     [fonts.uiMedium]: Inter_500Medium,
     [fonts.uiSemibold]: Inter_600SemiBold,
+    [fonts.uiBold]: Inter_700Bold,
     [fonts.poster]: Anton_400Regular,
   });
   useRemoteSync();

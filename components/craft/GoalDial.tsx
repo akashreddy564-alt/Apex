@@ -72,10 +72,13 @@ export function GoalDial({
   metric,
   display,
   onChange,
+  plain = false,
 }: {
   metric: GoalMetric;
   display: number;
   onChange: (display: number) => void;
+  /** Inter throughout, sentence-case labels: the onboarding look. */
+  plain?: boolean;
 }) {
   const c = useColors();
   const gradId = `dialDisc-${useId().replace(/:/g, '')}`;
@@ -249,8 +252,8 @@ export function GoalDial({
                   x={t.label.x}
                   y={t.label.y}
                   textAnchor="middle"
-                  fontFamily={fonts.mono}
-                  fontSize={10}
+                  fontFamily={plain ? fonts.uiMedium : fonts.mono}
+                  fontSize={plain ? 11 : 10}
                   fill={c.fgFaint}
                 >
                   {t.label.text}
@@ -292,15 +295,19 @@ export function GoalDial({
               justifyContent: 'center',
             }}
           >
-            <Eyebrow>Weekly target</Eyebrow>
+            {plain ? (
+              <Text style={{ color: c.fgMuted, fontFamily: fonts.uiSemibold, fontSize: 12 }}>Weekly target</Text>
+            ) : (
+              <Eyebrow>Weekly target</Eyebrow>
+            )}
             <Text
               style={{
                 color: c.fg,
-                fontFamily: fonts.displayExtraBold,
+                fontFamily: plain ? fonts.uiBold : fonts.displayExtraBold,
                 fontWeight: 'normal',
                 fontSize: DISPLAY_SIZE,
                 lineHeight: displayLineHeight(DISPLAY_SIZE) + 4,
-                letterSpacing: -0.025 * DISPLAY_SIZE,
+                letterSpacing: (plain ? -0.035 : -0.025) * DISPLAY_SIZE,
                 textTransform: upperTransform,
                 fontVariant: ['tabular-nums'],
                 marginTop: 6,
@@ -326,13 +333,19 @@ export function GoalDial({
         accessibilityElementsHidden
         style={{
           color: c.fgFaint,
-          fontFamily: fonts.mono,
-          fontSize: 10,
-          letterSpacing: 1.2,
+          fontFamily: plain ? fonts.uiMedium : fonts.mono,
+          fontSize: plain ? 12 : 10,
+          letterSpacing: plain ? 0 : 1.2,
           marginTop: -48,
         }}
       >
-        {turned ? `SNAPS TO ${formatDisplay(metric, step)} ${metric === 'elevation' ? 'FT' : 'MI'}` : 'TURN THE DIAL'}
+        {plain
+          ? turned
+            ? `Snaps to ${formatDisplay(metric, step)} ${metric === 'elevation' ? 'ft' : 'mi'}`
+            : 'Turn the dial'
+          : turned
+            ? `SNAPS TO ${formatDisplay(metric, step)} ${metric === 'elevation' ? 'FT' : 'MI'}`
+            : 'TURN THE DIAL'}
       </Text>
     </View>
   );

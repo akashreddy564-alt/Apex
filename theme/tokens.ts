@@ -115,6 +115,8 @@ export const fonts = {
   ui: 'Inter_400Regular',
   uiMedium: 'Inter_500Medium',
   uiSemibold: 'Inter_600SemiBold',
+  /** Inter 700. Titles on the screens before sign-in. */
+  uiBold: 'Inter_700Bold',
   /** Anton 400. Opening-screen place name only. */
   poster: 'Anton_400Regular',
   /** SpaceMono, registered in `app/_layout.tsx`. */
