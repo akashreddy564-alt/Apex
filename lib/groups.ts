@@ -73,11 +73,6 @@ export async function removeMember(groupId: string, member: string): Promise<voi
   if (error) throw apiError(error);
 }
 
-/** Opens Apex on Join with the code filled in. The code shown beside it is the fallback. */
-export function groupInvitePath(code: string): string {
-  return `/join-group?code=${code}`;
-}
-
 /** You and your friends by recorded climb, in this phone's time zone. */
 export async function fetchFriendBoard(period: Period): Promise<BoardRow[]> {
   const { data, error } = await client().rpc('friend_board', { period, tz: deviceTimeZone() });

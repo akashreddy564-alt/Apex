@@ -70,6 +70,14 @@ export function isCompleteCode(code: string): boolean {
   return /^[A-HJ-NP-Z2-9]{6}$/.test(code);
 }
 
+/**
+ * The link you share: a page on hikeapex.com with "Join in Apex", the App
+ * Store button and the code, so a friend without Apex can still get in.
+ */
+export function groupInviteUrl(code: string): string {
+  return `https://hikeapex.com/g/${code}`;
+}
+
 /** "AB3 K9Q": easier to read aloud. */
 export function spacedCode(code: string): string {
   return code.length === CODE_LENGTH ? `${code.slice(0, 3)} ${code.slice(3)}` : code;
