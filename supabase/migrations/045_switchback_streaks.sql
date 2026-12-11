@@ -1,4 +1,4 @@
--- Switchback (Trail Words) streaks on the feed and the Social friends row.
+-- Switchback (Trail Words) streaks on shared feed posts.
 -- The streak is counted on the phone (lib/daily/record.ts), so a share carries
 -- the streak it had that day. Older app builds send none; it stays null.
 
@@ -59,26 +59,3 @@ revoke all on function public.game_posts(timestamp with time zone, integer) from
 revoke all on function public.game_posts(timestamp with time zone, integer) from anon;
 grant execute on function public.game_posts(timestamp with time zone, integer) to authenticated;
 
--- The live Switchback streak of each person you follow: the streak on their
--- latest share, while that share is from your today or yesterday (a streak
--- holds through the day after the last solve). `today` is the caller's local date.
-create or replace function public.followed_streaks(today date)
-returns table(user_id uuid, streak integer)
-language sql
-stable
--- Runs as the caller: daily_results' read rule (sees_posts) still applies.
-set search_path to 'public'
-as $$
-  select distinct on (r.user_id) r.user_id, r.streak::integer
-  from public.daily_results r
-  join public.follows f on f.followee_id = r.user_id and f.follower_id = auth.uid()
-  where r.game = 'trailwords'
-    and r.streak is not null
-    and r.puzzle_date between today - 1 and today
-  order by r.user_id, r.puzzle_date desc;
-$$;
-
-revoke all on function public.followed_streaks(date) from public;
--- Supabase gives new functions to anon by default; signed out sees none of this.
-revoke all on function public.followed_streaks(date) from anon;
-grant execute on function public.followed_streaks(date) to authenticated;
