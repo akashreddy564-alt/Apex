@@ -3,7 +3,7 @@ import { useCallback } from 'react';
 
 import { useToday } from '@/hooks/useDaily';
 import { useMyProfile } from '@/hooks/useProfile';
-import { fetchDayResults, fetchFollowedStreaks, rankBySeconds, shareTrailWords } from '@/lib/dailyShare';
+import { fetchDayResults, rankBySeconds, shareTrailWords } from '@/lib/dailyShare';
 
 const key = (day: string, uid: string | null) => ['daily-results', 'trailwords', day, uid] as const;
 
@@ -31,17 +31,3 @@ export function useTrailWordsToday() {
   return { day, signedIn: uid !== null, results, shared: results.some((row) => row.isMe), share, loading: query.isPending };
 }
 
-/** Live Switchback streaks (2+) of the people you follow, for the friends row. */
-export function useFollowedStreaks(): Map<string, number> {
-  const day = useToday();
-  const { uid } = useMyProfile();
-  const query = useQuery({
-    queryKey: ['followed-streaks', day, uid],
-    queryFn: () => fetchFollowedStreaks(day),
-    enabled: uid !== null,
-    staleTime: 5 * 60_000,
-  });
-  return query.data ?? EMPTY;
-}
-
-const EMPTY = new Map<string, number>();

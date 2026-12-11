@@ -29,19 +29,6 @@ export async function shareTrailWords(userId: string, day: string, seconds: numb
   if (error) throw apiError(error);
 }
 
-/** Switchback streaks of people you follow, by user id; only live ones. */
-export async function fetchFollowedStreaks(today: string): Promise<Map<string, number>> {
-  if (!supabase) return new Map();
-  const { data, error } = await supabase.rpc('followed_streaks', { today });
-  // Before 045 the function doesn't exist: no badges, nothing breaks.
-  if (error) return new Map();
-  const out = new Map<string, number>();
-  for (const row of (data ?? []) as { user_id?: unknown; streak?: unknown }[]) {
-    if (typeof row.user_id === 'string' && typeof row.streak === 'number' && row.streak >= 2) out.set(row.user_id, row.streak);
-  }
-  return out;
-}
-
 /** Who shared a game's result that day (you, friends, people you follow). */
 export async function fetchDayResults(game: 'trailwords' | 'summit', day: string): Promise<DayResult[]> {
   if (!supabase) return [];
