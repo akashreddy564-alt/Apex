@@ -55,6 +55,8 @@ as $$
 $$;
 
 revoke all on function public.game_posts(timestamp with time zone, integer) from public;
+-- Supabase gives new functions to anon by default; signed out sees none of this.
+revoke all on function public.game_posts(timestamp with time zone, integer) from anon;
 grant execute on function public.game_posts(timestamp with time zone, integer) to authenticated;
 
 -- The live Switchback streak of each person you follow: the streak on their
@@ -77,4 +79,6 @@ as $$
 $$;
 
 revoke all on function public.followed_streaks(date) from public;
+-- Supabase gives new functions to anon by default; signed out sees none of this.
+revoke all on function public.followed_streaks(date) from anon;
 grant execute on function public.followed_streaks(date) to authenticated;

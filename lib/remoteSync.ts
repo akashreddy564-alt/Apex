@@ -472,19 +472,20 @@ async function sendLog(log: HikeLog): Promise<boolean> {
     id: log.id,
     user_id: uid,
     trail_id: log.trail_id,
-    duration_seconds: log.duration_seconds,
+    // Every value inside the table's checks, so a send can't be refused forever.
+    duration_seconds: Math.max(0, Math.round(log.duration_seconds || 0)),
     photos: log.photos.filter((photo) => photo.startsWith('sb:')),
     notes: log.notes,
     recorded_path: log.recorded_path ? lineStringToEwkt(log.recorded_path) : null,
     created_at: log.created_at,
-    distance_km: log.distance_km ?? null,
+    distance_km: log.distance_km != null && log.distance_km > 0 ? log.distance_km : null,
     terrain: log.terrain ?? [],
     conditions: log.conditions ?? [],
-    gear: log.gear ?? [],
-    companions: (log.companions ?? []).filter(isUuid),
+    gear: (log.gear ?? []).slice(0, 12),
+    companions: (log.companions ?? []).filter(isUuid).slice(0, 10),
     difficulty: log.difficulty ?? null,
     hike_type: log.hike_type ?? null,
-    elevation_gain_m: log.elevation_gain_m == null ? null : Math.round(log.elevation_gain_m),
+    elevation_gain_m: log.elevation_gain_m == null ? null : Math.max(0, Math.round(log.elevation_gain_m)),
     hidden: log.hidden === true,
     date_unknown: log.date_unknown === true,
   };
@@ -619,7 +620,10 @@ function dequeue(kind: OutboxKind, id: string): void {
 
 function scheduleRetry(): void {
   if (retryTimer || outbox.length === 0) return;
-  const wait = Math.min(30_000, 1000 * 2 ** Math.min(outbox[0]?.attempts ?? 0, 5));
+  // Quick retries for a blip; something refused again and again waits 10 min
+  // instead of hammering the server every 30 s for as long as the app is open.
+  const attempts = Math.min(...outbox.map((entry) => entry.attempts));
+  const wait = attempts >= 8 ? 600_000 : Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5));
   retryTimer = setTimeout(() => {
     retryTimer = null;
     void flushOutbox();

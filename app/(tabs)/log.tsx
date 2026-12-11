@@ -775,9 +775,11 @@ export default function LogScreen() {
                           <Text style={{ flex: 1, fontFamily: fonts.uiMedium, fontSize: 15, color: c.fg }} numberOfLines={1}>
                             {trail?.name ?? 'Trail'}
                           </Text>
-                          <Text style={{ ...numericStyle(), fontSize: 13, color: c.fgMuted }}>
-                            {formatDuration(log.duration_seconds)}
-                          </Text>
+                          {log.duration_seconds > 0 ? (
+                            <Text style={{ ...numericStyle(), fontSize: 13, color: c.fgMuted }}>
+                              {formatDuration(log.duration_seconds)}
+                            </Text>
+                          ) : null}
                         </View>
                         {trail && !lacksPlace(trail) ? (
                           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
