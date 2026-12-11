@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 
 import { streakWarning } from '@/lib/daily/streakWarning';
-import { notificationAccess, supported } from '@/lib/nudgeScheduler';
+import { grantQuietly, notificationAccess, supported } from '@/lib/nudgeScheduler';
 import { useDailyStore } from '@/stores/dailyStore';
 
 const TAG = 'streak-warning';
@@ -23,10 +23,17 @@ export function refreshStreakWarning(): Promise<void> {
         .filter((request) => request.content.data?.apex === TAG)
         .map((request) => Notifications.cancelScheduledNotificationAsync(request.identifier).catch(() => undefined)),
     );
-    const access = await notificationAccess();
-    if (access !== 'full' && access !== 'quiet') return;
     const warning = streakWarning(useDailyStore.getState().games.trailwords);
     if (!warning) return;
+    let access = await notificationAccess();
+    // A streak worth keeping is reason enough for iOS's quiet permission (no
+    // prompt; it lands in Notification Center). Hikers who never logged a hike
+    // would otherwise never get the warning.
+    if (access === 'undecided') {
+      await grantQuietly();
+      access = await notificationAccess();
+    }
+    if (access !== 'full' && access !== 'quiet') return;
     await Notifications.scheduleNotificationAsync({
       content: {
         title: `Your ${warning.streak}-day Switchback streak ends tonight`,

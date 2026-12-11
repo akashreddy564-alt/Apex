@@ -74,3 +74,10 @@ describe('weekTally and actorNames', () => {
     assert.equal(actorNames(group!), 'A, B and 2 others');
   });
 });
+
+describe('follow folding', () => {
+  it('keeps "followed you back" apart from new followers', () => {
+    const groups = groupNotifications([n({ kind: 'follow' }), n({ kind: 'friend_accepted' }), n({ kind: 'friend_request' })]);
+    assert.equal(groups.length, 2);
+  });
+});

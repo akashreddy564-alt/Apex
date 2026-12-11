@@ -4,6 +4,7 @@
  * stacked faces, rows fall under New / This week / Earlier, and a short
  * tally up top counts what you got this week. Pure, so it runs under node tests.
  */
+import { dateKey } from './daily/date.ts';
 import type { AppNotification, NotificationKind } from './safetyRules.ts';
 
 export interface NotificationGroup {
@@ -31,11 +32,13 @@ const WEEK_MS = 7 * 86_400_000;
 
 /** Kinds that fold together. Comments and tags stay one per row: their words matter. */
 function foldKey(n: AppNotification): string | null {
+  // Your own calendar day, not UTC's.
+  const day = dateKey(new Date(n.createdAt));
   if (n.kind === 'like' && n.postId) return `like:${n.postId}`;
-  if (n.kind === 'follow' || n.kind === 'friend_request' || n.kind === 'friend_accepted') {
-    return `follow:${n.read ? 'read' : 'new'}:${n.createdAt.slice(0, 10)}`;
-  }
-  if (n.kind === 'group_join' && n.groupId) return `join:${n.groupId}:${n.createdAt.slice(0, 10)}`;
+  // "followed you" and "followed you back" read differently, so they fold apart.
+  if (n.kind === 'follow' || n.kind === 'friend_request') return `follow:${n.read ? 'read' : 'new'}:${day}`;
+  if (n.kind === 'friend_accepted') return `back:${n.read ? 'read' : 'new'}:${day}`;
+  if (n.kind === 'group_join' && n.groupId) return `join:${n.groupId}:${day}`;
   return null;
 }
 
