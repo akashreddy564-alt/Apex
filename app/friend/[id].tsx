@@ -21,6 +21,7 @@ import { TopoHeader } from '@/components/motion/TopoHeader';
 import { PersonTrophyCase } from '@/components/profile/Trophies';
 import { ShareProfileButton } from '@/components/profile/ShareProfileButton';
 import { FirstAscentBadge } from '@/components/profile/FirstAscentBadge';
+import { JoinOrgChip } from '@/components/profile/JoinOrgChip';
 import { OrgLabel } from '@/components/profile/OrgLabel';
 import { RankedList } from '@/components/profile/RankedList';
 import { TasteLine } from '@/components/profile/TasteLine';
@@ -149,6 +150,7 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
         @{person.username}
       </Text>
       <OrgLabel personId={person.id} size={14} center style={{ marginTop: 6 }} />
+      {relation === 'self' ? <JoinOrgChip /> : null}
       {relation !== 'self' ? <TasteLine match={taste.data} firstName={first} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
         {counts ? (
