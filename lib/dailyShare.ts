@@ -8,14 +8,24 @@ export * from '@/lib/dailyShareRows';
  * Shares today's Trail Words time with friends and followers. The first share
  * of the day counts; sharing again changes nothing.
  */
-export async function shareTrailWords(userId: string, day: string, seconds: number): Promise<void> {
+export async function shareTrailWords(userId: string, day: string, seconds: number, streak?: number): Promise<void> {
   if (!supabase) throw new Error('Sharing needs an account.');
-  const { error } = await supabase
-    .from('daily_results')
-    .upsert(
-      { user_id: userId, game: 'trailwords', puzzle_date: day, seconds: Math.max(1, Math.round(seconds)) },
-      { onConflict: 'user_id,game,puzzle_date', ignoreDuplicates: true },
-    );
+  const row: Record<string, unknown> = {
+    user_id: userId,
+    game: 'trailwords',
+    puzzle_date: day,
+    seconds: Math.max(1, Math.round(seconds)),
+  };
+  // The streak it had today, shown on the post and the friends row.
+  if (streak != null && Number.isFinite(streak)) row.streak = Math.min(3650, Math.max(0, Math.round(streak)));
+  const upsert = () =>
+    supabase!.from('daily_results').upsert(row, { onConflict: 'user_id,game,puzzle_date', ignoreDuplicates: true });
+  let { error } = await upsert();
+  if (error && /streak/.test(error.message)) {
+    // 045 hasn't run yet. Share the time; the streak just doesn't show.
+    delete row.streak;
+    ({ error } = await upsert());
+  }
   if (error) throw apiError(error);
 }
 

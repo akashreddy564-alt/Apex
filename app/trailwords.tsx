@@ -274,7 +274,7 @@ export default function TrailWordsScreen() {
                 onPress={() => {
                   setFeedShare('sending');
                   today
-                    .share(time)
+                    .share(time, game.streak)
                     .then(() => {
                       haptics.success();
                       setFeedShare('idle');
