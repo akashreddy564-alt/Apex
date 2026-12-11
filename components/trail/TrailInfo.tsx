@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Navigation, Sunset } from 'lucide-react-native';
-import { Linking, Platform, Pressable, Text, View } from 'react-native';
+import { Linking, Platform, Text, View } from 'react-native';
 
+import { PressScale } from '@/components/motion';
 import { SHAPE_LABEL } from '@/components/trail/TrailHero';
 import { useColors } from '@/hooks/useColors';
 import { formatDistance, formatDuration, formatElevation } from '@/lib/format';
@@ -104,12 +105,12 @@ export function TrailInfo({ trail }: { trail: Trail }) {
             </Text>
           </View>
           {point ? (
-            <Pressable
+            <PressScale
               accessibilityRole="link"
               accessibilityLabel="Directions to the trailhead"
               onPress={() => void Linking.openURL(directionsUrl(point, Platform.OS)).catch(() => undefined)}
               hitSlop={6}
-              style={({ pressed }) => ({
+              style={{
                 flexDirection: 'row',
                 alignItems: 'center',
                 gap: 6,
@@ -117,12 +118,11 @@ export function TrailInfo({ trail }: { trail: Trail }) {
                 height: 40,
                 borderRadius: 999,
                 backgroundColor: c.accent,
-                opacity: pressed ? 0.8 : 1,
-              })}
+              }}
             >
               <Navigation size={15} strokeWidth={2} color={c.onAccent} />
               <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Directions</Text>
-            </Pressable>
+            </PressScale>
           ) : null}
         </View>
       ) : null}
