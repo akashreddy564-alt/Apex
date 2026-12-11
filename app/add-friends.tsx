@@ -36,7 +36,6 @@ function Search() {
           onChangeText={setQuery}
           autoCapitalize="none"
           autoCorrect={false}
-          autoFocus
           placeholder="Search by username"
           placeholderTextColor={c.fgFaint}
           accessibilityLabel="Search by username"
