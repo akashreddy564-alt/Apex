@@ -122,7 +122,6 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit, on
               <TrailNameField
                 key={visible ? 'open' : 'shut'}
                 trails={trails}
-                autoFocus
                 onPick={model.onAddTrail}
                 onCreate={model.onCreate}
                 onUnavailable={model.onUnavailable}

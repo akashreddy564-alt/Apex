@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import { Search } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -10,7 +10,7 @@ import { useColors } from '@/hooks/useColors';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { useTrailOwnerLabels } from '@/hooks/useTrailOwnerLabel';
 import { TrailCoverCard } from '@/components/trail/TrailCoverCard';
-import { CATALOG_CREDIT, isCatalogTrail } from '@/lib/catalog';
+import { CATALOG_CREDIT, CATALOG_TRAILS } from '@/lib/catalog';
 import { ensureTrail } from '@/lib/catalogRemote';
 import { formatOptionalDistance } from '@/lib/format';
 import { searchTrails } from '@/lib/trailMatch';
@@ -47,11 +47,16 @@ export default function TrailsScreen() {
   const logs = useTrailCache((s) => s.logs);
   const ready = useTrailsReady();
   const yours = useYourStatsByTrail();
-  const { focus } = useLocalSearchParams<{ focus?: string }>();
   const [query, setQuery] = useState('');
   const searching = query.trim().length >= 2;
   const remote = useCatalogSearch(query);
   const [opening, setOpening] = useState<string | null>(null);
+  // Browsing shows the curated catalog only, in its own order; trails a hiker
+  // made or ranked are found by typing, never pushed above Angels Landing.
+  const featured = useMemo(() => {
+    const byId = new Map(trails.map((t) => [t.id, t]));
+    return CATALOG_TRAILS.map((t) => byId.get(t.id) ?? t);
+  }, [trails]);
   // Your trails first, then every trail on the server (nearest first), no repeats.
   const results = useMemo(() => {
     if (!searching) return [];
@@ -101,7 +106,6 @@ export default function TrailsScreen() {
               autoCorrect={false}
               returnKeyType="search"
               accessibilityLabel="Search trails"
-              autoFocus={focus === 'search'}
               style={{ flex: 1, height: 46, color: c.fg, fontFamily: fonts.ui, fontSize: 16 }}
             />
           </View>
@@ -151,12 +155,12 @@ export default function TrailsScreen() {
         {!searching ? (
         <>
         <View className="flex-row border-b border-raised px-4 py-2">
-          <Eyebrow>{ready ? `${trails.length} trails · ${rankings.length} ranked` : 'Loading trails'}</Eyebrow>
+          <Eyebrow>{ready ? `${featured.length} popular trails` : 'Loading trails'}</Eyebrow>
         </View>
 
         <View style={{ gap: 12, paddingHorizontal: 14, paddingTop: 14 }}>
           {!ready ? <Skeleton shape="card" count={3} /> : null}
-          {(ready ? trails : []).map((trail, index) => {
+          {(ready ? featured : []).map((trail, index) => {
             const placement = describePlacement(rankings, trail.id);
             return (
               <TrailCoverCard
@@ -180,9 +184,7 @@ export default function TrailsScreen() {
             );
           })}
         </View>
-        {trails.some(isCatalogTrail) ? (
-          <Text className="px-4 pt-5 font-ui text-[11px] text-fg-faint">{CATALOG_CREDIT}</Text>
-        ) : null}
+        <Text className="px-4 pt-5 font-ui text-[11px] text-fg-faint">{CATALOG_CREDIT}</Text>
         </>
         ) : null}
       </ScrollView>
