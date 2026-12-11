@@ -38,7 +38,7 @@ const texts = (tree: ReactTestRenderer) =>
     .join(' | ');
 
 it('shows route, hikers, daylight and weather, never the catalog numbers', () => {
-  mockStats = { hikers: 4, distanceKm: 8.7, gainM: 480, seconds: 4 * 3600 };
+  mockStats = { hikers: 5, distanceKm: 8.7, gainM: 480, seconds: 4 * 3600 };
   mockDays = [
     { date: '2026-12-11', highF: 48, lowF: 30, precipPct: 10, code: 1, sunrise: '07:38', sunset: '17:10' },
     { date: '2026-12-12', highF: 51, lowF: 33, precipPct: 60, code: 61, sunrise: '07:39', sunset: '17:10' },
@@ -51,7 +51,7 @@ it('shows route, hikers, daylight and weather, never the catalog numbers', () =>
   expect(all).toContain('Out and back');
   expect(all).toContain('Directions');
   expect(all).toContain('5.4 mi');
-  expect(all).toContain('From 4 hikers');
+  expect(all).toContain('From 5 hikers');
   expect(all).toContain('Sunset 5:10 pm');
   expect(all).toContain('Start by 1:00 pm');
   expect(all).toContain('Rain');

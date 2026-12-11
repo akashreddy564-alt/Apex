@@ -28,7 +28,7 @@ interface HikerStats {
   seconds: number | null;
 }
 
-/** Apex hikers' typical numbers here; nothing until 3+ have hiked it (046). */
+/** Other Apex hikers' typical numbers here; nothing until 5+ have hiked it (046). */
 function useHikerStats(trailId: string) {
   return useQuery({
     queryKey: ['trailHikerStats', trailId],
