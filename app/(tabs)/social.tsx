@@ -1,6 +1,6 @@
 import { useRouter, useScrollToTop } from 'expo-router';
 import { useRef, useState } from 'react';
-import { UserPlus } from 'lucide-react-native';
+import { Flame, UserPlus } from 'lucide-react-native';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn, useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,10 +20,11 @@ import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { useAvatarPaths } from '@/hooks/useAvatarPaths';
 import { useMyFollowing } from '@/hooks/useFollows';
+import { useFollowedStreaks } from '@/hooks/useTrailWordsToday';
 import { displayXL, fonts, tabletColumn } from '@/theme/tokens';
 
-const TILE = 66;
-const RING = 2.5;
+/** One friend's slot in the row: their photo, nothing drawn around it. */
+const SLOT = 75;
 
 type Tab = 'board' | 'challenges' | 'groups' | 'orgs';
 const TABS: { value: Tab; label: string }[] = [
@@ -100,6 +101,7 @@ function FriendsSection() {
   const router = useRouter();
   const { people, loading } = useMyFollowing();
   const photos = useAvatarPaths(people.map((p) => p.id));
+  const streaks = useFollowedStreaks();
   const [tab, setTab] = useState<Tab>('board');
 
   return (
@@ -120,13 +122,13 @@ function FriendsSection() {
           accessibilityLabel="Find hikers to follow"
           onPress={() => router.push('/add-friends')}
           className="items-center active:opacity-80"
-          style={{ width: TILE + RING * 2 + 4 }}
+          style={{ width: SLOT }}
         >
           <View
             style={{
-              width: TILE + RING * 2 + 4,
-              height: TILE + RING * 2 + 4,
-              borderRadius: (TILE + RING * 2 + 4) / 2,
+              width: SLOT,
+              height: SLOT,
+              borderRadius: (SLOT) / 2,
               backgroundColor: c.surface,
               borderWidth: 1,
               borderColor: c.raised,
@@ -146,16 +148,35 @@ function FriendsSection() {
             <Pressable
               key={person.id}
               accessibilityRole="button"
-              accessibilityLabel={name}
+              accessibilityLabel={streaks.has(person.id) ? `${name}, ${streaks.get(person.id)} day streak` : name}
               onPress={() => router.push({ pathname: '/friend/[id]', params: { id: person.id } })}
               className="items-center active:opacity-80"
-              style={{ width: TILE + RING * 2 + 4 }}
+              style={{ width: SLOT }}
             >
-              {/* The ring, like a story: the trail colours around their photo. */}
-              <View style={{ padding: RING, borderRadius: 999, backgroundColor: c.accent }}>
-                <View style={{ padding: 2, borderRadius: 999, backgroundColor: c.bg }}>
-                  <Avatar name={name} size={TILE} path={photos.get(person.id)} />
-                </View>
+              {/* A plain photo (a ring would read as a story), plus their Switchback streak when it's alive. */}
+              <View style={{ width: SLOT, height: SLOT, borderRadius: SLOT / 2, borderWidth: 1, borderColor: c.raised }}>
+                <Avatar name={name} size={SLOT - 2} path={photos.get(person.id)} />
+                {streaks.has(person.id) ? (
+                  <View
+                    style={{
+                      position: 'absolute',
+                      right: -4,
+                      bottom: -2,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 2,
+                      paddingHorizontal: 6,
+                      paddingVertical: 2,
+                      borderRadius: 999,
+                      backgroundColor: c.streak,
+                      borderWidth: 2,
+                      borderColor: c.bg,
+                    }}
+                  >
+                    <Flame size={10} strokeWidth={2.4} color={c.bg} />
+                    <Text style={{ color: c.bg, fontFamily: fonts.uiSemibold, fontSize: 11 }}>{streaks.get(person.id)}</Text>
+                  </View>
+                ) : null}
               </View>
               <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiMedium, fontSize: 12, marginTop: 6 }}>
                 {name.split(/\s+/)[0]}

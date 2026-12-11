@@ -12,7 +12,10 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockParams,
   useFocusEffect: () => undefined,
 }));
-jest.mock('lucide-react-native', () => ({ Check: () => null }));
+jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
+jest.mock('@/hooks/useFollows', () => ({ useMyFollowing: () => ({ people: [], ids: new Set(), loading: false, refetch: jest.fn() }) }));
+jest.mock('@/components/social/FollowButton', () => ({ FollowButton: () => null }));
+jest.mock('@/components/social/Avatar', () => ({ Avatar: () => null }));
 jest.mock('expo-haptics', () => ({
   selectionAsync: jest.fn(),
   notificationAsync: jest.fn(),

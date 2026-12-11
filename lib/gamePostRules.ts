@@ -13,6 +13,8 @@ export interface GamePost {
   game: string;
   day: string;
   seconds: number | null;
+  /** Their Switchback streak that day; null from older app builds. */
+  streak: number | null;
   sharedAt: string;
   likeCount: number;
   liked: boolean;
@@ -40,6 +42,7 @@ export function mapGamePost(row: Record<string, unknown>): GamePost | null {
     game,
     day,
     seconds: typeof row.seconds === 'number' ? row.seconds : null,
+    streak: typeof row.streak === 'number' && row.streak > 0 ? row.streak : null,
     sharedAt,
     likeCount: Number(row.likes ?? 0) || 0,
     liked: row.liked === true,
