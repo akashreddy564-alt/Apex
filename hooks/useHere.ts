@@ -32,12 +32,17 @@ export interface Here {
   recheck: () => void;
 }
 
+interface HereOptions {
+  /** Looks again when the app comes back. Off for a screen that does so itself, with `recheck`. */
+  watchApp?: boolean;
+}
+
 /**
  * Where the hiker is. Only `findMe` ever asks; the rest uses what is already
  * allowed. Checks again when the app comes back, so allowing location in
  * Settings, or turning it off, is noticed.
  */
-export function useHere(): Here {
+export function useHere({ watchApp = true }: HereOptions = {}): Here {
   const [near, setNear] = useState<Point | null>(null);
   const [checking, setChecking] = useState(true);
   const [finding, setFinding] = useState(false);
@@ -111,15 +116,19 @@ export function useHere(): Here {
       opening.current = false;
       setChecking(false);
     });
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') recheck();
-    });
     return () => {
       live = false;
       latest.current++;
-      sub.remove();
     };
-  }, [look, recheck]);
+  }, [look]);
+
+  useEffect(() => {
+    if (!watchApp) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') recheck();
+    });
+    return () => sub.remove();
+  }, [watchApp, recheck]);
 
   const findMe = useCallback(async () => {
     if (asking.current) return;

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -14,6 +14,7 @@ import type { Here } from '@/hooks/useHere';
 import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { queryClient } from '@/lib/queryClient';
+import { say } from '@/lib/say';
 import { suggestedSearches } from '@/lib/searchSuggestions';
 import { trailsNear } from '@/lib/trailSearch';
 import type { TrailHit } from '@/lib/trailSearchRules';
@@ -24,16 +25,20 @@ import { fonts } from '@/theme/tokens';
 const MINUTE_MS = 60_000;
 /** After this the 23 trails show instead. */
 const LOOKUP_WAIT_MS = 4000;
+const LOST = 'Couldn’t find your location. Try again.';
 
 interface Nearby {
   title: string;
   hits: TrailHit[];
+  /** Nothing failed, so there is no need to look again soon. */
+  complete: boolean;
 }
 
 async function lookNearby(near: [number, number]): Promise<Nearby> {
   const known = await trailsNear(near, { known: true });
-  if (known.length > 0) return { title: 'Well-known near you', hits: known };
-  return { title: 'Trails near you', hits: await trailsNear(near, { limit: 10 }) };
+  if (known.hits.length > 0) return { title: 'Well-known near you', hits: known.hits, complete: true };
+  const any = await trailsNear(near, { limit: 10 });
+  return { title: 'Trails near you', hits: any.hits, complete: known.state === 'ok' && any.state === 'ok' };
 }
 
 /** Well-known trails near the hiker, else the nearest of any kind. */
@@ -41,10 +46,9 @@ function useTrailsNearHere(near: [number, number] | null) {
   return useQuery(
     {
       queryKey: ['trailSearch', 'start', near],
-      queryFn: async (): Promise<Nearby> => (await within(LOOKUP_WAIT_MS, lookNearby(near!))) ?? { title: '', hits: [] },
+      queryFn: async (): Promise<Nearby> => (await within(LOOKUP_WAIT_MS, lookNearby(near!))) ?? { title: '', hits: [], complete: false },
       enabled: near !== null,
-      // An empty answer may be a failed one, so it isn't kept.
-      staleTime: ({ state }) => (state.data?.hits.length ? 5 * MINUTE_MS : 0),
+      staleTime: ({ state }) => (state.data?.complete ? 5 * MINUTE_MS : 0),
       gcTime: 5 * MINUTE_MS,
       // The list on screen stays as it is.
       refetchOnWindowFocus: false,
@@ -88,6 +92,10 @@ export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
   // Once the 23 trails show, a position that turns up by itself doesn't replace them.
   const settled = useRef(false);
   if (!here.near && !here.checking) settled.current = true;
+  const notFound = tapped && here.lost;
+  useEffect(() => {
+    if (notFound) say(LOST);
+  }, [notFound]);
   const near = here.late && settled.current ? null : here.near;
   const nearby = useTrailsNearHere(near);
   const waiting = near ? nearby.isPending || (nearby.isFetching && !nearby.data?.hits.length) : here.checking;
@@ -114,7 +122,7 @@ export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
           <SearchChip key={text} label={text} onPress={() => onSearch(text)} />
         ))}
       </ChipRow>
-      {tapped && here.lost ? <Note>Couldn’t find your location. Try again.</Note> : null}
+      {notFound ? <Note>{LOST}</Note> : null}
       {waiting ? (
         // Usually a moment, so nothing flashes by.
         <Animated.View entering={FadeIn.delay(150)} style={{ paddingTop: 48 }}>

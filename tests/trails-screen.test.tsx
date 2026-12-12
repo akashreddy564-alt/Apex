@@ -52,7 +52,9 @@ const mockRun = jest.fn<Promise<SearchResult>, [string, SearchOptions]>();
 const mockNear = jest.fn<Promise<TrailHit[]>, [[number, number], { known?: boolean }]>();
 jest.mock('@/lib/trailSearch', () => ({
   runSearch: (text: string, options: SearchOptions) => mockRun(text, options),
-  trailsNear: (point: [number, number], options: { known?: boolean }) => mockNear(point, options),
+  // A rejected mock is a call that failed.
+  trailsNear: (point: [number, number], options: { known?: boolean }) =>
+    mockNear(point, options).then((hits) => ({ hits, state: 'ok' }), () => ({ hits: [], state: 'failed' })),
 }));
 
 /* eslint-disable import/first */
@@ -810,6 +812,28 @@ it('tells a screen reader how looking for the hiker ended', async () => {
   await act(async () => arrive(null));
   await wait(10);
   expect(say.mock.calls.map(([words]) => words)).toEqual(['Finding your location', 'Couldn’t find your location. Try again.']);
+});
+
+it('tells a screen reader that Near me couldn’t find the hiker', async () => {
+  const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+  await open();
+  mockAnswer = GRANTED;
+  await press('Near me');
+  expect(say.mock.calls.map(([words]) => words)).toEqual(['Couldn’t find your location. Try again.']);
+});
+
+it('asks again for nearby trails when the well-known ones failed', async () => {
+  allowed();
+  mockNear.mockImplementation(async (_, { known }) => {
+    if (known) throw new Error('down');
+    return [hit('a')];
+  });
+  await open();
+  expect(headers()).toContain('Trails near you');
+  act(() => tree.unmount());
+  mockNear.mockResolvedValue([hit('k')]);
+  await open();
+  expect(headers()).toContain('Well-known near you');
 });
 
 it('keeps the search and the hiker’s position off the disk', async () => {

@@ -61,6 +61,8 @@ The small magnifier in the header becomes a full-width search bar under it: "Sea
 
 Home's "Popular trails near you" row uses the new ranking and is titled "Well-known trails near you", or "Trails near you" when none qualify. Without location it keeps "Popular on Apex" and the "Near me" button.
 
+If nothing can be loaded, the row shows the bundled trails within 60 miles as "Trails near you", with their distance. If none are that close, it shows the hand-picked trails in their usual order as "Popular on Apex", with the region, no distance and no "Near me" button, since location is already on. When a later lookup fails, the trails already shown stay if they were found nearby.
+
 ### Search screen, before typing
 
 1. Recent searches: the last 8, each removable, with "Clear".

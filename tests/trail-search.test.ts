@@ -627,12 +627,16 @@ describe('yours', () => {
 describe('trailsNear', () => {
   it('gives well-known trails near a point', async () => {
     server({ known: ok(Array.from({ length: 12 }, (_, i) => row(`k${i}`, { well_known: true }))) });
-    expect(await trailsNear(DENVER, { known: true, limit: 8 })).toHaveLength(8);
+    const near = await trailsNear(DENVER, { known: true, limit: 8 });
+    expect([near.hits.length, near.state]).toEqual([8, 'ok']);
     expect(calls('trails_by_place')[0]).toMatchObject({ lon: DENVER[0], lat: DENVER[1], known: true });
   });
-  it('gives nothing when the server cannot answer', async () => {
-    server({ rest: MISSING });
-    expect(await trailsNear(DENVER)).toEqual([]);
+  it('tells a failure from no trails', async () => {
+    server({ known: SERVER_ERROR, rest: MISSING });
+    expect(await trailsNear(DENVER)).toEqual({ hits: [], state: 'missing' });
+    expect(await trailsNear(DENVER, { known: true })).toEqual({ hits: [], state: 'failed' });
+    server();
+    expect(await trailsNear(DENVER)).toEqual({ hits: [], state: 'ok' });
   });
 });
 

@@ -1,5 +1,6 @@
 import { Image } from 'expo-image';
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
@@ -24,7 +25,13 @@ import type { Trail } from '@/types/trail';
 const CARD_W = 168;
 const MAP_H = 112;
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
+/** Two lines of name and one of place. Every card keeps the room, so the row is one height. */
+const NAME_LINE = 17;
+const PLACE_LINE = 14;
+const WORDS_PAD = 8;
+const wordsHeight = (fontScale: number) => WORDS_PAD * 2 + 1 + (NAME_LINE * 2 + PLACE_LINE) * fontScale;
 const LOST = 'Couldn’t find your location. Try again.';
+const NOT_OPENED = 'Couldn’t open this trail. Try again.';
 
 /** A label-free satellite shot of the trail with its line drawn on (Mapbox static). */
 function satellite(trail: Trail): string | null {
@@ -109,12 +116,12 @@ function TrailCard({ card: { trail, awayM }, yours, opening, failed, onOpen }: T
             <ContourLoader size="sm" color={c.fgMuted} />
           </View>
         ) : null}
-        <View style={{ paddingHorizontal: 10, paddingVertical: 8 }}>
-          <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 13 }} numberOfLines={fontScale > 1.2 ? 2 : 1}>
+        <View style={{ minHeight: wordsHeight(fontScale), paddingHorizontal: 10, paddingVertical: WORDS_PAD }}>
+          <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 13, lineHeight: NAME_LINE }} numberOfLines={failed ? 1 : 2}>
             {trail.name}
           </Text>
-          <Text style={{ color: failed ? c.disliked : c.fgMuted, fontFamily: fonts.ui, fontSize: 11, marginTop: 1 }} numberOfLines={2}>
-            {failed ? 'Couldn’t open this trail. Try again.' : [place, away].filter(Boolean).join(' · ')}
+          <Text style={{ color: failed ? c.disliked : c.fgMuted, fontFamily: fonts.ui, fontSize: 11, lineHeight: PLACE_LINE, marginTop: 1 }} numberOfLines={2}>
+            {failed ? NOT_OPENED : [place, away].filter(Boolean).join(' · ')}
             {!failed && hiked ? (place ? ' · ' : '') : null}
             {!failed && hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : null}
           </Text>
@@ -133,13 +140,28 @@ export function NearbyTrails() {
   const c = useColors();
   const yours = useYourStatsByTrail();
   const opener = useOpenTrail();
-  const { picks, anywhere, busy, lost, findMe } = useNearbyTrails();
+  const { picks, anywhere, finding, loading, lost, findMe } = useNearbyTrails();
+  const { fontScale } = useWindowDimensions();
 
   const [tapped, setTapped] = useState(false);
   const notFound = tapped && lost;
   useEffect(() => {
     if (notFound) say(LOST);
   }, [notFound]);
+  useEffect(() => {
+    if (opener.failed) say(NOT_OPENED);
+  }, [opener.failed]);
+  // Off Home, a tap is over: nothing is announced, and no trail opens, over another tab.
+  const { cancel } = opener;
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        setTapped(false);
+        cancel();
+      },
+      [cancel],
+    ),
+  );
 
   // Other trails start from the first card.
   const row = useRef<ScrollView>(null);
@@ -154,13 +176,13 @@ export function NearbyTrails() {
       <View style={{ minHeight: 44, marginHorizontal: 16, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
         <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.climb }} />
         <Text style={{ flex: 1, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }} accessibilityRole="header">
-          {picks?.title ?? (busy ? 'Trails near you' : ' ')}
+          {picks?.title ?? (finding || loading ? 'Trails near you' : ' ')}
         </Text>
         {anywhere ? (
           <SearchChip
             label="Near me"
             pin
-            busy={busy}
+            busy={loading || (tapped && finding)}
             onPress={() => {
               setTapped(true);
               void findMe();
@@ -195,7 +217,7 @@ export function NearbyTrails() {
       ) : (
         // Usually a moment, so nothing flashes by.
         <Animated.View entering={FadeIn.delay(150)} style={{ paddingLeft: 16 }}>
-          <Skeleton shape="tiles" />
+          <Skeleton shape="tiles" tile={{ width: CARD_W, height: MAP_H + wordsHeight(fontScale) + 2 }} />
         </Animated.View>
       )}
     </View>

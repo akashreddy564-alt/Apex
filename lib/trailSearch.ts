@@ -94,7 +94,7 @@ interface Answer {
   data: unknown;
   state: CallState;
 }
-interface HitAnswer {
+export interface HitAnswer {
   hits: TrailHit[];
   state: CallState;
 }
@@ -458,15 +458,15 @@ export async function runSearch(text: string, options: SearchOptions): Promise<S
 
 /**
  * Trails near a point: the well-known ones (at most 10), or the nearest of any
- * kind. Empty when the server can't answer.
+ * kind. `state` tells a failed lookup from a place with no trails.
  */
 export async function trailsNear(
   point: [number, number],
   options: { known?: boolean; limit?: number } = {},
-): Promise<TrailHit[]> {
+): Promise<HitAnswer> {
   const { known = false, limit = 20 } = options;
   const area = { point, state: null };
-  const { hits } = await trailsIn(area, MAX_RADIUS_M, known ? true : null, {}, known ? AREA_LIMIT : limit);
+  const { hits, state } = await trailsIn(area, MAX_RADIUS_M, known ? true : null, {}, known ? AREA_LIMIT : limit);
   const unique = dedupeHits(hits);
-  return (known ? pickKnown(unique, null) : unique).slice(0, limit);
+  return { hits: (known ? pickKnown(unique, null) : unique).slice(0, limit), state };
 }
