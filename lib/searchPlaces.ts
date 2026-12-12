@@ -18,6 +18,8 @@ export interface SearchPlace {
 const MILE_M = 1609.344;
 const NEAR_M = 100 * MILE_M;
 const TWIN_M = 5 * MILE_M;
+/** A trail of a lake's or peak's name can start this far from it. */
+const BESIDE_M = 10 * MILE_M;
 const KNOWN_LANGUAGES = 10;
 const ALSO_MAX = 3;
 const SUGGESTIONS_MAX = 5;
@@ -165,15 +167,32 @@ function collapse(places: SearchPlace[]): SearchPlace[] {
   return out;
 }
 
+/** True when the text is the place's own name: "zion" for Zion National Park. */
+export const isNamed = (place: SearchPlace, text: string): boolean => exactKey(place.name) === exactKey(text);
+
+/** The first place with each label: two links that read the same can't be told apart. */
+function onePerLabel(places: SearchPlace[]): SearchPlace[] {
+  const seen = new Set<string>();
+  return places.filter((p) => {
+    const key = fold(p.label);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /**
  * The place a search means, the other exact matches, and names that start
- * with the typed text. `places` come in Mapbox's order, towns first.
+ * with the typed text. `places` come in Mapbox's order, towns first. `beside`
+ * is where the trail of exactly that name starts: a little-known lake or peak
+ * is only taken when it is there.
  */
 export function choosePlace(
   typed: string,
   state: string | null,
   places: SearchPlace[],
   near: [number, number] | null,
+  beside: [number, number] | null = null,
 ): { place: SearchPlace | null; also: SearchPlace[]; suggestions: SearchPlace[] } {
   const key = exactKey(typed);
   if (key === '') return { place: null, also: [], suggestions: [] };
@@ -185,22 +204,26 @@ export function choosePlace(
   const starts = all.filter((p) => exactKey(p.name) !== key && fold(p.name).startsWith(prefix));
 
   if (inState.length === 0) {
-    return { place: null, also: [], suggestions: [...exact, ...starts].slice(0, SUGGESTIONS_MAX) };
+    return { place: null, also: [], suggestions: onePerLabel([...exact, ...starts]).slice(0, SUGGESTIONS_MAX) };
   }
 
-  const away = (p: SearchPlace) => (near && p.point ? distanceM(near, p.point) : Infinity);
-  const closest = inState.reduce((best, p) => (away(p) < away(best) ? p : best));
+  const closestTo = (from: [number, number] | null, withinM: number): SearchPlace | null => {
+    const away = (p: SearchPlace) => (from && p.point ? distanceM(from, p.point) : Infinity);
+    const closest = inState.reduce((best, p) => (away(p) < away(best) ? p : best));
+    return away(closest) <= withinM ? closest : null;
+  };
   const known = inState.filter((p) => p.kind === 'outdoors' && p.languages >= KNOWN_LANGUAGES);
   const place =
-    away(closest) <= NEAR_M
-      ? closest
-      : known.length > 0
-        ? known.reduce((best, p) => (p.languages > best.languages ? p : best))
-        : (inState.find((p) => p.kind !== 'outdoors') ?? inState[0]!);
+    closestTo(near, NEAR_M) ??
+    (known.length > 0 ? known.reduce((best, p) => (p.languages > best.languages ? p : best)) : null) ??
+    inState.find((p) => p.kind !== 'outdoors') ??
+    (beside ? closestTo(beside, BESIDE_M) : inState[0]!);
+  // The trail of that name is at another lake or peak: none of these is worth a guess.
+  if (!place) return { place: null, also: [], suggestions: onePerLabel([...inState, ...starts]).slice(0, SUGGESTIONS_MAX) };
 
   return {
     place,
-    also: inState.filter((p) => p !== place).slice(0, ALSO_MAX),
-    suggestions: starts.slice(0, SUGGESTIONS_MAX),
+    also: onePerLabel([place, ...inState.filter((p) => p !== place)]).slice(1, ALSO_MAX + 1),
+    suggestions: onePerLabel(starts).slice(0, SUGGESTIONS_MAX),
   };
 }

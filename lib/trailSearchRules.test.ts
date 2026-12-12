@@ -91,6 +91,11 @@ describe('containing', () => {
     assert.deepEqual(ids(containing(['dog canyon trail'], hits)), ['Dog Canyon National Recreation Trail', 'Old Dog-Canyon']);
     assert.deepEqual(containing(['🏔', ''], hits), []);
   });
+  it('wants the text at the start of a word', () => {
+    const hits = ['James Peak Trail', 'Ames High Loop', 'Whetstone Mountain', 'Stone Mountain Loop', 'Old (Stone) Mountain'].map((name) => hit(name));
+    assert.deepEqual(ids(containing(['ames'], hits)), ['Ames High Loop']);
+    assert.deepEqual(ids(containing(['stone mountain'], hits)), ['Stone Mountain Loop', 'Old (Stone) Mountain']);
+  });
 });
 
 describe('exactHits', () => {

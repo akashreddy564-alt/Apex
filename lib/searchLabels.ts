@@ -2,8 +2,10 @@
  * The words the search screen puts around its results. Pure, so node tests
  * run it.
  */
+import { cutText } from './cutText.ts';
+import { isNamed, type SearchPlace } from './searchPlaces.ts';
 import { parseSearch } from './searchText.ts';
-import { FOREIGN_NOTE, isGeneralNote } from './trailSearchRules.ts';
+import { containing, FOREIGN_NOTE, isGeneralNote, type TrailHit } from './trailSearchRules.ts';
 import type { SearchResult } from './trailSearch.ts';
 
 export const QUERY_MAX = 60;
@@ -11,16 +13,24 @@ export const QUERY_MAX = 60;
 /** Text from a link: the first value, trimmed, at most 60 characters. */
 export function cleanQuery(param: string | string[] | undefined): string {
   const text = Array.isArray(param) ? param[0] : param;
-  return (text ?? '').trim().slice(0, QUERY_MAX).trim();
+  return cutText((text ?? '').trim(), QUERY_MAX).trim();
 }
 
-/** `Trails named “Denver”`: as typed, without the state or filler words when the rest is in one piece. */
-export function namedHeading(text: string, nearMe: boolean): string {
+/**
+ * `Trails named “Denver”`: as typed, without the state or filler words when the
+ * rest is in one piece. A state that is part of the name stays ("Mount
+ * Washington"). "Matching" when one of the trails has another name: the server
+ * also finds misspelled names and trails in a town of that name.
+ */
+export function namedHeading(text: string, nearMe: boolean, named: TrailHit[] = [], place: SearchPlace | null = null): string {
   const whole = text.replace(/\s+/g, ' ').trim();
-  const name = nearMe ? '' : parseSearch(whole).typed;
+  const { full, typed, bare } = parseSearch(whole);
+  const stateInName = place ? isNamed(place, full) : containing([full], named).length > 0;
+  const name = nearMe ? '' : stateInName ? full : typed;
+  const word = nearMe || containing([name, bare], named).length === named.length ? 'named' : 'matching';
   // Same length as `whole`, so a position in one is a position in the other.
   const at = name ? whole.toLowerCase().replace(/[‘’ʼ]/g, "'").indexOf(name) : -1;
-  return `Trails named “${at < 0 ? whole : whole.slice(at, at + name.length)}”`;
+  return `Trails ${word} “${at < 0 ? whole : whole.slice(at, at + name.length)}”`;
 }
 
 /** An area with no trails is said beside that area; the other notes go above the results. */
@@ -90,7 +100,7 @@ export function describeResult(text: string, result: SearchResult, kept: string 
     knownTitle: state ? 'Well known' : 'Well known nearby',
     moreTitle: known.length === 0 ? null : state ? 'More trails' : 'More trails nearby',
     // Offline, the saved trails can be nearby ones rather than matches.
-    namedTitle: offline ? null : namedHeading(text, nearMe),
+    namedTitle: offline ? null : namedHeading(text, nearMe, named, place),
     answered,
     failure,
     nothing,

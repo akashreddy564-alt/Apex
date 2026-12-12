@@ -120,11 +120,54 @@ describe('a place', () => {
 
   it('a name and a state: names are searched with and without it', async () => {
     mapbox(town('Boulder', 'CO'));
-    server({ names: (args) => ok(args.st === 'CO' ? [row('a'), row('b')] : [row('a')]) });
+    const [a, b] = [row('a', { name: 'Boulder Creek Path' }), row('b', { name: 'Boulder Loop' })];
+    server({ names: (args) => ok(args.st === 'CO' ? [a, b] : [a]) });
     const r = await search('Boulder, CO');
     expect(calls('search_trails').map((a) => [a.q, a.st])).toEqual([['boulder co', null], ['boulder', 'CO']]);
     expect(r.place?.state).toBe('CO');
     expect(ids(r.named)).toEqual(['a', 'b']);
+  });
+
+  it('Ames: only trails of that name under it, not ones in a town or with a word that holds it', async () => {
+    mapbox(town('Ames', 'IA', [-93.62, 42.03]));
+    const names = ok([row('in', { name: 'Elk Trail', region: 'Jamestown, CO' }), row('james', { name: 'James Peak Trail' }), row('ames', { name: 'Old Ames Road' })]);
+    server({ rest: ok([row('m')]), names });
+    expect(ids((await search('Ames')).named)).toEqual(['ames']);
+    // Without the place's trails, every match helps.
+    server({ known: SERVER_ERROR, rest: SERVER_ERROR, names });
+    expect(ids((await search('Ames')).named)).toEqual(['in', 'james', 'ames']);
+  });
+
+  it('Mount Washington: the state is part of the name', async () => {
+    server({
+      places: ok([{ id: 'Q1', name: 'Mount Washington', state: 'NH', lon: -71.3, lat: 44.27, languages: 40 }]),
+      names: (args) => ok(args.st === 'WA' ? [row('si', { name: 'Mount Si' })] : [row('w', { name: 'Mount Washington via Tuckerman Ravine' })]),
+    });
+    const r = await search('Mount Washington');
+    expect([r.place?.id, ids(r.named)]).toEqual(['Q1', ['w']]);
+  });
+
+  it('Moab: a far trail of that name is under the place, unless it is well known', async () => {
+    mapbox(town('Moab', 'UT', [-109.55, 38.57]));
+    const far = { name: 'Moab Trail', lon: -105.9, lat: 39.6 };
+    server({ rest: ok([row('m')]), names: ok([row('far', far)]) });
+    const r = await search('Moab');
+    expect([r.best, ids(r.more), ids(r.named)]).toEqual([null, ['m'], ['far']]);
+    server({ rest: ok([row('m')]), names: ok([row('far', { ...far, well_known: true })]) });
+    expect((await search('Moab')).best?.id).toBe('far');
+    // With nothing to show around the place, it stays the best there is.
+    server({ names: ok([row('far', far)]) });
+    expect((await search('Moab')).best?.id).toBe('far');
+  });
+
+  it('Emerald Lake: the one beside the trail of that name', async () => {
+    const lake = (id: string, state: string, lon: number, lat: number) => ({ id, name: 'Emerald Lake', state, lon, lat, languages: 2 });
+    server({
+      places: ok([lake('ca', 'CA', -119.6, 37.6), lake('co', 'CO', -105.67, 40.31)]),
+      names: ok([row('e', { name: 'Emerald Lake', lon: -105.645, lat: 40.312 })]),
+    });
+    const r = await search('emerald lake');
+    expect([r.best?.id, r.place?.id]).toEqual(['e', 'co']);
   });
 
   it('finds a park typed with its state', async () => {
@@ -370,6 +413,12 @@ describe('request words alone, which may be a name', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('lake: one 500 miles away is not the best match near the hiker', async () => {
+    server({ rest: ok([row('m', { tag: 'lake' })]), names: ok([row('iowa', { name: 'Lake Trail', away_m: 900_000 })]) });
+    const r = await search('lake', { near: DENVER });
+    expect([r.best, ids(r.more), ids(r.named)]).toEqual([null, ['m'], ['iowa']]);
+  });
+
   it('without a location: still needs-location, with the names', async () => {
     server({ names: lakes });
     const r = await search('Lake Trail');
@@ -538,7 +587,7 @@ describe('when something fails', () => {
 
   it('bad rows are skipped', async () => {
     mapbox(town('Denver', 'CO'));
-    server({ known: ok([null, { id: 3 }]), rest: ok('nonsense'), names: ok([{ name: 'x' }, row('n')]), places: ok([null]) });
+    server({ known: ok([null, { id: 3 }]), rest: ok('nonsense'), names: ok([{ name: 'x' }, row('n', { name: 'Denver Fork' })]), places: ok([null]) });
     const r = await search('Denver');
     expect([r.status, ids(r.named)]).toEqual(['ready', ['n']]);
   });

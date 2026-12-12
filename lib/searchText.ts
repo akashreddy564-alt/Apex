@@ -3,6 +3,7 @@
  * tries `typed` as a place or trail name first and falls back to `request`, so
  * "Twin Falls" or "Hard Labor Creek" still work as names.
  */
+import { cutText } from './cutText.ts';
 import { US_STATES } from './placeLabel.ts';
 
 export type Feature = 'summit' | 'waterfall' | 'lake';
@@ -222,14 +223,24 @@ function codeAfterWord(items: Item[], first: number, end: number, text: string):
   return null;
 }
 
-/** Singular feature words become request words only before near, in, around, within or near me, or when nothing else is left. */
+/** "waterfall hikes", "lake trails": as good as a plural. After a name ("Standley Lake Trails") only "waterfall" is, which is rarely part of one. */
+function readsAsPlural(items: Item[], i: number): boolean {
+  if (!['hikes', 'trails'].includes(items[i + 1]?.text ?? '')) return false;
+  const before = items[i - 1];
+  return items[i]!.text === 'waterfall' || !before || !isWordLike(before);
+}
+
+/**
+ * Singular feature words become request words only before near, in, around, within or near me
+ * ("waterfall hikes near" too), when they read as a plural, or when nothing else is left.
+ */
 function settleSingularFeatures(items: Item[]) {
   const hasPlainWords = items.some((item) => item.kind === 'word');
   items.forEach((item, i) => {
     if (item.kind !== 'feature' || !item.weak) return;
-    const next = items[i + 1];
-    const followed = !!next && (next.kind === 'here' || next.kind === 'distance' || (next.kind === 'filler' && CONNECTORS.has(next.text)));
-    if (!followed && hasPlainWords) item.kind = 'word';
+    const next = items.slice(i + 1).find((it) => it.kind !== 'filler' || CONNECTORS.has(it.text));
+    const followed = !!next && (next.kind === 'here' || isConnector(next));
+    if (!followed && !readsAsPlural(items, i) && hasPlainWords) item.kind = 'word';
   });
 }
 
@@ -290,8 +301,7 @@ function buildStated(items: Item[]): StatedPlace | undefined {
 }
 
 function buildName(text: string): string {
-  const name = text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
-  return name.replace(/[\ud800-\udbff]$/, '').trim(); // not half of an emoji
+  return cutText(text.replace(/\s+/g, ' ').trim(), NAME_MAX).trim();
 }
 
 export function parseSearch(text: string): ParsedSearch {

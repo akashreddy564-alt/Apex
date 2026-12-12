@@ -219,6 +219,17 @@ describe('singular feature words', () => {
   it('count when the whole text is request words', () => {
     assert.equal(parseSearch('summit').request?.filters.feature, 'summit');
     assert.equal(parseSearch('easy lake').request?.filters.feature, 'lake');
+    for (const [text, place, feature] of [
+      ['waterfall hikes near Atlanta', 'atlanta', 'waterfall'], ['kid friendly waterfall hikes near Atlanta', 'atlanta', 'waterfall'],
+      ['easy lake trails in Seattle', 'seattle', 'lake'], ['summit hikes around Boulder', 'boulder', 'summit'],
+      ['waterfall hikes Denver', 'denver', 'waterfall'], ['Denver waterfall hikes', 'denver', 'waterfall'], ['lake trails Seattle', 'seattle', 'lake'],
+    ] as const) {
+      const { request } = parseSearch(text);
+      assert.deepEqual([text, request?.place, request?.filters.feature], [text, place, feature]);
+    }
+    for (const text of ['Standley Lake Trails', 'Longs Peak hikes', 'Crystal Lake Trail', 'Waterfall Trail Loop Road']) {
+      assert.equal(parseSearch(text).request?.filters.feature, undefined, text);
+    }
   });
   it('are plain words inside a name', () => {
     for (const text of ['Twin Falls', 'Devil Lake', 'Lone Peak', 'Mount Si summit']) {
@@ -275,5 +286,6 @@ describe('messy text', () => {
     for (const text of ['x'.repeat(500), '🏔'.repeat(500), 'easy hikes near me '.repeat(40)]) {
       assert.ok(parseSearch(text).name.length <= 60);
     }
+    assert.equal(parseSearch(`${'x'.repeat(58)}👍🏽 trail`).name, 'x'.repeat(58));
   });
 });

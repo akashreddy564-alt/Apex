@@ -4,7 +4,7 @@
  * makes the calls.
  */
 import { distanceM } from './catalogRoute.ts';
-import { choosePlace, statePlace, type SearchPlace } from './searchPlaces.ts';
+import { choosePlace, isNamed, statePlace, type SearchPlace } from './searchPlaces.ts';
 import type { Feature, Filters, ParsedSearch, SearchRequest, Unsupported } from './searchText.ts';
 
 export interface TrailHit {
@@ -95,11 +95,18 @@ function sameName(name: string, hits: TrailHit[]): TrailHit[] {
   return wanted === '' ? [] : hits.filter((hit) => trailKey(hit.name) === wanted);
 }
 
-/** Trails whose name holds one of the texts, so not those that only look alike. */
+/** Trails whose name holds one of the texts, from the start of a word: "Ames" isn't in "James Peak". */
 export function containing(texts: string[], hits: TrailHit[]): TrailHit[] {
   const wanted = texts.map(trailKey).filter(Boolean);
-  return hits.filter((hit) => wanted.some((key) => nameKey(hit.name).includes(key)));
+  return hits.filter((hit) => wanted.some((key) => ` ${nameKey(hit.name)}`.includes(` ${key}`)));
 }
+
+/** What a trail of the searched name holds, beside a place: all the text when it is the place's own name ("Mount Washington"), else not its state. */
+export const nameTexts = ({ full, typed, bare }: ParsedSearch, place: SearchPlace): string[] =>
+  isNamed(place, full) ? [full] : [typed, bare];
+
+/** Beside trails of an area, a little-known one over 60 miles away isn't what "Moab" or "lake" meant, whatever its name. */
+export const isFarFetched = (best: TrailHit): boolean => !best.wellKnown && best.awayM !== null && best.awayM > MAX_RADIUS_M;
 
 /** The first trail with exactly this name. */
 export function bestHit(name: string, hits: TrailHit[]): TrailHit | null {
@@ -184,9 +191,10 @@ export function townTexts({ full, request, stated }: ParsedSearch): string[] {
 
 function readPlace(
   parsed: ParsedSearch, request: SearchRequest | null, places: SearchPlace[], near: [number, number] | null,
+  beside: [number, number] | null = null,
 ): Omit<ResolvedSearch, 'unsupported'> {
   const tried = readings(parsed, request).map((reading) => ({
-    ...choosePlace(reading.text, reading.state, places, near),
+    ...choosePlace(reading.text, reading.state, places, near, beside),
     request: reading.request,
   }));
   const suggestions = tried.find((choice) => choice.suggestions.length > 0)?.suggestions ?? [];
@@ -200,6 +208,7 @@ function readPlace(
  * The place and request a search means. The whole text is tried as a place
  * first, so "Hard Labor Creek" isn't a hard hike near Labor Creek. `hasBest`:
  * a trail has exactly the typed name, so its words aren't a request either.
+ * `beside`: where that trail starts.
  */
 export function resolveSearch(
   parsed: ParsedSearch,
@@ -207,6 +216,7 @@ export function resolveSearch(
   near: [number, number] | null,
   hasBest: boolean,
   picked?: SearchPlace,
+  beside: [number, number] | null = null,
 ): ResolvedSearch {
   // Without a place of its own ("waterfalls Colorado"), a request still asks about the state.
   const request = hasBest && parsed.request?.place ? null : parsed.request;
@@ -222,7 +232,7 @@ export function resolveSearch(
     const towns = [whole.place, ...whole.also].filter((p): p is SearchPlace => p?.kind === 'town');
     return { place: statePlace(parsed.state), also: towns.slice(0, ALSO_MAX), suggestions: whole.suggestions, request, unsupported };
   }
-  return { ...readPlace(parsed, request, places, near), unsupported };
+  return { ...readPlace(parsed, request, places, near, beside), unsupported };
 }
 
 // --- Sections ---------------------------------------------------------------

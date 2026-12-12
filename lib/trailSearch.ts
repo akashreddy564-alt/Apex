@@ -13,9 +13,11 @@ import {
   exactHits,
   FOREIGN_NOTE,
   fromPlace,
+  isFarFetched,
   MAX_RADIUS_M,
   measured,
   meansNearMe,
+  nameTexts,
   nearestHits,
   pickKnown,
   placeTexts,
@@ -400,9 +402,11 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
   const status = statusOf([...areaStates, names.state], !area.down || names.hits.length > 0);
   const hits = status === 'offline' ? savedNear(parsed, options) : names.hits;
   const notes = unsupportedNotes(names.hits.length > 0 ? [] : parsed.unsupported);
+  const nearest = names.hits[0] ?? null;
+  const best = nearest && area.known.length + area.rest.length > 0 && isFarFetched(nearest) ? null : nearest;
   return {
     ...EMPTY,
-    ...sections(yours, { best: names.hits[0] ?? null, hits }, area, radiusM),
+    ...sections(yours, { best, hits }, area, radiusM),
     status,
     nearMe: true,
     notes: area.note ? [...notes, area.note] : notes,
@@ -414,7 +418,9 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
 async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions): Promise<SearchResult> {
   const { near, picked, trails } = options;
   const [lookup, names] = await Promise.all([lookUpPlaces(parsed, options), lookUpNames(parsed, options)]);
-  const { place, also, suggestions, request, unsupported } = resolveSearch(parsed, lookup.places, near, names.best !== null, picked);
+  const { place, also, suggestions, request, unsupported } = resolveSearch(
+    parsed, lookup.places, near, names.best !== null, picked, names.best?.point,
+  );
 
   const radiusM = place?.kind === 'state' ? null : radiusOf(request?.radiusM, options);
   const filters = { ...request?.filters, ...options.filters };
@@ -423,10 +429,11 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   const area = where ? await lookUpArea(place, where, radiusM, filters, options) : null;
 
   // "waterfalls near Denver" was answered by the place; trail names are no help there.
-  // "Chicago Lakes" only may have been, so trails holding those words stay.
-  const answered = request !== null && area !== null && !area.down;
-  const settled = answered && request.explicit;
-  const hits = settled ? [] : answered ? containing([parsed.bare], names.hits) : names.hits;
+  // "Denver" and "Chicago Lakes" may be names too, so trails of that name stay, but not
+  // the server's other matches: trails in a town of that name, and look-alikes.
+  const answered = place !== null && area !== null && !area.down;
+  const settled = answered && request?.explicit === true;
+  const hits = settled ? [] : answered ? containing(nameTexts(parsed, place), names.hits) : names.hits;
   const found = names.best !== null || hits.length > 0 || (area !== null && area.known.length + area.rest.length > 0);
   const states = [...(area ? [] : lookup.states), ...(settled ? [] : names.states), ...(area?.states ?? [])];
   const status = statusOf(states, found);
@@ -436,10 +443,10 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   if (!place && !misread && lookup.foreign) notes.push(FOREIGN_NOTE);
   if (area?.note) notes.push(area.note);
 
-  const byName = {
-    best: names.best && (fromPlace([names.best], place)[0] ?? null),
-    hits: fromPlace(status === 'offline' ? savedIn(parsed, trails) : hits, place),
-  };
+  const best = names.best && (fromPlace([names.best], place)[0] ?? null);
+  const farFetched = best !== null && area !== null && area.known.length + area.rest.length > 0 && isFarFetched(best);
+  const others = fromPlace(status === 'offline' ? savedIn(parsed, trails) : hits, place);
+  const byName = { best: farFetched ? null : best, hits: farFetched ? [best, ...others] : others };
   return {
     ...sections(yoursIn(parsed, trails), byName, area, radiusM),
     status, place, nearMe: false, also, suggestions, notes,

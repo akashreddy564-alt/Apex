@@ -197,10 +197,28 @@ describe('choosePlace', () => {
     assert.equal(r.place?.languages, 12);
     assert.deepEqual(r.also, []);
   });
-  it('keeps same-name places in one state that are far apart', () => {
-    const a = town('Clinton', 'NC', -78.3, 35.0);
-    const b = town('Clinton', 'NC', -81.0, 35.5);
-    assert.equal(choosePlace('clinton', null, [a, b], null).also.length, 1);
+  it('never shows one label twice: two links that read the same can’t be told apart', () => {
+    const id = town('Twin Falls', 'ID', -114.46, 42.56);
+    const waterfall = park('Twin Falls', 'ID', -114.357, 42.5892, 7);
+    const wa = park('Twin Falls', 'WA', -121.7, 47.6, 7);
+    const wa2 = park('Twin Falls', 'WA', -120.1, 46.1, 1);
+    const r = choosePlace('twin falls', null, [id, waterfall, wa, wa2], null);
+    assert.equal(r.place, id);
+    assert.deepEqual(r.also, [wa]);
+    assert.deepEqual(choosePlace('twin', null, [id, waterfall, wa, wa2], null).suggestions, [id, wa]);
+    assert.deepEqual(choosePlace('twin falls', 'OR', [wa, wa2], null).suggestions, [wa]);
+  });
+  it('with no town and nothing well known, takes the place beside the trail of that name', () => {
+    const ca = park('Emerald Lake', 'CA', -119.6, 37.6, 3);
+    const co = park('Emerald Lake', 'CO', -105.668, 40.31, 2);
+    const trailhead: [number, number] = [-105.645, 40.312];
+    assert.equal(choosePlace('emerald lake', null, [ca, co], null, trailhead).place, co);
+    assert.equal(choosePlace('emerald lake', null, [ca, co], null).place, ca);
+    // That trail is at another Emerald Lake, so none of these is guessed.
+    const none = choosePlace('emerald lake', null, [ca, co], null, [-80, 30]);
+    assert.deepEqual([none.place, none.also, none.suggestions], [null, [], [ca, co]]);
+    const resort = town('Emerald Lake', 'TX', -97, 33);
+    assert.equal(choosePlace('emerald lake', null, [resort, ca, co], null, trailhead).place, resort);
   });
   it('matches without accents, periods or apostrophes, both ways', () => {
     const canon = town('Cañon City', 'CO', -105.24, 38.44);
