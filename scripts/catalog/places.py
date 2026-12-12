@@ -5,13 +5,15 @@ Usage:
   python3 -I places.py notable <notable.ndjson> --cache <dir> --features <features.ndjson>
                                [--only-tile "lon,lat"]
   python3 -I places.py waterfalls <overpass.json>... <waterfalls.ndjson>
+  python3 -I places.py grades <overpass.json>... <graded.ndjson>
   python3 -I places.py locate <DomesticNames_National.txt> <in.ndjson>... --out-dir <dir>
 
 features: waterfalls, summits and lakes from the USGS GNIS file (50 states and DC).
 notable: places with an English Wikipedia article, from the Wikidata query service,
 fetched in 2 degree tiles (those holding a GNIS feature). Each tile is cached in --cache as it finishes, so a rerun
 resumes. waterfalls: waterfall points from saved OpenStreetMap (Overpass) JSON files;
-it reads files only. locate: gives each place or waterfall the state of the nearest
+it reads files only. grades: the paths mappers graded hard (sac_scale) from saved
+Overpass JSON files, with their lines; files only too. locate: gives each place or waterfall the state of the nearest
 GNIS point of any class and drops those too far from one (abroad, or out at sea); it
 writes a file of the same name in --out-dir. Standard library only.
 """
@@ -460,7 +462,7 @@ def run_notable(out, cache, features, only_tile):
                  + ". The output is missing them. Run the same command again to retry.")
 
 
-# ---- OpenStreetMap waterfalls (saved Overpass JSON; no network) ---------------
+# ---- OpenStreetMap waterfalls and path grades (saved Overpass JSON; no network) ---------------
 
 NOT_A_WATERFALL = re.compile(r"golf|water wheel|fountain", re.I)
 
@@ -477,7 +479,40 @@ def waterfall(element):
             "lon": element["lon"], "lat": element["lat"]}
 
 
+# sac_scale, the Swiss Alpine Club's path grades, as numbers: 3 is the steepest
+# ordinary hiking, from 4 hands are needed. 1 and 2 aren't in the files.
+GRADES = {"demanding_mountain_hiking": 3, "alpine_hiking": 4, "demanding_alpine_hiking": 5,
+          "difficult_alpine_hiking": 6}
+
+
+def graded(element):
+    """{id, grade, line} for an OSM way graded 3 or harder, or None. One bad point drops the way."""
+    scale = (element.get("tags") or {}).get("sac_scale")
+    grade = GRADES.get(scale) if isinstance(scale, str) else None
+    if element.get("type") != "way" or not grade:
+        return None
+    line = []
+    for p in element.get("geometry") or []:
+        lon, lat = (p.get("lon"), p.get("lat")) if isinstance(p, dict) else (None, None)
+        # A NaN fails the range test too.
+        if not all(isinstance(v, (int, float)) for v in (lon, lat)) or not (-180 <= lon <= 180 and -90 <= lat <= 90):
+            return None
+        line.append([lon, lat])
+    if len({tuple(p) for p in line}) < 2:
+        return None
+    return {"id": "osm/%s" % element["id"], "grade": grade, "line": line}
+
+
 def run_waterfalls(sources, out):
+    return _from_overpass(sources, out, waterfall)
+
+
+def run_grades(sources, out):
+    return _from_overpass(sources, out, graded)
+
+
+def _from_overpass(sources, out, convert):
+    """Writes convert(element) for each element of the files, once per id."""
     seen, rows = set(), []
     for src in sources:
         with open(src, encoding="utf-8") as f:
@@ -485,7 +520,7 @@ def run_waterfalls(sources, out):
         if "remark" in data:
             sys.exit(f"{src} has an Overpass remark, so the answer is partial: {data['remark']}")
         for e in data.get("elements", []):
-            row = waterfall(e)
+            row = convert(e)
             if row and row["id"] not in seen:
                 seen.add(row["id"])
                 rows.append(row)
@@ -508,6 +543,8 @@ def main():
     n.add_argument("--only-tile", help='one 2 degree tile by its south-west corner, e.g. "-106,38"')
     w = sub.add_parser("waterfalls")
     w.add_argument("paths", nargs="+", help="saved Overpass JSON files, then the output file")
+    g = sub.add_parser("grades")
+    g.add_argument("paths", nargs="+", help="saved Overpass JSON files, then the output file")
     loc = sub.add_parser("locate")
     loc.add_argument("src", help="the GNIS file")
     loc.add_argument("paths", nargs="+", help="notable.ndjson, waterfalls.ndjson")
@@ -517,6 +554,12 @@ def main():
         run_features(a.src, a.out)
     elif a.cmd == "locate":
         run_locate(a.src, a.paths, a.out_dir)
+    elif a.cmd == "grades":
+        if len(a.paths) < 2:
+            ap.error("grades needs at least one input and an output")
+        rows = run_grades(a.paths[:-1], a.paths[-1])
+        counts = ", ".join(f"{sum(1 for r in rows if r['grade'] == n)} of grade {n}" for n in range(3, 7))
+        print(f"{len(rows)} graded paths ({counts}) written to {a.paths[-1]}")
     elif a.cmd == "waterfalls":
         if len(a.paths) < 2:
             ap.error("waterfalls needs at least one input and an output")

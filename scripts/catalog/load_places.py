@@ -1,14 +1,14 @@
 """Load place data (places.py) into Supabase and score every catalog trail.
 
-Usage: APEX_DB_URL=postgresql://... python -I load_places.py <notable.ndjson> <features.ndjson> <waterfalls.ndjson>
+Usage: APEX_DB_URL=postgresql://... python -I load_places.py <notable.ndjson> <features.ndjson> <waterfalls.ndjson> <graded.ndjson>
 
 The notable and waterfalls files are the ones places.py locate wrote: every row
-has its state.
+has its state. The graded file comes from places.py grades.
 
 APEX_DB_URL is the project's direct or session pooler connection string
 (Supabase dashboard -> Connect). Set it in your own shell; this script never
-prints it. Migration 050 must be applied first. The two place tables end up
-holding what the files hold: rows upsert by id and rows no longer in the files
+prints it. Migration 050 must be applied first. The place and grade tables end
+up holding what the files hold: rows upsert by id and rows no longer in the files
 go, all in one transaction, so a rerun gives the same result. A file that is
 missing, or has under half the rows already loaded from it, stops the run before
 anything changes. Trails themselves are never edited.
@@ -42,6 +42,14 @@ on conflict (id) do update set
   name = excluded.name, kind = excluded.kind, state = excluded.state, point = excluded.point
 """
 
+GRADED = """
+insert into apex_private.graded_lines (id, grade, line)
+select r->>'id', (r->>'grade')::smallint,
+  st_setsrid(st_geomfromgeojson(jsonb_build_object('type', 'LineString', 'coordinates', r->'line')), 4326)::geography
+from jsonb_array_elements(%s::jsonb) r
+on conflict (id) do update set grade = excluded.grade, line = excluded.line
+"""
+
 STATES = """
 select distinct coalesce(t.state, apex_private.state_from_region(t.region, coalesce(t.trailhead, t.path)))
 from public.trails t where t.source = 'catalog' order by 1
@@ -53,8 +61,8 @@ from apex_private.trail_search group by 1 order by 2 desc, 1
 """
 
 
-def read(path, key):
-    """The file's lines and their ids."""
+def read(path, key, stated=True):
+    """The file's lines and their ids. With stated, every row must have its state."""
     try:
         with open(path, encoding="utf-8") as f:
             lines = [line for line in f if line.strip()]
@@ -65,7 +73,7 @@ def read(path, key):
     except (ValueError, KeyError):
         sys.exit(f"{path} has a line without a {key}. Is it the right file, and whole? Nothing was changed.")
     stateless = sum(1 for r in rows if not r.get("state"))
-    if stateless:
+    if stated and stateless:
         sys.exit(f"{path} has {stateless} rows without a state. Run places.py locate on it and load the file "
                  "that writes (steps in scripts/catalog/README.md). Nothing was changed.")
     return lines, ids
@@ -99,12 +107,13 @@ def main():
     url = os.environ.get("APEX_DB_URL")
     if not url:
         sys.exit("Set APEX_DB_URL in your shell first (Supabase dashboard -> Connect).")
-    if len(sys.argv) != 4:
+    if len(sys.argv) != 5:
         sys.exit(__doc__)
-    notable_path, features_path, falls_path = sys.argv[1:]
+    notable_path, features_path, falls_path, graded_path = sys.argv[1:]
     notable, qids = read(notable_path, "qid")
     features, gnis = read(features_path, "id")
     falls, osm = read(falls_path, "id")
+    graded, ways = read(graded_path, "id", stated=False)
     with connect(url) as conn:
         conn.execute("set statement_timeout = 0")
         conn.commit()
@@ -112,14 +121,18 @@ def main():
         refuse_short(conn, notable_path, qids, "notable_places", "qid", "%")
         refuse_short(conn, features_path, gnis, "feature_points", "id", "gnis/%")
         refuse_short(conn, falls_path, osm, "feature_points", "id", "osm/%")
+        refuse_short(conn, graded_path, ways, "graded_lines", "id", "%")
         upsert(conn, NOTABLE, notable)
         upsert(conn, FEATURES, features + falls)
+        upsert(conn, GRADED, graded)
         gone = conn.execute("delete from apex_private.notable_places where qid <> all(%s)", (qids,)).rowcount
         gone += conn.execute("delete from apex_private.feature_points where id <> all(%s)", (gnis + osm,)).rowcount
+        gone += conn.execute("delete from apex_private.graded_lines where id <> all(%s)", (ways,)).rowcount
         conn.execute("analyze apex_private.notable_places")
         conn.execute("analyze apex_private.feature_points")
+        conn.execute("analyze apex_private.graded_lines")
         conn.commit()
-        print(f"{len(qids)} places, {len(gnis) + len(osm)} features; removed {gone} no longer in the files", flush=True)
+        print(f"{len(qids)} places, {len(gnis) + len(osm)} features, {len(ways)} graded paths; removed {gone} no longer in the files", flush=True)
         states = [s for (s,) in conn.execute(STATES).fetchall() if s]
         conn.commit()
         for state in states:

@@ -35,6 +35,13 @@ FALLS = [point("osm/1", 0.1, kind="waterfall"), point("osm/2", 9.9, "YY", "water
          point("osm/3", 0.8, kind="waterfall")]
 
 
+def graded(gid, lat, grade=4):
+    return {"id": gid, "grade": grade, "line": [[-30, lat], [-30.01, lat]]}
+
+
+GRADED = [graded("osm/11", 0), graded("osm/12", 1, 3), graded("osm/13", 2)]
+
+
 def run(script, url, *args):
     return subprocess.run([sys.executable, "-I", os.path.join(CATALOG, script), *args],
                           env={**os.environ, "APEX_DB_URL": url}, capture_output=True, text=True)
@@ -46,7 +53,7 @@ class ConnectionString(unittest.TestCase):
     def test_a_bad_one_is_never_printed(self):
         with tempfile.TemporaryDirectory() as d:
             files = []
-            for name, row in (("n", NOTABLE[0]), ("f", FEATURES[0]), ("w", FALLS[0])):
+            for name, row in (("n", NOTABLE[0]), ("f", FEATURES[0]), ("w", FALLS[0]), ("g", GRADED[0])):
                 files.append(os.path.join(d, name))
                 with open(files[-1], "w", encoding="utf-8") as f:
                     f.write(json.dumps(row) + "\n")
@@ -109,13 +116,13 @@ class LoadPlaces(unittest.TestCase):
         cls.admin.close()
 
     def setUp(self):
-        self.db.execute("truncate apex_private.notable_places, apex_private.feature_points, apex_private.trail_search")
+        self.db.execute("truncate apex_private.notable_places, apex_private.feature_points, apex_private.graded_lines, apex_private.trail_search")
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
 
-    def load(self, notable=NOTABLE, features=FEATURES, falls=FALLS):
+    def load(self, notable=NOTABLE, features=FEATURES, falls=FALLS, grades=GRADED):
         paths = []
-        for name, rows in (("notable", notable), ("features", features), ("falls", falls)):
+        for name, rows in (("notable", notable), ("features", features), ("falls", falls), ("grades", grades)):
             path = os.path.join(self.dir.name, name)
             if rows is None:
                 if os.path.exists(path):
@@ -140,6 +147,21 @@ class LoadPlaces(unittest.TestCase):
     def points(self):
         return self.rows("feature_points", "id")
 
+    def grades(self):
+        return dict(self.db.execute("select id, grade from apex_private.graded_lines").fetchall())
+
+    def everything(self):
+        return self.places(), self.points(), self.grades()
+
+    def test_graded_lines_load_and_change(self):
+        self.ok()
+        self.assertEqual(self.grades(), {"osm/11": 4, "osm/12": 3, "osm/13": 4})
+        line = "select st_astext(line::geometry) from apex_private.graded_lines where id = 'osm/12'"
+        self.assertEqual(self.db.execute(line).fetchone()[0], "LINESTRING(-30 1,-30.01 1)")
+        self.ok(grades=[GRADED[0], graded("osm/12", 5, 6)])
+        self.assertEqual(self.grades(), {"osm/11": 4, "osm/12": 6})
+        self.assertEqual(self.db.execute(line).fetchone()[0], "LINESTRING(-30 5,-30.01 5)")
+
     def test_states_come_from_the_files(self):
         self.ok()
         self.assertEqual(self.places(), {"a": "ZZ", "b": "ZZ", "c": "YY", "d": "ZZ"})
@@ -163,10 +185,10 @@ class LoadPlaces(unittest.TestCase):
 
     def refused(self, **files):
         self.ok()
-        before = (self.places(), self.points())
+        before = self.everything()
         r = self.load(**files)
         self.assertNotEqual(r.returncode, 0)
-        self.assertEqual((self.places(), self.points()), before)
+        self.assertEqual(self.everything(), before)
         self.assertNotIn("dbname", r.stdout + r.stderr)
 
     def test_refuses_a_missing_file(self):
@@ -182,6 +204,11 @@ class LoadPlaces(unittest.TestCase):
         # Waterfalls are a small part of their table, so they are counted on their own.
         self.refused(falls=FALLS[:1])
 
+    def test_refuses_a_short_or_missing_grades_file(self):
+        self.refused(grades=GRADED[:1])
+        self.refused(grades=None)
+        self.refused(grades=[])
+
     def test_refuses_rows_without_a_state_and_names_the_step(self):
         no_key = [{k: v for k, v in r.items() if k != "state"} for r in NOTABLE]
         self.refused(notable=no_key)
@@ -194,6 +221,8 @@ class LoadPlaces(unittest.TestCase):
 
     def test_a_bad_row_changes_nothing(self):
         self.refused(notable=NOTABLE[:3] + [{**place("bad", 0), "languages": "many"}])
+        self.refused(grades=GRADED[:2] + [graded("bad", 0, 9)])
+        self.refused(grades=GRADED[:2] + [{**graded("bad", 0), "line": [[-30, 0]]}])
 
 
 if __name__ == "__main__":

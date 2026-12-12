@@ -314,6 +314,53 @@ class Waterfalls(unittest.TestCase):
         self.assertIn("remark", str(cm.exception.code))
 
 
+def way(wid, scale="alpine_hiking", points=((-105.6, 40.25), (-105.61, 40.26)), **extra):
+    return {"type": "way", "id": wid, "tags": {"highway": "path", "sac_scale": scale},
+            "geometry": [{"lat": lat, "lon": lon} for lon, lat in points], **extra}
+
+
+class Grades(unittest.TestCase):
+    def run_files(self, *files):
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i, data in enumerate(files):
+                paths.append(os.path.join(d, f"in{i}.json"))
+                with open(paths[-1], "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+            out = os.path.join(d, "out.ndjson")
+            places.run_grades(paths, out)
+            with open(out, encoding="utf-8") as f:
+                return [json.loads(line) for line in f]
+
+    def test_each_scale_gets_its_grade_and_the_line_is_lon_lat(self):
+        rows = self.run_files({"elements": [
+            way(1, "demanding_mountain_hiking"), way(2), way(3, "demanding_alpine_hiking"), way(4, "difficult_alpine_hiking")]})
+        self.assertEqual([(r["id"], r["grade"]) for r in rows], [("osm/1", 3), ("osm/2", 4), ("osm/3", 5), ("osm/4", 6)])
+        self.assertEqual(rows[0], {"id": "osm/1", "grade": 3, "line": [[-105.6, 40.25], [-105.61, 40.26]]})
+
+    def test_a_way_in_two_files_appears_once(self):
+        rows = self.run_files({"elements": [way(1), way(2)]}, {"elements": [way(2), way(3)]})
+        self.assertEqual([r["id"] for r in rows], ["osm/1", "osm/2", "osm/3"])
+
+    def test_milder_unknown_and_missing_scales_are_skipped(self):
+        self.assertEqual(self.run_files({"elements": [
+            way(1, "hiking"), way(2, "mountain_hiking"), way(3, "alpine_hiking;hiking"), way(4, ["alpine_hiking"]),
+            {**way(5), "tags": None}, {**way(6), "type": "relation"}]}), [])
+
+    def test_bad_geometry_is_skipped(self):
+        good = {"lat": 40, "lon": -105}
+        bad = [None, [], [good], [good, good], [good, None], [good, {"lat": 41}], [good, {"lat": "41", "lon": -105}],
+               [good, {"lat": 95, "lon": -105}], [good, {"lat": 41, "lon": -190}], [good, {"lat": float("nan"), "lon": -105}]]
+        elements = [{**way(i), "geometry": g} for i, g in enumerate(bad)]
+        elements.append({k: v for k, v in way(90).items() if k != "geometry"})
+        self.assertEqual([r["id"] for r in self.run_files({"elements": elements + [way(99)]})], ["osm/99"])
+
+    def test_a_partial_answer_is_rejected(self):
+        with self.assertRaises(SystemExit) as e:
+            self.run_files({"elements": [way(1)], "remark": "runtime error: timed out"})
+        self.assertIn("partial", str(e.exception))
+
+
 class Locate(unittest.TestCase):
     HEAD = "feature_id|feature_name|feature_class|state_name|prim_lat_dec|prim_long_dec"
 

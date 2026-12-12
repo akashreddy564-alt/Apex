@@ -69,13 +69,15 @@ from (values
   (23, 'anon and signed-in hikers cannot read the tables', not exists (
                                                       select 1
                                                       from unnest(array['anon', 'authenticated']) r,
-                                                        unnest(array['apex_private.notable_places', 'apex_private.feature_points', 'apex_private.trail_search']) t
+                                                        unnest(array['apex_private.notable_places', 'apex_private.feature_points', 'apex_private.graded_lines', 'apex_private.trail_search']) t
                                                       where has_schema_privilege(r, 'apex_private', 'usage')
                                                         or has_table_privilege(r, t, 'select, insert, update, delete'))),
   (24, 'a misspelled name still finds it first',    coalesce((select t.name = 'Bierstadt Lake Trail' from public.search_trails('biestadt lake trail', lim => 1) t), false)),
   (25, 'Seattle: a climbing route is not well known', (select count(*) > 0 and not bool_or(well_known)
                                                       from public.search_trails('mount constance route', near_lon => -122.3321, near_lat => 47.6062)
                                                       where name like 'Mount Constance Route%')),
-  (26, 'Boulder: its own trails come early',        exists (select 1 from known where place = 'Boulder' and region = 'Boulder, CO' and rank <= 3))
+  (26, 'Boulder: its own trails come early',        exists (select 1 from known where place = 'Boulder' and region = 'Boulder, CO' and rank <= 3)),
+  (27, 'Longs Peak is graded a climb: not well known', coalesce((select bool_and(not t.well_known)
+                                                      from public.search_trails('longs peak trail', st => 'CO') t where t.name = 'Longs Peak Trail'), false))
 ) as checks (n, step, ok)
 order by n;

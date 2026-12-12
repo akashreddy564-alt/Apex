@@ -56,6 +56,9 @@ python3 -I scripts/catalog/places.py notable ~/Apex-data/notable.ndjson --cache 
 # Waterfall points from saved OpenStreetMap (Overpass) JSON files; reads files only.
 python3 -I scripts/catalog/places.py waterfalls ~/Apex-data/osm/conus.json ~/Apex-data/osm/ak.json ~/Apex-data/osm/hi.json ~/Apex-data/waterfalls.ndjson
 
+# Paths graded hard (sac_scale 3 to 6), with their lines, from saved Overpass JSON files; reads files only.
+python3 -I scripts/catalog/places.py grades ~/Apex-data/osm-grades/conus.json ~/Apex-data/osm-grades/ak.json ~/Apex-data/osm-grades/hi.json ~/Apex-data/graded.ndjson
+
 # The state of each notable place and waterfall, from the same GNIS file.
 python3 -I scripts/catalog/places.py locate ~/Apex-data/gnis/Text/DomesticNames_National.txt ~/Apex-data/notable.ndjson ~/Apex-data/waterfalls.ndjson --out-dir ~/Apex-data/located
 ```
@@ -64,10 +67,10 @@ python3 -I scripts/catalog/places.py locate ~/Apex-data/gnis/Text/DomesticNames_
 
 `notable` asks the Wikidata query service for the 2° tiles that hold at least one GNIS feature (so run `features` first; this skips ocean and foreign land and includes the Aleutians), one at a time, 5 seconds apart, and caches each tile in `--cache`, so a rerun resumes. A tile that times out, or whose reply is cut off, is split into four, down to 0.25°; a tile that still fails is listed at the end and the run exits non-zero. Retry-After is honoured up to 10 minutes. Three HTTP 429s in a row stop the run with a non-zero exit; run the same command again later. `--only-tile "-106,38"` fetches one tile (south-west corner) for testing. It first checks that each type id still has the expected English label. Zoos, aquariums, amusement parks, botanical gardens, museums and squares are excluded, and an excluded type beats an included one.
 
-Load the three files with the same `APEX_DB_URL` as the trails, after migration `050`. It makes the two place tables match the files (upserting, and removing rows no longer in them), scores every catalog trail one state at a time, and prints how many are well known per state. A missing file, one with under half the rows already loaded, or one with rows that have no state, stops the run before anything changes. A rerun gives the same result. `load_catalog.py` rescores the states it loads.
+Load the four files with the same `APEX_DB_URL` as the trails, after migration `050`. It makes the two place tables and the graded paths match the files (upserting, and removing rows no longer in them), scores every catalog trail one state at a time, and prints how many are well known per state. A missing file, one with under half the rows already loaded, or a place file with rows that have no state, stops the run before anything changes. A rerun gives the same result. `load_catalog.py` rescores the states it loads.
 
 ```sh
-.venv/bin/python -I scripts/catalog/load_places.py ~/Apex-data/located/notable.ndjson ~/Apex-data/features.ndjson ~/Apex-data/located/waterfalls.ndjson
+.venv/bin/python -I scripts/catalog/load_places.py ~/Apex-data/located/notable.ndjson ~/Apex-data/features.ndjson ~/Apex-data/located/waterfalls.ndjson ~/Apex-data/graded.ndjson
 ```
 
 Then run `supabase/checks/search_checklist.sql` (read-only). To try changes away from the live project, see `scripts/search/local_db.sql`.
@@ -78,4 +81,6 @@ Tests: `python3 -I -m unittest discover -s scripts/catalog -p 'test_places.py'` 
 
 `waterfalls.ndjson` rows use the features shape (`id` `osm/<node id>`, `name` possibly empty, `state` null). Golf, water wheel and fountain names and `man_made` or fountain-tagged nodes are skipped, and a file with an Overpass `remark` (a partial answer) is refused. The input files came from a single owner-approved Overpass request; the scripts themselves still never call an OpenStreetMap server.
 
-Licences: Wikidata is CC0; GNIS is public domain (USGS); waterfall points are © OpenStreetMap contributors (ODbL).
+`graded.ndjson` lines are `{id, grade, line}`: `id` `osm/<way id>`, `grade` 3 (demanding mountain hiking), 4, 5 or 6 (the alpine grades), `line` as `[lon, lat]` points. A way in two files appears once, one with a bad point is skipped, and a file with a `remark` is refused. Grades 1 and 2 were never fetched, so a path that isn't there is ungraded, not easy. Like the waterfalls, the files came from owner-approved Overpass requests. Scoring uses them to keep climbing routes out of the well-known trails.
+
+Licences: Wikidata is CC0; GNIS is public domain (USGS); waterfall points and path grades are © OpenStreetMap contributors (ODbL).

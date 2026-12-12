@@ -38,6 +38,14 @@ create table if not exists apex_private.feature_points (
   point geography(Point, 4326) not null
 );
 
+-- Paths that mappers graded steep or harder (OpenStreetMap sac_scale, ids 'osm/...').
+-- 3: demanding mountain hiking. 4 to 6: alpine, where hands are needed.
+create table if not exists apex_private.graded_lines (
+  id text primary key,
+  grade smallint not null check (grade between 3 and 6),
+  line geography(LineString, 4326) not null check (st_npoints(line::geometry) > 1)
+);
+
 -- One row per catalog trail, written by rebuild_trail_search.
 create table if not exists apex_private.trail_search (
   trail_id uuid primary key references public.trails (id) on delete cascade,
@@ -54,14 +62,17 @@ create table if not exists apex_private.trail_search (
 
 alter table apex_private.notable_places enable row level security;
 alter table apex_private.feature_points enable row level security;
+alter table apex_private.graded_lines enable row level security;
 alter table apex_private.trail_search enable row level security;
 revoke all on apex_private.notable_places from public, anon, authenticated;
 revoke all on apex_private.feature_points from public, anon, authenticated;
+revoke all on apex_private.graded_lines from public, anon, authenticated;
 revoke all on apex_private.trail_search from public, anon, authenticated;
 
 create index if not exists notable_places_point_gix on apex_private.notable_places using gist (point);
 create index if not exists notable_places_name_trgm on apex_private.notable_places using gin (lower(name) gin_trgm_ops);
 create index if not exists feature_points_point_gix on apex_private.feature_points using gist (point);
+create index if not exists graded_lines_line_gix on apex_private.graded_lines using gist (line);
 create index if not exists trail_search_known_state_idx on apex_private.trail_search (state) where well_known;
 -- Reading every trail takes about a second on the live server, so a search by
 -- state needs its own index.
@@ -89,8 +100,12 @@ as $$
 $$;
 
 -- Whether a trail looks like a climbing route, which is never called well known:
--- by its name, or because it is too steep to be an ordinary hike. Steep is 300 m
--- up for each km of the line, or 400 m up or down over any 1 km of it.
+-- by its name, its grade, or because it is too steep to be an ordinary hike.
+-- The grade is that of the graded paths it follows for 100 m or more, counting
+-- only what lies within 10 m of them: catalog lines are simplified by up to 6 m,
+-- and with a wider band a trail that merely crosses a graded path would count.
+-- Grade 4 or more is a climb; grade 3 is not, however steep; with neither, steep
+-- is 300 m up for each km of the line, or 400 m up or down over any 1 km of it.
 -- elevation_gain_m is one way, as the line is; distance_km is there and back on
 -- most curated trails, so the line is measured when there is one.
 create or replace function apex_private.looks_like_climb(name text, gain_m integer, km numeric, line geography, profile jsonb)
@@ -100,23 +115,33 @@ stable
 set search_path = public, extensions
 as $$
   select $1 ~* '\y(climb(ing|er|ers)?|couloir|scramble|mountaineer(ing|s)?|boot ?path|(winter|glacier) route)\y|route #|\yapproach$|\ytraverse( trail)?$'
-    or coalesce($2 / nullif(coalesce(st_length($4) / 1000, $3), 0) >= 300, false)
-    or coalesce((
-      -- The points of long lines are far apart, so the elevation exactly 1 km
-      -- back is read between the two points around it.
-      select max(abs(z - (z0 + (z1 - z0) * coalesce((d - 1000 - d0) / nullif(d1 - d0, 0), 0)))) >= 400
+    or (
+      select case when graded.hard >= 100 then true when graded.steep >= 100 then false
+        else coalesce($2 / nullif(coalesce(st_length($4) / 1000, $3), 0) >= 300, false)
+        or coalesce((
+          -- The points of long lines are far apart, so the elevation exactly 1 km
+          -- back is read between the two points around it.
+          select max(abs(z - (z0 + (z1 - z0) * coalesce((d - 1000 - d0) / nullif(d1 - d0, 0), 0)))) >= 400
+          from (
+            select d, z,
+              last_value(d) over before as d0, last_value(z) over before as z0,
+              first_value(d) over since as d1, first_value(z) over since as z1
+            from (
+              select (e ->> 'distance_m')::double precision as d, (e ->> 'elevation_m')::double precision as z
+              from jsonb_array_elements(case when jsonb_typeof($5) = 'array' then $5 end) e
+            ) points
+            window before as (order by d range between unbounded preceding and 1000 preceding),
+              since as (order by d range between 1000 preceding and current row)
+          ) spans
+        ), false) end
       from (
-        select d, z,
-          last_value(d) over before as d0, last_value(z) over before as z0,
-          first_value(d) over since as d1, first_value(z) over since as z1
-        from (
-          select (e ->> 'distance_m')::double precision as d, (e ->> 'elevation_m')::double precision as z
-          from jsonb_array_elements(case when jsonb_typeof($5) = 'array' then $5 end) e
-        ) points
-        window before as (order by d range between unbounded preceding and 1000 preceding),
-          since as (order by d range between 1000 preceding and current row)
-      ) spans
-    ), false);
+        select
+          st_length(st_intersection($4::geometry, st_union(st_buffer(g.line, 10)::geometry) filter (where g.grade >= 4))::geography) as hard,
+          st_length(st_intersection($4::geometry, st_union(st_buffer(g.line, 10)::geometry) filter (where g.grade = 3))::geography) as steep
+        from apex_private.graded_lines g
+        where st_dwithin(g.line, $4, 10)
+      ) graded
+    );
 $$;
 
 -- Scores every catalog trail, or those of one state. Returns how many it scored.

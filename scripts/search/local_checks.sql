@@ -144,6 +144,26 @@ select pg_temp.trail(51, 'Linked Nowhere', 83, 5, 400, 'VV') \g /dev/null
 select pg_temp.trail(52, 'Aa Falls Peak Lake', 81, 5, 400, 'VV') \g /dev/null
 select pg_temp.trail(53, 'Bb Falls Peak Lake', 82, 5, 400, 'VV') \g /dev/null
 select pg_temp.trail(54, 'Cc Falls Path', 82, 5, 400, 'VV') \g /dev/null
+-- Paths mappers have graded. Trails run west from longitude -30; each graded line
+-- covers from_m to to_m of one, off_m north of it.
+create function pg_temp.graded(id text, grade integer, lat float8, from_m float8, to_m float8, off_m float8 default 0)
+returns void language sql as $$
+  insert into apex_private.graded_lines (id, grade, line) values (id, grade, st_setsrid(st_makeline(
+    st_point(-30 - from_m / 111320 / cos(radians(lat)), lat + off_m / 110574),
+    st_point(-30 - to_m / 111320 / cos(radians(lat)), lat + off_m / 110574)), 4326)::geography);
+$$;
+insert into apex_private.notable_places (qid, name, kind, state, point, languages)
+select 'g' || n, 'Bilby', 'park', 'VV', st_point(-30, n, 4326), 39 from generate_series(11, 20) n;
+select pg_temp.trail(100 + n, name, n, 5, gain, 'VV') from (values (11, 'Graded 4 For 150 m', 400), (12, 'Graded 4 For 60 m', 400),
+  (13, 'Graded 4 Crossed', 400), (14, 'Graded 4 In Two Ways', 400), (15, 'Graded 4 Next Door', 400), (16, 'Graded 3 Steep', 1600),
+  (17, 'Graded 3 Couloir', 1600), (18, 'Graded 3 For 60 m, Steep', 1600), (19, 'Graded 3 And 5, Steep', 1600)) v(n, name, gain) \g /dev/null
+select pg_temp.trail(120, 'Graded 4 Curated', 20, 5, 400, null, 'Seaville, VV') \g /dev/null
+select pg_temp.graded('osm/t' || n, grade, lat, a, b, off) from (values (1, 4, 11, 1000, 1150, 0), (2, 5, 12, 1000, 1060, 0),
+  (4, 4, 14, 1000, 1060, 0), (5, 6, 14, 3000, 3060, 0), (6, 4, 15, 1000, 2000, 20), (7, 3, 16, 1000, 1150, 0),
+  (8, 3, 17, 0, 5000, 0), (9, 3, 18, 1000, 1060, 0), (10, 3, 19, 0, 5000, 0), (11, 5, 19, 1000, 1150, 0), (12, 4, 20, 0, 5000, 0)) v(n, grade, lat, a, b, off) \g /dev/null
+-- One that meets its trail at a shallow angle, 1 in 3: 63 m of it is within 10 m.
+insert into apex_private.graded_lines (id, grade, line) values ('osm/t3', 4, st_setsrid(st_makeline(
+  st_point(-30 - 1000 / 111320.0 / cos(radians(13)), 13 + 200 / 110574.0), st_point(-30 - 2200 / 111320.0 / cos(radians(13)), 13 - 200 / 110574.0)), 4326)::geography);
 select apex_private.rebuild_trail_search('VV') \g /dev/null
 create temp view v as select t.name, s.well_known, s.base_score from public.trails t join apex_private.trail_search s on s.trail_id = t.id where s.state = 'VV';
 insert into results (step, ok) select 'never well known: ' || name, not well_known and base_score > 3 from v
@@ -154,7 +174,17 @@ insert into results (step, ok) values
   ('Linked Elsewhere: a famous place nearby is not enough, any linked place is', (select array_agg(well_known order by name) = '{t,f}' and min(base_score) > 4 from v where name like 'Linked %')),
   ('the cut-off is 2.5', (select array_agg(well_known order by name) = '{t,f}' from v where name like 'Just %'));
 insert into results (step, ok) values
-  ('15 climbs and 12 hikes were judged', (select count(*) filter (where not well_known) = 15 and count(*) filter (where well_known) = 12 from v where name !~ '^(Just|Linked) ')),
+  ('grade 4 over 100 m: a climb', (select not well_known and base_score > 4 from v where name = 'Graded 4 For 150 m')),
+  ('grade 4, 60 m from each of two ways: a climb', (select not well_known from v where name = 'Graded 4 In Two Ways')),
+  ('grade 4 over 60 m: not a climb', (select well_known from v where name = 'Graded 4 For 60 m')),
+  ('crossing a graded path: not a climb', (select well_known from v where name = 'Graded 4 Crossed')),
+  ('a graded path 20 m to the side: not a climb', (select well_known from v where name = 'Graded 4 Next Door')),
+  ('grade 3 beats the steepness rule', (select well_known from v where name = 'Graded 3 Steep')),
+  ('grade 3 does not beat a climbing word', (select not well_known from v where name = 'Graded 3 Couloir')),
+  ('grade 3 over 60 m leaves the steepness rule', (select not well_known from v where name = 'Graded 3 For 60 m, Steep')),
+  ('a harder part beats grade 3', (select not well_known from v where name = 'Graded 3 And 5, Steep')),
+  ('curated trails skip grades', (select well_known from v where name = 'Graded 4 Curated')),
+  ('15 climbs and 12 hikes were judged', (select count(*) filter (where not well_known) = 15 and count(*) filter (where well_known) = 12 from v where name !~ '^(Just|Linked|Graded) ')),
   ('a whole state lists climbs after the well known', (select max(r) filter (where well_known) < min(r) filter (where not well_known)
     from public.trails_by_place(st => 'VV', lim => 50) with ordinality x (id, name, region, tag, well_known, lon, lat, away_m, r))),
   ('a climb is still found by name and nearby', exists (select 1 from public.search_trails('steep in one place') where name = 'Steep In One Place')
@@ -227,7 +257,7 @@ declare
 begin
   foreach stmt in array array[
     'select 1 from apex_private.notable_places', 'select 1 from apex_private.feature_points',
-    'select 1 from apex_private.trail_search', 'select apex_private.rebuild_trail_search(''GA'')',
+    'select 1 from apex_private.trail_search', 'select 1 from apex_private.graded_lines', 'select apex_private.rebuild_trail_search(''GA'')',
     'select apex_private.looks_like_climb(null, null, null, null, null)', 'select apex_private.state_from_region(null, null)',
     'select apex_private.trails_around(null, null, null, null, null, null, null, null)'
   ] loop
@@ -241,12 +271,12 @@ begin
 end $$;
 reset role;
 insert into results (step, ok) values ('row security is on; no rights on tables or private functions',
-  (select bool_and(relrowsecurity) and count(*) = 3 from pg_class where oid in ('apex_private.notable_places'::regclass, 'apex_private.feature_points'::regclass, 'apex_private.trail_search'::regclass))
+  (select bool_and(relrowsecurity) and count(*) = 4 from pg_class where oid in ('apex_private.graded_lines'::regclass, 'apex_private.notable_places'::regclass, 'apex_private.feature_points'::regclass, 'apex_private.trail_search'::regclass))
   and (select not bool_or(has_function_privilege(r, f.oid, 'execute')) and count(distinct f.proname) = 4
     from pg_proc f, unnest(array['anon', 'authenticated']) r where f.pronamespace = 'apex_private'::regnamespace
       and f.proname in ('rebuild_trail_search', 'looks_like_climb', 'state_from_region', 'trails_around'))
-  and not has_table_privilege('anon', 'apex_private.trail_search', 'select')
-  and not has_table_privilege('authenticated', 'apex_private.trail_search', 'select'));
+  and not exists (select 1 from unnest(array['anon', 'authenticated']) r, unnest(array['notable_places', 'feature_points', 'graded_lines', 'trail_search']) t
+    where has_table_privilege(r, 'apex_private.' || t, 'select, insert, update, delete')));
 
 select step, ok from results order by n;
 rollback;
