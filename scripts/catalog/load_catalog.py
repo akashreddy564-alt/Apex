@@ -6,7 +6,8 @@ APEX_DB_URL is the project's direct or pooler connection string (Supabase
 dashboard -> Connect). Set it in your own shell; this script never prints it.
 Rows upsert by id, so a rerun updates instead of duplicating. Afterwards a bulk
 row that repeats one of the 23 curated trails (same name, within 3 km) is
-removed, and the counts per state are printed.
+removed, the states just loaded get new search scores (when migration 050 is
+there), and the counts per state are printed.
 """
 
 import glob
@@ -70,11 +71,23 @@ def files(args):
             yield arg
 
 
+def rescore(conn, states):
+    """New trails have no search score until this runs."""
+    if not conn.execute("select to_regprocedure('apex_private.rebuild_trail_search(text)') is not null").fetchone()[0]:
+        return
+    conn.execute("set statement_timeout = 0")
+    for state in states:
+        n = conn.execute("select apex_private.rebuild_trail_search(%s)", (state,)).fetchone()[0]
+        conn.commit()
+        print(f"scored {state}: {n}", flush=True)
+
+
 def main():
     url = os.environ.get("APEX_DB_URL")
     if not url:
         sys.exit("Set APEX_DB_URL in your shell first (Supabase dashboard -> Connect).")
     total = 0
+    states = set()
     with psycopg.connect(url, autocommit=False) as conn:
         for path in files(sys.argv[1:]):
             rows = [line for line in open(path) if line.strip()]
@@ -84,6 +97,7 @@ def main():
                     cur.execute(UPSERT, (batch,))
                 conn.commit()
             total += len(rows)
+            states |= {json.loads(line).get("state") for line in rows} - {None, ""}
             print(f"{os.path.basename(path)}: {len(rows)} trails", flush=True)
         with conn.cursor() as cur:
             cur.execute(DROP_CURATED_TWINS)
@@ -94,6 +108,7 @@ def main():
             )
             counts = cur.fetchall()
         conn.commit()
+        rescore(conn, sorted(states))
     print(f"loaded {total} rows")
     print(", ".join(f"{state} {n}" for state, n in counts))
 

@@ -1,0 +1,393 @@
+-- 050: smarter trail search. Places, scores, and three functions for the app.
+--
+-- Design: docs/superpowers/specs/2026-12-11-smart-trail-search-design.md
+--   find_places      outdoor places by name ("Zion", "Mount Si")
+--   trails_by_place  trails near a point or in a state, well known first or nearest first
+--   search_trails    trails by name or town, better known first among equal matches
+-- The data comes from scripts/catalog/load_places.py, which then calls
+-- apex_private.rebuild_trail_search for the scores. Until it has run, the
+-- functions work but nothing is well known and no trail has a tag.
+--
+-- search_catalog, catalog_near and popular_near stay as they are for app
+-- versions already installed. No trail row is edited.
+--
+-- Safe to run more than once.
+
+-- Well-known outdoor places (Wikidata, CC0). languages: how many Wikipedias cover it.
+create table if not exists apex_private.notable_places (
+  qid text primary key,
+  name text not null,
+  kind text not null,
+  state text,
+  point geography(Point, 4326) not null,
+  languages integer not null
+);
+
+-- Summits, lakes and waterfalls (USGS GNIS, ids 'gnis/...') and more waterfalls
+-- (OpenStreetMap, ids 'osm/...', name '' when it has none).
+create table if not exists apex_private.feature_points (
+  id text primary key,
+  name text not null,
+  kind text not null,
+  state text,
+  point geography(Point, 4326) not null
+);
+
+-- One row per catalog trail, written by rebuild_trail_search.
+create table if not exists apex_private.trail_search (
+  trail_id uuid primary key references public.trails (id) on delete cascade,
+  state text,
+  base_score real not null,
+  well_known boolean not null,
+  clutter boolean not null,
+  is_summit boolean not null,
+  is_waterfall boolean not null,
+  is_lake boolean not null,
+  effort text check (effort in ('easier', 'harder'))
+);
+
+alter table apex_private.notable_places enable row level security;
+alter table apex_private.feature_points enable row level security;
+alter table apex_private.trail_search enable row level security;
+revoke all on apex_private.notable_places from public, anon, authenticated;
+revoke all on apex_private.feature_points from public, anon, authenticated;
+revoke all on apex_private.trail_search from public, anon, authenticated;
+
+create index if not exists notable_places_point_gix on apex_private.notable_places using gist (point);
+create index if not exists notable_places_name_trgm on apex_private.notable_places using gin (lower(name) gin_trgm_ops);
+create index if not exists feature_points_point_gix on apex_private.feature_points using gist (point);
+create index if not exists trail_search_known_state_idx on apex_private.trail_search (state) where well_known;
+-- Reading every trail takes about a second on the live server, so a search by
+-- state needs its own index.
+create index if not exists trails_catalog_state_idx on public.trails (state) where source = 'catalog';
+
+-- ---------------------------------------------------------------------------
+-- Scores.
+-- ---------------------------------------------------------------------------
+
+-- The state of a trail that doesn't carry one (the curated trails): from the
+-- end of its region ("Blairsville, GA"), else from the nearest GNIS feature.
+create or replace function apex_private.state_from_region(region text, start geography)
+returns text
+language sql
+stable
+set search_path = public, extensions
+as $$
+  select coalesce(
+    substring($1 from ', ([A-Z]{2})$'),
+    (select f.state from apex_private.feature_points f where f.id like 'gnis/%' order by f.point <-> $2 limit 1)
+  );
+$$;
+
+-- Scores every catalog trail, or those of one state. Returns how many it scored.
+create or replace function apex_private.rebuild_trail_search(only_state text default null)
+returns integer
+language plpgsql
+set search_path = public, extensions
+as $$
+declare
+  scored integer;
+begin
+  -- Trails that are no longer in the catalog, or no longer in this state.
+  delete from apex_private.trail_search s
+  where (only_state is null or s.state = only_state)
+    and not exists (
+      select 1 from public.trails t
+      where t.id = s.trail_id and t.source = 'catalog'
+        and coalesce(t.state, apex_private.state_from_region(t.region, t.trailhead)) is not distinct from s.state
+    );
+
+  insert into apex_private.trail_search as s
+    (trail_id, state, base_score, well_known, clutter, is_summit, is_waterfall, is_lake, effort)
+  select
+    t.id, t.in_state, b.base_score,
+    t.curated or (not t.clutter and b.base_score >= 3.0 and coalesce(best.alike >= 0.5 or best.metres <= 150, false)),
+    t.clutter,
+    t.name ~* '\y(peak|summit)\y' or exists (
+      select 1 from apex_private.feature_points f
+      where f.kind = 'summit' and st_dwithin(f.point, t.line, 150)
+    ),
+    -- Many unnamed waterfalls are minor, so those have to be closer.
+    t.name ~* '\y(falls|waterfall)\y' or exists (
+      select 1 from apex_private.feature_points f
+      where f.kind = 'waterfall' and st_dwithin(f.point, t.line, 300)
+        and (f.name <> '' or st_dwithin(f.point, t.line, 100))
+    ),
+    t.name ~* '\ylake\y' or exists (
+      select 1 from apex_private.feature_points f
+      where f.kind = 'lake' and st_dwithin(f.point, t.line, 300)
+    ),
+    -- The bands of lib/trailDifficulty.ts.
+    case when t.effort < 50 then 'easier' when t.effort >= 150 then 'harder' end
+  from (
+    select
+      c.id, c.name, c.distance_km, c.elevation_gain_m,
+      c.state is null as curated,
+      coalesce(c.state, apex_private.state_from_region(c.region, c.trailhead)) as in_state,
+      coalesce(c.path, c.trailhead) as line,
+      c.name ~* '\y(greenway|bike|beltline|connector|unofficial|academy|horse|boulevard)\y|route$' as clutter,
+      sqrt(c.elevation_gain_m * 3.28084 * 2 * (c.distance_km / 1.609344)) as effort
+    from public.trails c
+    where c.source = 'catalog'
+      and (only_state is null or c.state = only_state or c.state is null)
+  ) t
+  -- The place within 3 km that adds the most.
+  left join lateral (
+    select near.alike, near.metres,
+      ln(near.languages + 1) * case
+        when near.alike >= 0.5 then 2
+        when near.metres <= 150 then 1.5
+        when near.metres <= 800 then 0.7
+        else 0.25 end as fame
+    from (
+      select p.qid, p.languages,
+        similarity(lower(t.name), lower(p.name)) as alike,
+        st_distance(p.point, t.line) as metres
+      from apex_private.notable_places p
+      where st_dwithin(p.point, t.line, 3000)
+    ) near
+    order by fame desc, near.metres, near.qid
+    limit 1
+  ) best on true
+  cross join lateral (
+    select (
+      coalesce(best.fame, 0) + least(coalesce(t.elevation_gain_m, 0), 600) / 400.0
+      - (case when t.clutter then 1 else 0 end) - (case when t.distance_km < 1 then 1 else 0 end)
+    )::real as base_score
+  ) b
+  where only_state is null or t.in_state = only_state
+  on conflict (trail_id) do update set
+    state = excluded.state, base_score = excluded.base_score, well_known = excluded.well_known,
+    clutter = excluded.clutter, is_summit = excluded.is_summit, is_waterfall = excluded.is_waterfall,
+    is_lake = excluded.is_lake, effort = excluded.effort;
+  get diagnostics scored = row_count;
+  return scored;
+end;
+$$;
+
+revoke all on function apex_private.state_from_region(text, geography) from public, anon, authenticated;
+revoke all on function apex_private.rebuild_trail_search(text) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- The functions the app calls. They read catalog trails only and work signed
+-- out. Two planner settings matter on the live server, where reading every
+-- trail takes about a second:
+--   force_custom_plan   the filters are mostly null, and a plan made without the
+--                       values couldn't use the indexes
+--   enable_seqscan off  Postgres expects one trail near a point and gets
+--                       thousands, so it may read all the scores for each one
+-- ---------------------------------------------------------------------------
+
+create or replace function public.find_places(
+  q text,
+  near_lon double precision default null,
+  near_lat double precision default null,
+  lim integer default 5
+)
+returns table (
+  id text, name text, kind text, state text,
+  lon double precision, lat double precision, languages integer, away_m double precision
+)
+language plpgsql
+stable
+security definer
+set search_path = public, extensions
+set plan_cache_mode = force_custom_plan
+as $$
+declare
+  term text := lower(left(btrim(coalesce(q, '')), 60));
+  -- What LIKE treats as a wildcard is plain text here.
+  pattern text := regexp_replace(term, '([\\%_])', '\\\1', 'g');
+  here geography := case
+    when near_lon between -180 and 180 and near_lat between -90 and 90
+    then st_setsrid(st_makepoint(near_lon, near_lat), 4326)::geography end;
+begin
+  if term = '' then return; end if;
+  return query
+  select p.qid, p.name, p.kind, p.state, st_x(p.point::geometry), st_y(p.point::geometry), p.languages,
+    st_distance(p.point, here)
+  from apex_private.notable_places p
+  where lower(p.name) like '%' || pattern || '%'
+  order by
+    (term in (lower(p.name), regexp_replace(lower(p.name), ' (national|state) park$', ''))) desc,
+    (lower(p.name) like pattern || '%') desc,
+    p.languages desc,
+    st_distance(p.point, here),
+    p.qid
+  limit least(greatest(coalesce(lim, 5), 1), 50);
+end;
+$$;
+
+-- The work behind trails_by_place, which can't be plpgsql itself: it takes and
+-- returns a lon and a lat.
+create or replace function apex_private.trails_around(
+  here geography, radius_m integer, in_state text, known boolean,
+  feature text, effort text, shape text, lim integer
+)
+returns table (
+  id uuid, name text, region text, tag text, well_known boolean,
+  lon double precision, lat double precision, away_m double precision
+)
+language plpgsql
+stable
+set search_path = public, extensions
+set plan_cache_mode = force_custom_plan
+set enable_seqscan = off
+as $$
+declare
+  want_state text := nullif(upper(btrim($3)), '');
+  radius integer := least(greatest(coalesce($2, 64374), 1), 96561);
+  -- Well known, or a whole state: best first. Anything else: nearest first.
+  by_score boolean := $4 is true or $1 is null;
+begin
+  if $1 is null and want_state is null then return; end if;
+  return query
+  select x.id, x.name, x.region, x.tag, x.well_known, st_x(x.start), st_y(x.start), x.away
+  from (
+    select t.id, t.name, t.region,
+      case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end as tag,
+      coalesce(s.well_known, false) as well_known,
+      coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
+      st_distance(coalesce(t.trailhead, t.path), $1) as away,
+      coalesce(s.base_score, 0) as score,
+      coalesce(s.clutter, false) or coalesce(t.distance_km < 1, false) as minor
+    from public.trails t
+    left join apex_private.trail_search s on s.trail_id = t.id
+    where t.source = 'catalog'
+      and ($1 is null
+        or (t.trailhead is not null and st_dwithin(t.trailhead, $1, radius))
+        or (t.trailhead is null and st_dwithin(t.path, $1, radius)))
+      and (want_state is null
+        or t.state = want_state
+        or (t.state is null and coalesce(s.state, apex_private.state_from_region(t.region, t.trailhead)) = want_state))
+      and ($4 is null or ($4 and s.well_known) or (not $4 and s.well_known is not true))
+      and ($5 is null or ($5 = 'waterfall' and s.is_waterfall) or ($5 = 'summit' and s.is_summit) or ($5 = 'lake' and s.is_lake))
+      and ($6 is null or s.effort = $6)
+      and ($7 is null or t.shape = $7)
+  ) x
+  order by
+    case when not by_score then x.minor end,
+    case when not by_score then x.away end,
+    x.score - coalesce(x.away, 0) / 96561 desc,
+    x.name, x.id
+  limit least(greatest(coalesce($8, 30), 1), 50);
+end;
+$$;
+
+revoke all on function apex_private.trails_around(geography, integer, text, boolean, text, text, text, integer) from public, anon, authenticated;
+
+create or replace function public.trails_by_place(
+  lon double precision default null,
+  lat double precision default null,
+  radius_m integer default 64374,
+  st text default null,
+  known boolean default null,
+  feature text default null,
+  effort text default null,
+  shape text default null,
+  lim integer default 30
+)
+returns table (
+  id uuid, name text, region text, tag text, well_known boolean,
+  lon double precision, lat double precision, away_m double precision
+)
+language sql
+stable
+security definer
+set search_path = public, extensions
+as $$
+  select a.*
+  from apex_private.trails_around(
+    case when $1 between -180 and 180 and $2 between -90 and 90
+      then st_setsrid(st_makepoint($1, $2), 4326)::geography end,
+    $3, $4, $5, $6, $7, $8, $9
+  ) a;
+$$;
+
+-- Finds what search_catalog (047) finds, from 3 letters up.
+create or replace function public.search_trails(
+  q text,
+  st text default null,
+  near_lon double precision default null,
+  near_lat double precision default null,
+  feature text default null,
+  effort text default null,
+  shape text default null,
+  lim integer default 30
+)
+returns table (
+  id uuid, name text, region text, tag text, well_known boolean,
+  lon double precision, lat double precision, away_m double precision
+)
+language plpgsql
+stable
+security definer
+set search_path = public, extensions
+set plan_cache_mode = force_custom_plan
+set enable_seqscan = off
+as $$
+declare
+  term text := lower(left(btrim(coalesce($1, '')), 60));
+  -- What LIKE treats as a wildcard is plain text here.
+  pattern text := regexp_replace(term, '([\\%_])', '\\\1', 'g');
+  words text[] := array(
+    select '%' || w || '%' from unnest(regexp_split_to_array(pattern, '[\s,]+')) w
+    where w <> '' order by length(w) desc
+  );
+  want_state text := nullif(upper(btrim($2)), '');
+  here geography := case
+    when near_lon between -180 and 180 and near_lat between -90 and 90
+    then st_setsrid(st_makepoint(near_lon, near_lat), 4326)::geography end;
+begin
+  if length(term) < 3 then return; end if;
+  return query
+  select x.id, x.name, x.region, x.tag, x.well_known, st_x(x.start), st_y(x.start), x.away
+  from (
+    select t.id, t.name, t.region,
+      case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end as tag,
+      coalesce(s.well_known, false) as well_known,
+      coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
+      st_distance(coalesce(t.trailhead, t.path), here) as away,
+      coalesce(s.base_score, 0) as score
+    from public.trails t
+    left join apex_private.trail_search s on s.trail_id = t.id
+    where t.source = 'catalog'
+      and (
+        lower(t.name) like '%' || pattern || '%'
+        or lower(t.region) like '%' || pattern || '%'
+        -- Every word, each in the name or the town. The longest one is checked
+        -- by itself first because the indexes can answer that.
+        or (
+          cardinality(words) > 1
+          and (lower(t.name) like words[1] or lower(t.region) like words[1])
+          and lower(t.name || ' ' || t.region) like all (words)
+        )
+        or (length(term) >= 4 and lower(t.name) % term)
+      )
+      and (want_state is null
+        or t.state = want_state
+        or (t.state is null and coalesce(s.state, apex_private.state_from_region(t.region, t.trailhead)) = want_state))
+      and ($5 is null or ($5 = 'waterfall' and s.is_waterfall) or ($5 = 'summit' and s.is_summit) or ($5 = 'lake' and s.is_lake))
+      and ($6 is null or s.effort = $6)
+      and ($7 is null or t.shape = $7)
+  ) x
+  order by
+    (lower(x.name) = term) desc,
+    (lower(x.name) like pattern || '%') desc,
+    (lower(x.name) like '%' || pattern || '%') desc,
+    (lower(x.name || ' ' || x.region) like all (words)) desc,
+    -- The rest only resemble the text (a typo): the closest spelling first, or
+    -- a better-known trail that shares one word would bury the one meant.
+    case when not lower(x.name || ' ' || x.region) like all (words) then similarity(lower(x.name), term) end desc nulls last,
+    x.score - coalesce(x.away, 0) / 96561 desc,
+    x.name, x.id
+  limit least(greatest(coalesce(lim, 30), 1), 50);
+end;
+$$;
+
+revoke all on function public.find_places(text, double precision, double precision, integer) from public;
+revoke all on function public.trails_by_place(double precision, double precision, integer, text, boolean, text, text, text, integer) from public;
+revoke all on function public.search_trails(text, text, double precision, double precision, text, text, text, integer) from public;
+grant execute on function public.find_places(text, double precision, double precision, integer) to anon, authenticated;
+grant execute on function public.trails_by_place(double precision, double precision, integer, text, boolean, text, text, text, integer) to anon, authenticated;
+grant execute on function public.search_trails(text, text, double precision, double precision, text, text, text, integer) to anon, authenticated;

@@ -61,6 +61,14 @@ python3 -I scripts/catalog/places.py waterfalls ~/Apex-data/osm/conus.json ~/Ape
 
 `notable` asks the Wikidata query service for the 2° tiles that hold at least one GNIS feature (so run `features` first; this skips ocean and foreign land and includes the Aleutians), one at a time, 5 seconds apart, and caches each tile in `--cache`, so a rerun resumes. A tile that times out, or whose reply is cut off, is split into four, down to 0.25°; a tile that still fails is listed at the end and the run exits non-zero. Retry-After is honoured up to 10 minutes. Three HTTP 429s in a row stop the run with a non-zero exit; run the same command again later. `--only-tile "-106,38"` fetches one tile (south-west corner) for testing. It first checks that each type id still has the expected English label. Zoos, aquariums, amusement parks, botanical gardens, museums and squares are excluded, and an excluded type beats an included one.
 
+Load the three files with the same `APEX_DB_URL` as the trails, after migration `050`. It upserts the places, fills in their states, scores every catalog trail one state at a time, and prints how many are well known per state. A rerun gives the same result. `load_catalog.py` rescores the states it loads.
+
+```sh
+.venv/bin/python -I scripts/catalog/load_places.py ~/Apex-data/notable.ndjson ~/Apex-data/features.ndjson ~/Apex-data/waterfalls.ndjson
+```
+
+Then run `supabase/checks/search_checklist.sql` (read-only). To try changes away from the live project, see `scripts/search/local_db.sql`.
+
 Tests: `python3 -I -m unittest discover -s scripts/catalog -p 'test_places.py'` (the Wikidata tests run against a local HTTP server).
 
 `waterfalls.ndjson` rows use the features shape (`id` `osm/<node id>`, `name` possibly empty, `state` null). Golf, water wheel and fountain names and `man_made` or fountain-tagged nodes are skipped, and a file with an Overpass `remark` (a partial answer) is refused. The input files came from a single owner-approved Overpass request; the scripts themselves still never call an OpenStreetMap server.

@@ -168,7 +168,7 @@ All new. `search_catalog`, `catalog_near` and `popular_near` stay as they are fo
 
 - `find_places(text, location)`: matches in `notable_places`.
 - `trails_by_place(point or state, radius, filters, limit)`: ranked trails with distance away and tags.
-- `search_trails(text, state, location, filters, limit)`: name matches, better known first among equal matches.
+- `search_trails(text, state, location, filters, limit)`: name matches, better known first among equal matches. Names that only resemble the text (a typo) come last, closest spelling first.
 
 They work signed out, read catalog trails only, cap every limit and radius, and use the existing indexes. Target: under 500 ms on the server for a big city.
 
