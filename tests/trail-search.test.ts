@@ -155,6 +155,10 @@ describe('a place', () => {
     expect([r.best, ids(r.more), ids(r.named)]).toEqual([null, ['m'], ['far']]);
     server({ rest: ok([row('m')]), names: ok([row('far', { ...far, well_known: true })]) });
     expect((await search('Moab')).best?.id).toBe('far');
+    // "Moab Trail" is that trail's whole name.
+    server({ rest: ok([row('m')]), names: ok([row('far', far)]) });
+    expect((await search('moab trail')).best?.id).toBe('far');
+    expect((await search('Moab trails')).best).toBeNull();
     // With nothing to show around the place, it stays the best there is.
     server({ names: ok([row('far', far)]) });
     expect((await search('Moab')).best?.id).toBe('far');

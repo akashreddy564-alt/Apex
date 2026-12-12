@@ -108,6 +108,9 @@ export const nameTexts = ({ full, typed, bare }: ParsedSearch, place: SearchPlac
 /** Beside trails of an area, a little-known one over 60 miles away isn't what "Moab" or "lake" meant, whatever its name. */
 export const isFarFetched = (best: TrailHit): boolean => !best.wellKnown && best.awayM !== null && best.awayM > MAX_RADIUS_M;
 
+/** The text is the trail's whole name with its "trail": "Moab Trail", not "Moab" or "Moab trails". */
+export const saysTrail = (name: string, hit: TrailHit): boolean => / trail$/.test(nameKey(name)) && nameKey(name) === nameKey(hit.name);
+
 /** The first trail with exactly this name. */
 export function bestHit(name: string, hits: TrailHit[]): TrailHit | null {
   return sameName(name, hits)[0] ?? null;

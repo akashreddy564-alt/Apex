@@ -86,9 +86,9 @@ Trails named "Denver"
 
 - Order: best match, trails you added, the place and "Also", chips, a note when nothing fits the chips, well known, more, then trails of that name. Chips stay above the lists, so a tap never moves them.
 - While a name is half typed ("Denv"), matching places appear as rows to tap. The full place view appears once the text equals a place's name or a row is tapped.
-- If several places share a name, the nearest to the hiker wins, or the place service's first choice without location. Up to 3 others appear under "Also", never two with the same label. A little-known lake or peak isn't guessed when the trail of that name is somewhere else; it is offered as a row to tap.
-- If the text is also a trail's exact name ("Stone Mountain"), that trail sits above the place as "Best match". A trail that isn't well known and is over 60 miles from the place (or the hiker) goes under "Trails named" instead: "Moab" means the town, not Moab Trail in Colorado.
-- Under a place, "Trails named" lists only trails whose name holds the text from the start of a word, so "Ames" doesn't list James Peak or trails in Jamestown. Without a place it also lists misspellings and trails in a town of that name, and then says "Trails matching".
+- If several places share a name, the nearest to the hiker wins, or the place service's first choice without location. Up to 3 others appear under "Also", never two with the same label [call]. A little-known lake or peak isn't guessed when the trail of that name is somewhere else; it is offered as a row to tap. [call]
+- If the text is also a trail's exact name ("Stone Mountain"), that trail sits above the place as "Best match". A trail that isn't well known and is over 60 miles from the place (or the hiker) goes under "Trails named" instead: "Moab" means the town, not Moab Trail in Colorado. Typing "Moab Trail" in full still puts it on top. [call]
+- Under a place, "Trails named" lists only trails whose name holds the text from the start of a word, so "Ames" doesn't list James Peak or trails in Jamestown. Without a place it also lists misspellings and trails in a town of that name, and then says "Trails matching". [call]
 - Up to 10 well-known trails, then up to 20 more, nearest first. "Well known" looks within 40 miles, and within 60 if fewer than 6 qualify. [call]
 - If none qualify, that section is left out and the list starts at "Trails near Ames, IA".
 - A state ("Colorado") shows well-known trails across the state, with no distance.

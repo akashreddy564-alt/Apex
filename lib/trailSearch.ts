@@ -22,6 +22,7 @@ import {
   pickKnown,
   placeTexts,
   resolveSearch,
+  saysTrail,
   statusOf,
   townTexts,
   trailHits,
@@ -444,7 +445,8 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   if (area?.note) notes.push(area.note);
 
   const best = names.best && (fromPlace([names.best], place)[0] ?? null);
-  const farFetched = best !== null && area !== null && area.known.length + area.rest.length > 0 && isFarFetched(best);
+  const farFetched =
+    best !== null && area !== null && area.known.length + area.rest.length > 0 && isFarFetched(best) && !saysTrail(parsed.name, best);
   const others = fromPlace(status === 'offline' ? savedIn(parsed, trails) : hits, place);
   const byName = { best: farFetched ? null : best, hits: farFetched ? [best, ...others] : others };
   return {

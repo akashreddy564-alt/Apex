@@ -16,6 +16,11 @@ describe('cutText', () => {
       assert.equal(cutText(text, 2 + emoji.length), `ab${emoji}`);
     }
   });
+  it('drops half an emoji the field already cut', () => {
+    assert.equal(cutText('ab\ud83c', 60), 'ab');
+    assert.equal(cutText('ab👨\u200d', 60), 'ab👨');
+    assert.equal(cutText('ab\ud83c', 3), 'ab');
+  });
   it('keeps the first of two flags', () => {
     assert.equal(cutText('🇺🇸🇨🇦', 6), '🇺🇸');
   });

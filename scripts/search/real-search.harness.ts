@@ -120,7 +120,7 @@ const MORE = [
 ];
 /** Other ordinary things a hiker types. */
 const ORDINARY = [
-  'Boulder', 'Phoenix', 'Salt Lake City', 'waterfall hikes near Atlanta', 'lake trails near Seattle', 'Denv', 'boul', 'Moab', 'Morrison', 'Georgia', 'Mount Washington', 'mt si', 'mount morrison colorado', 'Colorado Trail', 'Arizona Trail',
+  'Boulder', 'Phoenix', 'Salt Lake City', 'waterfall hikes near Atlanta', 'lake trails near Seattle', 'Denv', 'boul', 'Moab', 'Moab Trail', 'Phoenix Trail', 'Morrison', 'Georgia', 'Mount Washington', 'mt si', 'mount morrison colorado', 'Colorado Trail', 'Arizona Trail',
   'appalachian trail', 'rocky mountain national park', 'Yosemite', 'kennesaw mountain', 'blood mountain', 'emerald lake', 'bierstadt',
   "st mary's glacier", 'hanging lake', 'biestadt lake trail', 'waterfalls', 'summits near Denver', 'lakes near Seattle',
   'within 20 miles of Boulder', 'loop trails near Denver', 'hard hikes near Boulder', 'waterfalls in Colorado', 'waterfalls near Ames',

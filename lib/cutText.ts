@@ -12,9 +12,11 @@ const isFlagLetter = (code: number): boolean => code >= 0x1f1e6 && code <= 0x1f1
 
 /**
  * At most `max` UTF-16 units of the text, without cutting an emoji or an
- * accented letter in two. By hand, because Hermes has no Intl.Segmenter.
+ * accented letter in two, nor keeping a half the text already ends in (a text
+ * field's own limit can leave one). By hand, because Hermes has no Intl.Segmenter.
  */
-export function cutText(text: string, max: number): string {
+export function cutText(typed: string, max: number): string {
+  const text = typed.replace(/[\ud800-\udbff]$/, '').replace(/\u200d$/, '');
   if (text.length <= max) return text;
   let end = 0; // where the last whole character that fits ends
   let at = 0;
