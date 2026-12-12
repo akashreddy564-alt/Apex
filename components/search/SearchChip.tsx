@@ -1,11 +1,21 @@
+import { MapPin } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
-import { PressScale, haptics } from '@/components/motion';
+import { ContourLoader, PressScale, haptics } from '@/components/motion';
 import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/theme/tokens';
 
-/** A filter when `on` is given, else a search to tap. Same look as the Rankings chips. */
-export function SearchChip({ label, on, onPress }: { label: string; on?: boolean; onPress: () => void }) {
+interface SearchChipProps {
+  label: string;
+  /** Given for a filter; without it the chip is something to tap once. */
+  on?: boolean;
+  pin?: boolean;
+  busy?: boolean;
+  onPress: () => void;
+}
+
+/** Same look as the Rankings chips. */
+export function SearchChip({ label, on, pin, busy = false, onPress }: SearchChipProps) {
   const c = useColors();
   return (
     <PressScale
@@ -13,7 +23,8 @@ export function SearchChip({ label, on, onPress }: { label: string; on?: boolean
       haptic={false}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={on === undefined ? undefined : { selected: on }}
+      accessibilityState={on === undefined ? { busy } : { selected: on }}
+      disabled={busy}
       onPress={() => {
         haptics.select();
         onPress();
@@ -24,7 +35,9 @@ export function SearchChip({ label, on, onPress }: { label: string; on?: boolean
       <View
         style={{
           minHeight: 36,
-          justifyContent: 'center',
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 6,
           paddingHorizontal: 13,
           paddingVertical: 6,
           borderRadius: 999,
@@ -33,6 +46,12 @@ export function SearchChip({ label, on, onPress }: { label: string; on?: boolean
           backgroundColor: on ? c.fg : c.surface,
         }}
       >
+        {/* The same size either way, so the chip doesn't change width. */}
+        {pin ? (
+          <View style={{ width: 14, height: 14, alignItems: 'center', justifyContent: 'center' }}>
+            {busy ? <ContourLoader size="sm" color={c.climb} /> : <MapPin size={14} strokeWidth={2.2} color={c.climb} />}
+          </View>
+        ) : null}
         <Text style={{ color: on ? c.bg : c.fg2, fontFamily: fonts.uiMedium, fontSize: 13 }}>{label}</Text>
       </View>
     </PressScale>

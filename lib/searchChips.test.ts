@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { carryChips, chipFilters, chipOn, NO_CHIPS, toggleChip } from './searchChips.ts';
+import { anyChipSet, carryChips, chipFilters, chipOn, NO_CHIPS, toggleChip } from './searchChips.ts';
 
 describe('search chips', () => {
   it('one feature at a time, and tapping again clears it', () => {
@@ -29,6 +29,12 @@ describe('search chips', () => {
     assert.equal('effort' in chipFilters(off), false);
     assert.deepEqual(chipFilters(toggleChip('summit', asked, NO_CHIPS)), { feature: 'summit' });
     assert.equal(chipOn('easier', asked, toggleChip('easier', asked, NO_CHIPS)), false);
+  });
+  it('knows a set chip from a cleared one', () => {
+    assert.equal(anyChipSet(NO_CHIPS), false);
+    assert.equal(anyChipSet({ ...NO_CHIPS, feature: 'none', effort: 'none' }), false);
+    assert.equal(anyChipSet({ ...NO_CHIPS, effort: 'easier' }), true);
+    assert.equal(anyChipSet({ ...NO_CHIPS, inTown: true }), true);
   });
   it('keeps what the chips show for another place', () => {
     assert.deepEqual(carryChips({ feature: 'waterfall' }, { ...NO_CHIPS, inTown: true }), { feature: 'waterfall', effort: null, inTown: true });

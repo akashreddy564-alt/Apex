@@ -7,7 +7,7 @@ import { ResultSections } from '@/components/search/ResultSections';
 import type { Here } from '@/hooks/useHere';
 import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useTrailSearch } from '@/hooks/useTrailSearch';
-import { carryChips, chipFilters, toggleChip, type Chips } from '@/lib/searchChips';
+import { carryChips, chipFilters, NO_CHIPS, toggleChip, type Chips } from '@/lib/searchChips';
 import { describeResult } from '@/lib/searchLabels';
 import type { SearchPlace } from '@/lib/searchPlaces';
 import type { SearchResult } from '@/lib/trailSearch';
@@ -24,18 +24,33 @@ export interface Search {
   now: boolean;
 }
 
+interface Shown {
+  text: string;
+  chips: Chips;
+  place: string;
+  /** Null until the place's trails have loaded. */
+  heading: string | null;
+}
+
+/** The heading of the first answer stays for the same place, so tapping a chip never moves the chips. */
+function settle(was: Shown, text: string, chips: Chips, result: SearchResult): Shown {
+  const place = result.place?.id ?? (result.nearMe ? 'near me' : '');
+  const { heading, answered } = describeResult(text, result);
+  const same = was.text === text && was.place === place && was.heading !== null;
+  return { text, chips, place, heading: same ? was.heading : answered ? heading : null };
+}
+
 /** Says what arrived each time a search settles. Queued, so it doesn't cut off the keyboard's own speech. */
-function useSpokenResult(text: string, result: SearchResult | null, loading: boolean) {
+function useSpokenResult(spoken: string, loading: boolean) {
   const waiting = useRef(true);
   useEffect(() => {
     if (loading) {
       waiting.current = true;
-    } else if (waiting.current && result) {
+    } else if (waiting.current && spoken) {
       waiting.current = false;
-      const { spoken } = describeResult(text, result);
-      if (spoken) AccessibilityInfo.announceForAccessibilityWithOptions?.(spoken, { queue: true });
+      AccessibilityInfo.announceForAccessibilityWithOptions?.(spoken, { queue: true });
     }
-  }, [text, result, loading]);
+  }, [spoken, loading]);
 }
 
 interface SearchResultsProps {
@@ -54,11 +69,17 @@ export function SearchResults({ search, filters, here, opener, onSearch }: Searc
     picked, filters, inTown: chips.inTown, now,
     near: here.near ?? (here.checking ? undefined : null),
   });
-  useSpokenResult(text, result, loading);
 
-  // Headings quote the text the results are for, not the one being typed.
-  const shown = useRef(text);
-  if (!loading) shown.current = text;
+  // What the results on screen are for, not what is being typed or tapped.
+  const shown = useRef<Shown>({ text, chips, place: '', heading: null });
+  if (!loading && result) shown.current = settle(shown.current, text, chips, result);
+  const view = result && describeResult(shown.current.text, result, shown.current.heading);
+  const locationNote = here.finding
+    ? 'Finding your location'
+    : here.lost
+      ? 'Couldn’t find your location. Try again.'
+      : 'Allow location to see trails near you.';
+  useSpokenResult([view?.spoken, result?.status === 'needs-location' && locationNote].filter(Boolean).join(' '), loading);
 
   const reduceMotion = useReducedMotion();
   const dim = useAnimatedStyle(() => {
@@ -66,14 +87,16 @@ export function SearchResults({ search, filters, here, opener, onSearch }: Searc
     return { opacity: reduceMotion ? opacity : withTiming(opacity, { duration: 160 }) };
   }, [loading, reduceMotion]);
 
-  if (!result) return <Skeleton shape="line" count={8} />;
+  if (!result || !view) return <Skeleton shape="line" count={8} />;
 
   return (
     <Animated.View style={dim}>
       <ResultSections
-        text={shown.current}
         result={result}
+        view={view}
         chips={chips}
+        shownChips={shown.current.chips}
+        locationNote={locationNote}
         here={here}
         opener={opener}
         retrying={loading}
@@ -87,7 +110,7 @@ export function SearchResults({ search, filters, here, opener, onSearch }: Searc
           onSearch({ text: place.label, picked: place, chips: carryChips(result.asked, chips), now: true });
         }}
         onNearMe={() => {
-          onSearch({ text: 'Near me', chips, now: true });
+          onSearch({ text: 'Near me', chips: NO_CHIPS, now: true });
           if (!here.near) void here.findMe();
         }}
         onRetry={retry}

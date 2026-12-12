@@ -60,6 +60,8 @@ export interface SearchResult {
   notes: string[];
   /** The filters the text asked for, before any chip. Empty when its words were a name ("Short Hills"). */
   asked: Filters;
+  /** The place's trails, or those near the hiker, couldn't be loaded, so `known` and `more` being empty means nothing. */
+  areaDown: boolean;
 }
 
 export interface SearchOptions {
@@ -83,7 +85,7 @@ const SAVED_MAX = 20;
 
 const EMPTY: SearchResult = {
   status: 'ready', place: null, nearMe: false, also: [], suggestions: [],
-  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {},
+  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
 };
 
 // --- Calls ------------------------------------------------------------------
@@ -405,6 +407,7 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
     nearMe: true,
     notes: area.note ? [...notes, area.note] : notes,
     asked: parsed.request?.filters ?? {},
+    areaDown: area.down,
   };
 }
 
@@ -441,6 +444,7 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
     ...sections(yoursIn(parsed, trails), byName, area, radiusM),
     status, place, nearMe: false, also, suggestions, notes,
     asked: request?.filters ?? {},
+    areaDown: area?.down ?? false,
   };
 }
 

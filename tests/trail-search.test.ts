@@ -646,3 +646,20 @@ describe('what the text asked for', () => {
     expect((await search('waterfalls near me')).asked).toEqual({ feature: 'waterfall' });
   });
 });
+
+describe('an area that didn’t load', () => {
+  const down = async (reply: Reply) => {
+    mapbox(town('Denver', 'CO'));
+    server({ known: reply, rest: reply, names: ok([row('n1', { name: 'Denver Fork' })]) });
+    return search('Denver');
+  };
+  it('is told apart from an empty one, also when the function is missing', async () => {
+    for (const reply of [SERVER_ERROR, MISSING]) {
+      const r = await down(reply);
+      expect([r.status, r.areaDown, ids(r.named)]).toEqual(['ready', true, ['n1']]);
+    }
+    expect((await down(ok([]))).areaDown).toBe(false);
+    server({ known: SERVER_ERROR, rest: SERVER_ERROR });
+    expect((await search('waterfalls near me', { near: DENVER })).areaDown).toBe(true);
+  });
+});

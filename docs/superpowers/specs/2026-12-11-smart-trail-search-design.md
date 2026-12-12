@@ -65,23 +65,24 @@ Home's "Popular trails near you" row uses the new ranking and is titled "Well-kn
 
 1. Recent searches: the last 8, each removable, with "Clear".
 2. Suggested searches as chips: "Waterfalls near me", "Summits near me", "Easier hikes near me". The first chip follows the season: waterfalls March to August, summits September and October, easier hikes November to February. [call]
-3. With location: "Well-known near you". Without it: a "Near me" button, then the 23 curated trails as today.
+3. With location: "Well-known near you". Without it, or if that takes too long: the 23 curated trails as today.
 
-"Near me" asks for location only when tapped. If location was refused before, it opens Settings, as Home does now.
+"Near me" is the first chip, before the suggestions. It asks for location only when tapped, then shows "Well-known near you"; with location already known it searches "Near me". If location was refused before that tap, it opens Settings.
 
 ### Typing a place
 
 ```
 🔍 Denver
 📍 Denver, CO                  Also: Denver, NC · Denver, PA
+[Summits] [Waterfalls] [Easier] [In town]
 Well known nearby
    Mount Morrison Trail
    Morrison, CO · 14 mi away · Summit
-[Summits] [Waterfalls] [Easier] [In town]
 More trails nearby
 Trails named "Denver"
 ```
 
+- Order: best match, trails you added, the place and "Also", chips, a note when nothing fits the chips, well known, more, then trails of that name. Chips stay above the lists, so a tap never moves them.
 - While a name is half typed ("Denv"), matching places appear as rows to tap. The full place view appears once the text equals a place's name or a row is tapped.
 - If several places share a name, the nearest to the hiker wins, or the place service's first choice without location. Up to 3 others appear under "Also".
 - If the text is also a trail's exact name ("Stone Mountain"), that trail sits above the place as "Best match".
@@ -97,6 +98,7 @@ Name, then town, distance away and at most one tag: Summit, Waterfall or Lake. D
 
 - No connection: matches from trails saved on the phone, with "You're offline. Showing saved trails."
 - A failed request: "Couldn't search. Try again" with a button. Never "No trails match".
+- The place is found but its trails don't load: "Couldn't load trails near Denver, CO." with "Try again", above any trails of that name. For "near me": "Couldn't load trails near you."
 - Place lookup fails: name matches still show.
 - A request we can't answer ("dog friendly"): the rest of the search runs, with "Apex doesn't know which trails allow dogs yet."
 - Nothing matches: suggest a nearby town or "Near me", and keep the note that a hike can still be named when logged.

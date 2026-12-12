@@ -47,13 +47,22 @@ export interface ResultView {
   namedTitle: string | null;
   /** The area's trails, or the lack of them, are known, so chips make sense. */
   answered: boolean;
+  /** What didn't load, to try again. */
+  failure: string | null;
   nothing: string | null;
   /** For a screen reader: "Denver, CO. 14 trails." */
   spoken: string;
 }
 
-/** The headings and sentences for a result. */
-export function describeResult(text: string, result: SearchResult): ResultView {
+function failureOf({ status, place, nearMe, areaDown }: SearchResult): string | null {
+  if (status === 'offline') return null;
+  if (areaDown && place) return `Couldn’t load trails ${place.kind === 'state' ? 'in' : 'near'} ${place.label}.`;
+  if (areaDown && nearMe) return 'Couldn’t load trails near you.';
+  return status === 'failed' ? 'Couldn’t search.' : null;
+}
+
+/** The headings and sentences for a result. `kept`: the place's heading before a chip changed the list. */
+export function describeResult(text: string, result: SearchResult, kept: string | null = null): ResultView {
   const { status, place, nearMe, best, yours, known, more, named, suggestions } = result;
   const { general, empty: emptyNotes } = splitNotes(result.notes);
   const trails = yours.length + (best ? 1 : 0) + known.length + more.length + named.length;
@@ -64,10 +73,12 @@ export function describeResult(text: string, result: SearchResult): ResultView {
   let heading: string | null = null;
   if (!offline && status !== 'needs-location') {
     // Nothing well known there: the heading says what the list is.
-    if (place) heading = !state && answered && known.length === 0 ? `Trails near ${place.label}` : place.label;
+    if (place && kept) heading = kept;
+    else if (place) heading = !state && answered && known.length === 0 ? `Trails near ${place.label}` : place.label;
     else if (nearMe) heading = 'Near you';
   }
-  const unanswered = status === 'ready' && trails + suggestions.length + emptyNotes.length === 0 && !general.includes(FOREIGN_NOTE);
+  const failure = failureOf(result);
+  const unanswered = status === 'ready' && !failure && trails + suggestions.length + emptyNotes.length === 0 && !general.includes(FOREIGN_NOTE);
   const nothing = !unanswered ? null : text.trim().length < MIN_TRAIL_LETTERS ? TOO_SHORT : NOTHING;
   const offlineNote = trails > 0 ? 'You’re offline. Showing saved trails.' : 'You’re offline. No saved trails match.';
   const notes = offline ? [offlineNote, ...general] : general;
@@ -81,6 +92,7 @@ export function describeResult(text: string, result: SearchResult): ResultView {
     // Offline, the saved trails can be nearby ones rather than matches.
     namedTitle: offline ? null : namedHeading(text, nearMe),
     answered,
+    failure,
     nothing,
     spoken: [
       heading && `${heading}.`,
@@ -88,8 +100,7 @@ export function describeResult(text: string, result: SearchResult): ResultView {
       trails === 0 && count(suggestions.length, 'place'),
       ...notes,
       ...emptyNotes,
-      status === 'needs-location' && 'Allow location to see trails near you.',
-      status === 'failed' && 'Couldn’t search.',
+      failure,
       nothing,
     ].filter(Boolean).join(' '),
   };

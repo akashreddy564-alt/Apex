@@ -28,6 +28,11 @@ export function toggleChip(chip: Chip, asked: Filters, chips: Chips): Chips {
   return { ...chips, feature: on ? (asked.feature ? 'none' : null) : chip };
 }
 
+/** True when a chip filters the trails; one cleared by a tap doesn't. */
+export function anyChipSet({ feature, effort, inTown }: Chips): boolean {
+  return inTown || (feature !== null && feature !== 'none') || effort === 'easier';
+}
+
 /** For `runSearch`, where a key that is there but undefined clears the typed word. */
 export function chipFilters({ feature, effort }: Chips): Filters {
   return {

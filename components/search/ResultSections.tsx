@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
-import { NearMeButton, PillButton } from '@/components/search/PillButton';
+import { PillButton } from '@/components/search/PillButton';
 import { LinkRow, PlaceHeading } from '@/components/search/PlaceLinks';
 import { ChipRow, SearchChip } from '@/components/search/SearchChip';
 import { Note, SectionTitle } from '@/components/search/SectionTitle';
@@ -10,8 +10,8 @@ import type { Here } from '@/hooks/useHere';
 import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useTrailOwnerLabels } from '@/hooks/useTrailOwnerLabel';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
-import { chipOn, type Chip, type Chips } from '@/lib/searchChips';
-import { describeResult } from '@/lib/searchLabels';
+import { anyChipSet, chipOn, type Chip, type Chips } from '@/lib/searchChips';
+import type { ResultView } from '@/lib/searchLabels';
 import type { SearchPlace } from '@/lib/searchPlaces';
 import type { SearchResult } from '@/lib/trailSearch';
 
@@ -23,10 +23,14 @@ const CHIPS: { chip: Chip; label: string }[] = [
 ];
 
 interface ResultSectionsProps {
-  /** The text these results are for. */
-  text: string;
   result: SearchResult;
+  /** The words for this result. */
+  view: ResultView;
+  /** As tapped, and as they were for this result. */
   chips: Chips;
+  shownChips: Chips;
+  /** Shown when "near me" has no position. */
+  locationNote: string;
   here: Here;
   opener: OpenTrail;
   retrying: boolean;
@@ -38,11 +42,10 @@ interface ResultSectionsProps {
 }
 
 /** One search's answer, best match first. */
-export function ResultSections({ text, result, chips, here, opener, retrying, onOpen, onChip, onPick, onNearMe, onRetry }: ResultSectionsProps) {
+export function ResultSections({ result, view, chips, shownChips, locationNote, here, opener, retrying, onOpen, onChip, onPick, onNearMe, onRetry }: ResultSectionsProps) {
   const stats = useYourStatsByTrail();
   const ownerLabel = useTrailOwnerLabels();
   const { status, place, best, yours, known, more, named, asked } = result;
-  const view = describeResult(text, result);
 
   const rows = (trails: TrailRow[]) =>
     trails.map((trail) => <TrailResultRow key={trail.id} trail={trail} yours={stats.get(trail.id)} opener={opener} onOpen={onOpen} />);
@@ -56,7 +59,12 @@ export function ResultSections({ text, result, chips, here, opener, retrying, on
 
   const friends = new Map(yours.map((trail) => [trail.id, ownerLabel(trail)]));
   const anyFriend = [...friends.values()].some(Boolean);
-  const chipTapped = chips.inTown || chips.feature !== null || chips.effort !== null;
+  // A chip that was tapped stays, so it can be tapped again. Offline, only to clear one.
+  const touched = chips.inTown || chips.feature !== null || chips.effort !== null;
+  const anyOn = CHIPS.some(({ chip }) => chipOn(chip, asked, chips));
+  const showChips = status === 'offline' ? anyOn : touched || (view.heading !== null && view.answered);
+  // A chip's answer is right under it. For a guess ("Chicago Lakes"), the trails of that name come first.
+  const noteFirst = anyChipSet(shownChips) || named.length === 0;
   const emptyNotes = view.emptyNotes.map((note) => <Note key={note}>{note}</Note>);
 
   return (
@@ -70,31 +78,32 @@ export function ResultSections({ text, result, chips, here, opener, retrying, on
       {place ? null : result.suggestions.map((p) => <LinkRow key={p.id} icon="place" label={p.label} onPress={() => onPick(p)} />)}
 
       {view.heading ? <PlaceHeading title={view.heading} also={result.also} onPick={onPick} /> : null}
-      {view.heading ? section(view.knownTitle, known) : null}
-      {view.heading && (view.answered || chipTapped) ? (
+      {showChips ? (
         <ChipRow>
           {CHIPS.filter(({ chip }) => chip !== 'inTown' || place?.kind !== 'state').map(({ chip, label }) => (
             <SearchChip key={chip} label={label} on={chipOn(chip, asked, chips)} onPress={() => onChip(chip)} />
           ))}
         </ChipRow>
       ) : null}
+      {noteFirst ? emptyNotes : null}
+      {view.heading ? section(view.knownTitle, known) : null}
       {view.heading ? section(view.moreTitle, more) : null}
 
       {status === 'needs-location' ? (
         <>
-          <Note>Allow location to see trails near you.</Note>
-          <NearMeButton here={here} />
+          <Note>{locationNote}</Note>
+          <PillButton label="Near me" pin busy={here.finding} onPress={() => void here.findMe()} />
         </>
       ) : null}
-      {status === 'failed' ? <Note>Couldn’t search.</Note> : null}
-      {status === 'failed' || status === 'offline' ? <PillButton label="Try again" busy={retrying} onPress={onRetry} /> : null}
+      {view.failure ? <Note>{view.failure}</Note> : null}
+      {view.failure || status === 'offline' ? <PillButton label="Try again" busy={retrying} onPress={onRetry} /> : null}
 
       {section(view.namedTitle, named)}
-      {emptyNotes}
+      {noteFirst ? null : emptyNotes}
       {view.nothing ? (
         <>
           <Note>{view.nothing}</Note>
-          <NearMeButton here={here} onPress={onNearMe} />
+          <PillButton label="Near me" pin onPress={onNearMe} />
         </>
       ) : null}
     </>

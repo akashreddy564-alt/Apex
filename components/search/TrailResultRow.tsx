@@ -48,30 +48,32 @@ export function TrailResultRow({ trail, yours, opener, onOpen }: TrailResultRowP
       accessibilityState={{ busy: opener.opening === trail.id }}
       onPress={() => onOpen(trail.id)}
       disabled={opener.opening !== null}
-      style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}
+      style={{ minHeight: 60 }}
     >
-      <View style={{ minHeight: 60, justifyContent: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: c.raised }}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <Text style={{ flex: 1, fontSize: 16, color: c.fg, fontFamily: fonts.uiSemibold }} numberOfLines={2}>
-            {trail.name}
+      {({ pressed }) => (
+        <View style={{ minHeight: 60, opacity: pressed ? 0.7 : 1, justifyContent: 'center', paddingVertical: 11, borderBottomWidth: 1, borderBottomColor: c.raised }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={{ flex: 1, fontSize: 16, color: c.fg, fontFamily: fonts.uiSemibold }} numberOfLines={2}>
+              {trail.name}
+            </Text>
+            {/* No height of its own, so the row keeps its size. */}
+            {opener.opening === trail.id ? (
+              <View style={{ height: 0, justifyContent: 'center' }}>
+                <ContourLoader size="sm" color={c.fgMuted} />
+              </View>
+            ) : null}
+          </View>
+          <Text style={{ marginTop: 2, fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }} numberOfLines={2}>
+            {before.join(' · ')}
+            {hiked && before.length > 0 ? ' · ' : ''}
+            {hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : null}
+            {after.map((part, i) => (i > 0 || hiked || before.length > 0 ? ` · ${part}` : part)).join('')}
           </Text>
-          {/* No height of its own, so the row keeps its size. */}
-          {opener.opening === trail.id ? (
-            <View style={{ height: 0, justifyContent: 'center' }}>
-              <ContourLoader size="sm" color={c.fgMuted} />
-            </View>
+          {opener.failed === trail.id ? (
+            <Text style={{ marginTop: 4, fontSize: 13, color: c.disliked, fontFamily: fonts.ui }}>Couldn’t open this trail. Try again.</Text>
           ) : null}
         </View>
-        <Text style={{ marginTop: 2, fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }} numberOfLines={2}>
-          {before.join(' · ')}
-          {hiked && before.length > 0 ? ' · ' : ''}
-          {hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : null}
-          {after.map((part, i) => (i > 0 || hiked || before.length > 0 ? ` · ${part}` : part)).join('')}
-        </Text>
-        {opener.failed === trail.id ? (
-          <Text style={{ marginTop: 4, fontSize: 13, color: c.disliked, fontFamily: fonts.ui }}>Couldn’t open this trail. Try again.</Text>
-        ) : null}
-      </View>
+      )}
     </Pressable>
   );
 }

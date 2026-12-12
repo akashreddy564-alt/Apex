@@ -4,87 +4,135 @@ import { AppState, Linking } from 'react-native';
 
 import { distanceM } from '@/lib/catalogRoute';
 import { knownPosition } from '@/lib/catalogRemote';
+import { within } from '@/lib/within';
 
-/** How long a search waits for a position before it runs without one. */
+/** How long a screen waits for a position before it goes on without one. */
 const CHECK_WAIT_MS = 1500;
-/** How long "Near me" looks for the hiker. */
+/** How long it looks for the hiker before saying it can't find them. */
 const FIND_WAIT_MS = 10_000;
-/** A move this small doesn't search again. */
+/** A move this small isn't a new position. */
 const SAME_PLACE_M = 1000;
 
-/** The promise's value, or null when it takes too long. */
-async function within<T>(ms: number, promise: Promise<T>): Promise<T | null> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((done) => {
-    timer = setTimeout(() => done(null), ms);
-  });
-  try {
-    return await Promise.race([promise, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+type Point = [number, number];
 
 export interface Here {
   /** [lon, lat], when the hiker allowed location. Held in memory only. */
-  near: [number, number] | null;
-  /** Still checking, just after the screen opened. */
+  near: Point | null;
+  /** Just opened: location may still turn up in a moment. */
   checking: boolean;
-  /** Looking for the hiker after "Near me". */
+  /** Location is allowed, and a position is on its way. */
   finding: boolean;
-  /** "Near me" was allowed, but no position came. */
+  /** Location is allowed, but no position came. */
   lost: boolean;
+  /** The position came after the wait, unasked: a list already on screen should stay. */
+  late: boolean;
   /** For "Near me": asks for location, or opens Settings when it was refused before. */
   findMe: () => Promise<void>;
+  /** Looks again without asking, for a screen that comes back into view. */
+  recheck: () => void;
 }
 
-/** Where the hiker is. Only `findMe` ever asks; the rest uses what is already allowed. */
+/**
+ * Where the hiker is. Only `findMe` ever asks; the rest uses what is already
+ * allowed. Checks again when the app comes back, so allowing location in
+ * Settings, or turning it off, is noticed.
+ */
 export function useHere(): Here {
-  const [near, setNear] = useState<[number, number] | null>(null);
+  const [near, setNear] = useState<Point | null>(null);
   const [checking, setChecking] = useState(true);
   const [finding, setFinding] = useState(false);
   const [lost, setLost] = useState(false);
+  const [late, setLate] = useState(false);
   const latest = useRef(0);
+  const position = useRef<Point | null>(null);
+  const opening = useRef(true);
+  /** Whether location was allowed at the last look. */
+  const allowed = useRef<boolean | null>(null);
+  /** "Near me" is at work; its own look must not be replaced. */
+  const asking = useRef(false);
 
-  const check = useCallback(async () => {
+  const look = useCallback(async (asked: boolean) => {
     const run = ++latest.current;
-    const found = await knownPosition();
-    if (run === latest.current) {
-      setNear((was) => (was && found && distanceM(was, found) < SAME_PLACE_M ? was : found));
-      if (found) setLost(false);
+    const current = () => run === latest.current;
+    const permission = await Location.getForegroundPermissionsAsync().catch(() => null);
+    if (!current()) return;
+    if (!permission) {
+      setFinding(false);
+      return;
     }
-    return found;
+    const justAllowed = allowed.current === false && permission.granted;
+    allowed.current = permission.granted;
+    if (!permission.granted) {
+      position.current = null;
+      setNear(null);
+      setFinding(false);
+      setLost(false);
+      return;
+    }
+
+    const arrive = (found: Point, expected: boolean) => {
+      const was = position.current;
+      if (!was || distanceM(was, found) >= SAME_PLACE_M) position.current = found;
+      if (expected) setLate(false);
+      else if (!was) setLate(true);
+      setNear(position.current);
+      setFinding(false);
+      setLost(false);
+    };
+    setFinding(true);
+    setLost(false);
+    const answer = knownPosition();
+    const found = await within(FIND_WAIT_MS, answer);
+    if (!current()) return;
+    if (found) {
+      arrive(found, asked || justAllowed || opening.current);
+      return;
+    }
+    // The last position, if there is one, is still the best guess.
+    setFinding(false);
+    setLost(position.current === null);
+    void answer.then((slow) => {
+      if (slow && current()) arrive(slow, false);
+    });
   }, []);
+
+  const recheck = useCallback(() => {
+    if (!asking.current) void look(false);
+  }, [look]);
 
   useEffect(() => {
     let live = true;
-    void within(CHECK_WAIT_MS, check()).then(() => {
-      if (live) setChecking(false);
+    void within(CHECK_WAIT_MS, look(false)).then(() => {
+      if (!live) return;
+      opening.current = false;
+      setChecking(false);
     });
-    // Location may have been allowed, or turned off, in Settings.
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void check();
+      if (state === 'active') recheck();
     });
     return () => {
       live = false;
       latest.current++;
       sub.remove();
     };
-  }, [check]);
+  }, [look, recheck]);
 
   const findMe = useCallback(async () => {
-    const permission = await Location.requestForegroundPermissionsAsync().catch(() => null);
-    if (!permission?.granted) {
-      // Said no before: iOS won't ask again, so Settings is the only way.
-      if (permission && !permission.canAskAgain) void Linking.openSettings();
-      return;
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      // Read first: right after a first "Don't Allow", iOS also says it can't ask again.
+      const before = await Location.getForegroundPermissionsAsync().catch(() => null);
+      if (before && !before.granted && !before.canAskAgain) {
+        void Linking.openSettings();
+        return;
+      }
+      const answer = before?.granted ? before : await Location.requestForegroundPermissionsAsync().catch(() => null);
+      if (answer?.granted) await look(true);
+    } finally {
+      asking.current = false;
     }
-    setLost(false);
-    setFinding(true);
-    const found = await within(FIND_WAIT_MS, check());
-    setFinding(false);
-    setLost(!found);
-  }, [check]);
+  }, [look]);
 
-  return { near, checking, finding, lost, findMe };
+  return { near, checking, finding, lost, late, findMe, recheck };
 }

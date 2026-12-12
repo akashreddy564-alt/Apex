@@ -39,7 +39,7 @@ describe('describeResult', () => {
   const denver = { id: 'd', name: 'Denver', label: 'Denver, CO', kind: 'town', state: 'CO', point: null, languages: 0 } as const;
   const base: SearchResult = {
     status: 'ready', place: null, nearMe: false, also: [], suggestions: [],
-    yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {},
+    yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
   };
   const view = (over: Partial<SearchResult>, text = 'Denver') => describeResult(text, { ...base, ...over });
 
@@ -61,6 +61,15 @@ describe('describeResult', () => {
     assert.equal(view({ suggestions: [denver] }).nothing, null);
     assert.equal(view({ notes: ['Apex covers US trails for now.'] }).nothing, null);
     assert.match(view({ notes: ['Apex doesn’t have parking details yet.'] }).nothing ?? '', /^No trails match/);
+  });
+  it('says when an area didn’t load, even with trails of that name', () => {
+    const colorado = { ...denver, label: 'Colorado', kind: 'state' } as const;
+    assert.equal(view({ place: denver, named: [hit], areaDown: true }).failure, 'Couldn’t load trails near Denver, CO.');
+    assert.equal(view({ place: colorado, areaDown: true }).failure, 'Couldn’t load trails in Colorado.');
+    assert.equal(view({ nearMe: true, status: 'failed', areaDown: true }).failure, 'Couldn’t load trails near you.');
+    assert.equal(view({ status: 'failed' }).failure, 'Couldn’t search.');
+    assert.equal(view({ place: denver, areaDown: true }).nothing, null);
+    assert.equal(view({ place: denver, status: 'offline', areaDown: true }).failure, null);
   });
   it('doesn’t claim saved trails offline when there are none', () => {
     assert.deepEqual(view({ status: 'offline', named: [hit] }).notes, ['You’re offline. Showing saved trails.']);

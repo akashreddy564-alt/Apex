@@ -14,7 +14,7 @@ const MINUTE_MS = 60_000;
 
 const FAILED: SearchResult = {
   status: 'failed', place: null, nearMe: false, also: [], suggestions: [],
-  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {},
+  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
 };
 
 interface Options {
@@ -74,7 +74,8 @@ export function useTrailSearch(
       enabled: asked !== null && ready && near !== undefined,
       placeholderData: keepPreviousData,
       retry: false,
-      staleTime: ({ state }) => (state.data?.status === 'offline' || state.data?.status === 'failed' ? 0 : 5 * MINUTE_MS),
+      // An answer that is missing something isn't kept.
+      staleTime: ({ state: { data } }) => (data?.status === 'offline' || data?.status === 'failed' || data?.areaDown ? 0 : 5 * MINUTE_MS),
       gcTime: 5 * MINUTE_MS,
       refetchOnWindowFocus: false,
     },

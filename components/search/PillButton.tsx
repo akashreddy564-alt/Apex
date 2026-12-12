@@ -2,9 +2,7 @@ import { MapPin } from 'lucide-react-native';
 import { Text, View } from 'react-native';
 
 import { ContourLoader, PressScale } from '@/components/motion';
-import { Note } from '@/components/search/SectionTitle';
 import { useColors } from '@/hooks/useColors';
-import type { Here } from '@/hooks/useHere';
 import { withAlpha } from '@/theme/color';
 import { fonts } from '@/theme/tokens';
 
@@ -49,15 +47,5 @@ export function PillButton({ label, onPress, pin, busy = false }: PillButtonProp
       ) : null}
       <Text style={{ color: c.climb, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{label}</Text>
     </PressScale>
-  );
-}
-
-/** "Near me": the only thing on this screen that asks for location. */
-export function NearMeButton({ here, onPress = here.findMe }: { here: Here; onPress?: () => void }) {
-  return (
-    <>
-      <PillButton label="Near me" pin busy={here.finding} onPress={() => void onPress()} />
-      {here.lost ? <Note>Couldn’t find your location. Try again.</Note> : null}
-    </>
   );
 }

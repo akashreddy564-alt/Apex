@@ -60,14 +60,18 @@ export default function TrailsScreen() {
 
   const [search, setSearch] = useState<Search>(() => typedSearch(q, true));
   const list = useRef<ScrollView>(null);
+  const { cancel } = opener;
   const show = useCallback((next: Search) => {
+    cancel();
     setSearch(next);
     list.current?.scrollTo?.({ y: 0, animated: false });
-  }, []);
+  }, [cancel]);
   // A new link while the screen is open.
   useEffect(() => {
-    if (q) setSearch((was) => (was.text === q ? was : typedSearch(q, true)));
-  }, [q]);
+    if (!q) return;
+    cancel();
+    setSearch((was) => (was.text === q ? was : typedSearch(q, true)));
+  }, [q, cancel]);
 
   const filters = useMemo(() => chipFilters(search.chips), [search.chips]);
   const searching = search.text.trim().length >= MIN_LETTERS;

@@ -1,6 +1,6 @@
 import { onlineManager } from '@tanstack/react-query';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { AccessibilityInfo, AppState, Linking, ScrollView, Text, TextInput } from 'react-native';
+import { AccessibilityInfo, AppState, Linking, ScrollView, StyleSheet, Text, TextInput } from 'react-native';
 
 import type { SearchOptions, SearchResult } from '@/lib/trailSearch';
 import type { SearchPlace } from '@/lib/searchPlaces';
@@ -8,6 +8,7 @@ import type { TrailHit } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
 
 const mockPush = jest.fn();
+let mockFocus = () => {};
 let mockParams: Record<string, string | string[]> = {};
 const mockListeners: Record<string, (e: unknown) => void> = {};
 const mockNavigation = {
@@ -20,12 +21,28 @@ jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
   useLocalSearchParams: () => mockParams,
   useNavigation: () => mockNavigation,
+  useFocusEffect: (run: () => void) => {
+    mockFocus = run;
+    jest.requireActual<typeof import('react')>('react').useEffect(run, [run]);
+  },
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
 
-const mockRequest = jest.fn();
-jest.mock('expo-location', () => ({ requestForegroundPermissionsAsync: () => mockRequest() }));
+// As iOS answers: one question, and after "Don't Allow" it can't be asked again.
+const NOT_ASKED = { status: 'undetermined', granted: false, canAskAgain: true };
+const DENIED = { status: 'denied', granted: false, canAskAgain: false };
+const GRANTED = { status: 'granted', granted: true, canAskAgain: true };
+let mockPermission = NOT_ASKED;
+let mockAnswer = DENIED;
+const mockRequest = jest.fn(async () => {
+  if (mockPermission.canAskAgain) mockPermission = mockAnswer;
+  return mockPermission;
+});
+jest.mock('expo-location', () => ({
+  getForegroundPermissionsAsync: async () => mockPermission,
+  requestForegroundPermissionsAsync: () => mockRequest(),
+}));
 
 const mockPosition = jest.fn();
 const mockEnsure = jest.fn();
@@ -49,7 +66,7 @@ import { useTrailCache } from '@/stores/trailCache';
 const HERE: [number, number] = [-104.98765, 39.71234];
 const EMPTY: SearchResult = {
   status: 'ready', place: null, nearMe: false, also: [], suggestions: [],
-  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {},
+  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
 };
 const result = (over: Partial<SearchResult> = {}): SearchResult => ({ ...EMPTY, ...over });
 const hit = (id: string, over: Partial<TrailHit> = {}): TrailHit => ({
@@ -72,6 +89,9 @@ const userTrail = (id: string, name: string): Trail => ({
   path: { type: 'LineString', coordinates: [] }, elevation_profile: [], avg_moving_time_seconds: null,
   created_at: '', updated_at: '', source: 'user',
 });
+
+// One test that runs out of time breaks all that follow, so a busy computer gets longer.
+jest.setTimeout(30_000);
 
 let tree: ReactTestRenderer;
 const pause = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
@@ -105,13 +125,23 @@ const search = async (text: string) => {
   await type(text);
   await wait(290);
 };
+/** Location was allowed before. */
+const allowed = (point: [number, number] | null = HERE) => {
+  mockPermission = GRANTED;
+  mockPosition.mockResolvedValue(point);
+};
+const comeBack = async (listen: jest.SpyInstance) => {
+  await act(async () => listen.mock.calls.filter(([name]) => name === 'change').forEach(([, run]) => run('active')));
+  await wait(20);
+};
 const lastRun = () => mockRun.mock.calls.at(-1)!;
 
 beforeEach(() => {
   jest.clearAllMocks();
   queryClient.clear();
   mockPosition.mockReset().mockResolvedValue(null);
-  mockRequest.mockReset().mockResolvedValue({ granted: false, canAskAgain: true });
+  mockPermission = NOT_ASKED;
+  mockAnswer = DENIED;
   mockEnsure.mockReset().mockImplementation(async (id: string) => ({ id }));
   mockRun.mockReset().mockResolvedValue(EMPTY);
   mockNear.mockReset().mockResolvedValue([]);
@@ -140,45 +170,85 @@ describe('nothing typed', () => {
 
   it('Near me asks, then shows trails near the hiker', async () => {
     await open();
-    mockRequest.mockResolvedValue({ granted: true, canAskAgain: true });
+    mockAnswer = GRANTED;
     mockPosition.mockResolvedValue(HERE);
     mockNear.mockResolvedValue([hit('k1', { wellKnown: true })]);
     await press('Near me');
     expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(headers()).toContain('Well-known near you');
-    expect(button('Near me')).toBeUndefined();
+    // Now it searches, so the suggestions still fill two lines.
+    await press('Near me');
+    expect(lastRun()[0]).toBe('Near me');
+    expect(mockRequest).toHaveBeenCalledTimes(1);
   });
 
   it('says so when the hiker can’t be found', async () => {
     await open();
-    mockRequest.mockResolvedValue({ granted: true, canAskAgain: true });
+    mockAnswer = GRANTED;
     await press('Near me');
     expect(all()).toContain('Couldn’t find your location. Try again.');
     expect(button('Near me')).toBeDefined();
   });
 
-  it('opens Settings when location was already refused', async () => {
+  it('a first "Don’t Allow" stays here; the next tap opens Settings', async () => {
     const settings = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
     await open();
     await press('Near me');
+    expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(settings).not.toHaveBeenCalled();
-    mockRequest.mockResolvedValue({ granted: false, canAskAgain: false });
     await press('Near me');
     expect(settings).toHaveBeenCalledTimes(1);
+    expect(mockRequest).toHaveBeenCalledTimes(1);
   });
 
   it('notices location allowed in Settings when the app comes back', async () => {
     const listen = jest.spyOn(AppState, 'addEventListener');
+    mockPermission = DENIED;
     await open();
-    mockPosition.mockResolvedValue(HERE);
+    allowed();
     mockNear.mockResolvedValue([hit('k1')]);
-    await act(async () => listen.mock.calls.filter(([name]) => name === 'change').forEach(([, run]) => run('active')));
+    await comeBack(listen);
+    expect(headers()).toContain('Well-known near you');
+    // A check that finds nothing keeps the last position; turning location off doesn't.
+    mockPosition.mockResolvedValue(null);
+    await comeBack(listen);
+    expect(headers()).toContain('Well-known near you');
+    mockPermission = DENIED;
+    await comeBack(listen);
+    expect(all()).toContain('23 popular trails');
+  });
+
+  it('a position that comes late doesn’t swap the list on screen', async () => {
+    let arrive = (_: [number, number]) => {};
+    mockPermission = GRANTED;
+    mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
+    mockNear.mockResolvedValue([hit('k1')]);
+    await open();
+    await wait(1550);
+    expect(all()).toContain('23 popular trails');
+    await act(async () => arrive(HERE));
     await wait(20);
+    expect(all()).toContain('23 popular trails');
+    mockPosition.mockResolvedValue(HERE);
+    await press('Near me');
     expect(headers()).toContain('Well-known near you');
   });
 
+  it('a slow lookup near the hiker gives way to the 23 trails', async () => {
+    allowed();
+    let finish = (_: TrailHit[]) => {};
+    mockNear.mockImplementation(() => new Promise((done) => (finish = done)));
+    await open();
+    expect(all()).not.toContain('23 popular trails');
+    await wait(4100);
+    expect(all()).toContain('23 popular trails');
+    await act(async () => finish([hit('k1')]));
+    await wait(20);
+    expect(all()).toContain('23 popular trails');
+  });
+
   it('with location: well-known trails near the hiker', async () => {
-    mockPosition.mockResolvedValue(HERE);
+    allowed();
     mockNear.mockResolvedValue([hit('k1', { name: 'Bear Peak', tag: 'summit' })]);
     await open();
     expect(headers()).toContain('Well-known near you');
@@ -188,7 +258,7 @@ describe('nothing typed', () => {
   });
 
   it('with location and nothing well known: the nearest trails, else the 23', async () => {
-    mockPosition.mockResolvedValue(HERE);
+    allowed();
     mockNear.mockImplementation(async (_, { known }) => (known ? [] : [hit('a')]));
     await open();
     expect(headers()).toContain('Trails near you');
@@ -242,7 +312,7 @@ describe('a place', () => {
     expect(all()).toContain('Also');
     expect(button('Denver, NC')).toBeDefined();
     expect(button('Denver, PA')).toBeDefined();
-    const order = ['Denver, CO', 'Well known nearby', 'Mount Morrison Trail', 'Summits', 'Waterfalls', 'Easier', 'In town', 'More trails nearby', 'Trail m1', 'Trails named “Denver”', 'Denver Fork'].map(at);
+    const order = ['Denver, CO', 'Denver, NC', 'Summits', 'Waterfalls', 'Easier', 'In town', 'Well known nearby', 'Mount Morrison Trail', 'More trails nearby', 'Trail m1', 'Trails named “Denver”', 'Denver Fork'].map(at);
     expect(order).not.toContain(-1);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(all()).toContain('Trail data © OpenStreetMap contributors');
@@ -297,7 +367,7 @@ describe('a place', () => {
   });
 
   it('near me is headed Near you', async () => {
-    mockPosition.mockResolvedValue(HERE);
+    allowed();
     mockRun.mockResolvedValue(result({ nearMe: true, known: [hit('k')], more: [hit('m')] }));
     await open();
     await press('Waterfalls near me');
@@ -348,6 +418,49 @@ describe('rows', () => {
   });
 });
 
+describe('opening a trail', () => {
+  const twice = (label: string) => act(async () => {
+    const { onPress } = button(label).props;
+    onPress({});
+    onPress({});
+  });
+
+  it('a double tap opens one page, and coming back allows the next', async () => {
+    await open();
+    const label = `${CATALOG_TRAILS[0].name}, ${CATALOG_TRAILS[0].region}`;
+    await twice(label);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+    await act(async () => mockFocus());
+    await twice(label);
+    expect(mockPush).toHaveBeenCalledTimes(2);
+  });
+
+  it('the same for a trail that is fetched first', async () => {
+    mockRun.mockResolvedValue(denver);
+    await open();
+    await search('Denver');
+    await twice('Trail m1, Morrison, CO, 14 mi away');
+    await wait(10);
+    expect(mockEnsure).toHaveBeenCalledTimes(1);
+    expect(mockPush).toHaveBeenCalledTimes(1);
+  });
+
+  it('typing something else cancels one still being fetched', async () => {
+    mockRun.mockResolvedValue(denver);
+    let fetched = (_: unknown) => {};
+    mockEnsure.mockImplementationOnce(() => new Promise((done) => (fetched = done)));
+    await open();
+    await search('Denver');
+    await press('Trail m1, Morrison, CO, 14 mi away');
+    await search('Boulder');
+    await act(async () => fetched({ id: 'm1' }));
+    await wait(10);
+    expect(mockPush).not.toHaveBeenCalled();
+    await press('Trail m1, Morrison, CO, 14 mi away');
+    expect(mockPush).toHaveBeenCalledWith('/trail/m1');
+  });
+});
+
 describe('chips', () => {
   it('Waterfalls in Ames: says there are none, and the other chips still work', async () => {
     mockRun.mockImplementation(async (_, { filters }) =>
@@ -366,6 +479,37 @@ describe('chips', () => {
     expect([selected('Waterfalls'), selected('Summits')]).toEqual([false, true]);
     await press('In town');
     expect(lastRun()[1].inTown).toBe(true);
+  });
+
+  it('a chip’s empty note is right under the chips, above trails of that name', async () => {
+    const named = [hit('n', { name: 'Ames Loop' })];
+    mockRun.mockImplementation(async (_, { filters }) =>
+      filters?.feature ? result({ place: AMES, named, notes: ['No waterfall trails within 60 miles.'] }) : result({ place: AMES, more: [hit('a')], named }));
+    await open();
+    await search('Ames');
+    await press('Waterfalls');
+    expect(at('No waterfall trails within 60 miles.')).toBe(at('In town') + 1);
+    expect(at('Ames Loop')).toBeGreaterThan(at('In town') + 1);
+  });
+
+  it('cleared, the note goes back below a trail of that name', async () => {
+    mockRun.mockResolvedValue(result({ place: AMES, named: [hit('n', { name: 'Ames Lakes' })], asked: { feature: 'waterfall' }, notes: ['No trails in Apex within 60 miles of Ames, IA yet.'] }));
+    await open();
+    await search('Ames Falls');
+    await press('Waterfalls');
+    expect(selected('Waterfalls')).toBe(false);
+    expect(at('Ames Lakes')).toBeLessThan(at('No trails in Apex within 60 miles of Ames, IA yet.'));
+  });
+
+  it('a tap never changes what is above the chips', async () => {
+    mockRun.mockImplementation(async (_, { filters }) => (filters?.feature ? { ...denver, known: [] } : denver));
+    await open();
+    await search('Denver');
+    const above = () => words().slice(0, at('Summits'));
+    const before = above();
+    await press('Waterfalls');
+    expect(all()).not.toContain('Well known nearby');
+    expect(above()).toEqual(before);
   });
 
   it('one set by the text is on, can be cleared, and resets with new text', async () => {
@@ -435,6 +579,7 @@ describe('typing', () => {
   });
 
   it('never asks for location, and doesn’t wait long for it', async () => {
+    mockPermission = GRANTED;
     mockPosition.mockImplementation(() => new Promise(() => {}));
     await open();
     await search('Denver');
@@ -457,6 +602,42 @@ describe('when something goes wrong', () => {
     expect(all()).not.toContain('Couldn’t search.');
   });
 
+  it('a place whose trails didn’t load says so, above trails of that name, and tries again', async () => {
+    mockRun.mockResolvedValueOnce({ ...denver, known: [], more: [], areaDown: true }).mockResolvedValue(denver);
+    await open();
+    await search('Denver');
+    const failure = at('Couldn’t load trails near Denver, CO.');
+    expect(failure).toBeGreaterThan(at('Denver, CO'));
+    expect(failure).toBeLessThan(at('Denver Fork'));
+    // Not kept: the same search asks again.
+    await search('Denve');
+    await search('Denver');
+    expect(mockRun.mock.calls.map(([text]) => text)).toEqual(['Denver', 'Denve', 'Denver']);
+    expect(all()).not.toContain('Couldn’t load');
+  });
+
+  it('near me that didn’t load', async () => {
+    allowed();
+    mockRun.mockResolvedValueOnce(result({ status: 'failed', nearMe: true, areaDown: true })).mockResolvedValue(result({ nearMe: true, more: [hit('m')] }));
+    await open();
+    await press('Waterfalls near me');
+    expect(all()).toContain('Couldn’t load trails near you.');
+    expect(all()).not.toContain('Couldn’t search.');
+    await press('Try again');
+    expect(all()).toContain('Trail m');
+  });
+
+  it('offline with a chip on: the chip can be cleared', async () => {
+    mockRun.mockImplementation(async (_, { filters }) => (filters?.feature ? result({ status: 'offline' }) : denver));
+    await open();
+    await search('Denver');
+    await press('Waterfalls');
+    expect(all()).toContain('You’re offline. No saved trails match.');
+    expect(selected('Waterfalls')).toBe(true);
+    await press('Waterfalls');
+    expect(headers()).toContain('Denver, CO');
+  });
+
   it('a search that throws is a failure too', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     mockRun.mockRejectedValue(new Error('boom'));
@@ -472,6 +653,7 @@ describe('when something goes wrong', () => {
     expect(all()).toContain('You’re offline. Showing saved trails.');
     expect(all()).toContain('Trail s');
     expect(all()).not.toContain('No trails match');
+    expect(button('Summits')).toBeUndefined();
   });
 
   it('nothing found', async () => {
@@ -486,13 +668,29 @@ describe('when something goes wrong', () => {
     await open();
     await search('Lake Trail');
     expect(headers()).toContain('Best match');
+    expect(all()).toContain('Allow location to see trails near you.');
     expect(all()).toContain('Trail n');
     expect(mockRequest).not.toHaveBeenCalled();
-    mockRequest.mockResolvedValue({ granted: true, canAskAgain: true });
+    mockAnswer = GRANTED;
     mockPosition.mockResolvedValue(HERE);
     await press('Near me');
     expect(headers()).toContain('Near you');
     expect(lastRun()[1].near).toEqual(HERE);
+  });
+
+  it('location allowed, no position yet: says it is looking', async () => {
+    mockPermission = GRANTED;
+    let arrive = (_: null) => {};
+    mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
+    mockRun.mockResolvedValue(result({ status: 'needs-location', nearMe: true }));
+    await open();
+    await press('Waterfalls near me');
+    await wait(1550);
+    expect(all()).toContain('Finding your location');
+    expect(all()).not.toContain('Allow location');
+    await act(async () => arrive(null));
+    await wait(10);
+    expect(all()).toContain('Couldn’t find your location. Try again.');
   });
 
   it('a request Apex can’t answer', async () => {
@@ -515,12 +713,19 @@ describe('links', () => {
 
   it('?focus=1 focuses the field once the screen has arrived', async () => {
     const focus = jest.spyOn(TextInput.prototype as unknown as { focus: () => void }, 'focus').mockImplementation(() => {});
-    await open({ focus: ['1'] });
-    expect(focus).not.toHaveBeenCalled();
-    act(() => mockListeners.transitionEnd({ data: { closing: false } }));
-    expect(focus).toHaveBeenCalledTimes(1);
-    await wait(700);
-    expect(focus).toHaveBeenCalledTimes(1);
+    mockParams = { focus: ['1'] };
+    // Held, so a busy computer can't reach the fallback first.
+    jest.useFakeTimers();
+    try {
+      await act(async () => void (tree = create(<TrailsScreen />)));
+      expect(focus).not.toHaveBeenCalled();
+      act(() => mockListeners.transitionEnd({ data: { closing: false } }));
+      expect(focus).toHaveBeenCalledTimes(1);
+      await act(async () => void jest.advanceTimersByTime(700));
+      expect(focus).toHaveBeenCalledTimes(1);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 
@@ -533,7 +738,7 @@ it('tells a screen reader what arrived, once', async () => {
 });
 
 it('keeps the search and the hiker’s position off the disk', async () => {
-  mockPosition.mockResolvedValue(HERE);
+  allowed();
   mockNear.mockResolvedValue([hit('k')]);
   mockRun.mockResolvedValue(denver);
   await open();
@@ -554,12 +759,9 @@ it('every button is at least 44 points tall', async () => {
   for (const label of ['Summits', 'Denver, NC', 'Trail m1, Morrison, CO, 14 mi away', 'Clear search']) expect(tall(label)).toBe(true);
   expect(tree.root.findAllByType(ScrollView)).toHaveLength(1);
 });
-/** Some view in the button says it's 44 points or more. */
+/** The touch area is the button's own view, so its own height counts, not that of something inside. */
 function tall(label: string): boolean {
-  const heights = button(label).findAll((n) => n.props.style !== undefined).map((n) => {
-    const style = [typeof n.props.style === 'function' ? n.props.style({ pressed: false }) : n.props.style].flat(Infinity);
-    const flatStyle = Object.assign({}, ...style.filter(Boolean)) as { minHeight?: number; height?: number };
-    return Number(flatStyle.minHeight ?? flatStyle.height ?? 0);
-  });
-  return Math.max(0, ...heights) >= 44;
+  const [area] = tree.root.findAll((n) => typeof n.type === 'string' && n.props.accessibilityLabel === label);
+  const { minHeight, height } = StyleSheet.flatten(area.props.style) ?? {};
+  return Number(height ?? minHeight ?? 0) >= 44;
 }

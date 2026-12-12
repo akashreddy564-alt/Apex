@@ -18,7 +18,7 @@ export function LinkRow({ icon, label, onPress, onRemove }: LinkRowProps) {
   const Icon = icon === 'place' ? MapPin : Clock;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.raised }}>
-      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ flex: 1 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ flex: 1, minHeight: 48 }}>
         {({ pressed }) => (
           <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }}>
             <Icon size={16} strokeWidth={1.9} color={c.fgMuted} />
@@ -33,7 +33,8 @@ export function LinkRow({ icon, label, onPress, onRemove }: LinkRowProps) {
           accessibilityRole="button"
           accessibilityLabel={`Remove ${label}`}
           onPress={onRemove}
-          style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+          // The icon's own edge is 4 points in, so this lines it up with "Clear".
+          style={{ width: 48, height: 48, marginRight: -4, alignItems: 'flex-end', justifyContent: 'center' }}
         >
           <X size={16} strokeWidth={2} color={c.fgMuted} />
         </Pressable>
@@ -58,15 +59,19 @@ export function PlaceHeading({ title, also, onPick }: { title: string; also: Sea
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
           <Text style={[muted, { marginRight: 6 }]}>Also:</Text>
           {also.map((place, i) => (
-            <View key={place.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
-              {i > 0 ? <Text style={[muted, { marginHorizontal: 6 }]}>·</Text> : null}
-              <Pressable accessibilityRole="button" accessibilityLabel={place.label} onPress={() => onPick(place)}>
+            // A long name takes a line of its own and wraps there; the dot stays with the name before it.
+            <View key={place.id} style={{ flexDirection: 'row', alignItems: 'center', flexShrink: 1, maxWidth: '100%' }}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={place.label}
+                onPress={() => onPick(place)}
+                style={{ minHeight: 44, minWidth: 44, flexShrink: 1, justifyContent: 'center' }}
+              >
                 {({ pressed }) => (
-                  <View style={{ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.7 : 1 }}>
-                    <Text style={{ color: c.accent, fontFamily: fonts.uiMedium, fontSize: 14 }}>{place.label}</Text>
-                  </View>
+                  <Text style={{ color: c.climb, opacity: pressed ? 0.7 : 1, fontFamily: fonts.uiMedium, fontSize: 14 }}>{place.label}</Text>
                 )}
               </Pressable>
+              {i < also.length - 1 ? <Text style={[muted, { marginHorizontal: 6 }]}>·</Text> : null}
             </View>
           ))}
         </View>
