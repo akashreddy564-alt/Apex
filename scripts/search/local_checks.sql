@@ -114,13 +114,22 @@ select pg_temp.trail(n, name, 30 + n, 5, gain, 'VV') from (values (20, 'North Cl
   (22, 'Bunyip Ridge Traverse', 400), (23, 'East Couloir', 400), (24, 'Bunyip Scramble', 400), (25, 'Bunyip Route #1', 400), (26, 'Bunyip Bootpath', 400),
   (27, 'Canyon Top-Down Approach', 400), (28, 'Bunyip Winter Route Trail', 400), (29, 'Bunyip Glacier Route', 400),
   (30, 'Appalachian Approach Trail', 400), (31, 'Glacier Gorge Trail', 400), (32, 'Traverse City Trail', 400), (33, 'Narrows Day-Hiking Route', 400),
-  (34, 'Winter Park Trail', 400), (35, 'Steep All Over', 1600), (36, 'Steep In One Place', 700), (37, 'Steep Enough', 700)) v(n, name, gain) \g /dev/null
+  (34, 'Winter Park Trail', 400), (35, 'Steep All Over', 1600), (36, 'Steep In One Place', 700), (37, 'Steep Enough', 700),
+  (38, 'Bunyip Boot Trail', 400), (39, 'Bunyip Boot Track', 400), (43, 'Steep With No Line', 1600)) v(n, name, gain) \g /dev/null
 -- 450 m up in one kilometre, then 250 m over four; and 350 m up in the first.
 update public.trails set elevation_profile = (select jsonb_agg(jsonb_build_object('distance_m', d, 'elevation_m', case when d <= 1000 then d * .45 else 450 + (d - 1000) * .0625 end)) from generate_series(0, 5000, 100) d) where name = 'Steep In One Place';
 update public.trails set elevation_profile = (select jsonb_agg(jsonb_build_object('distance_m', d, 'elevation_m', case when d <= 1000 then d * .35 else 350 + (d - 1000) * .0875 end)) from generate_series(0, 5000, 100) d) where name = 'Steep Enough';
--- A famous peak 553 m off that isn't linked, and a small park on the line that is.
+-- Long lines have points further apart. Points every 390 or 630 m, with the first
+-- 1,170 or 1,260 m at 450 m up per km, or at 350; then level.
+select pg_temp.trail(n, name, 30 + n, 30, 700, 'VV') from (values (40, 'Steep Between 390 m Points'), (41, 'Steep Between 630 m Points'), (42, 'Gentler Between 630 m Points')) v(n, name) \g /dev/null
+update public.trails t set elevation_profile = (select jsonb_agg(jsonb_build_object('distance_m', d, 'elevation_m', least(d, top) * rate)) from generate_series(0, 30000, gap) d)
+from (values ('Steep Between 390 m Points', 390, 1170, .45), ('Steep Between 630 m Points', 630, 1260, .45), ('Gentler Between 630 m Points', 630, 1260, .35)) v(name, gap, top, rate)
+where t.name = v.name;
+update public.trails set path = null where name = 'Steep With No Line';
+-- Both have a famous peak 553 m off, too far to be a link; one also has a small park on its line.
 insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
   ('w50', 'Bilby Peak', 'peak', 'VV', st_point(-30, 80.005, 4326), 120),
+  ('w54', 'Bilby Peak', 'peak', 'VV', st_point(-30, 83.005, 4326), 120),
   ('w51', 'Numbat Yard', 'park', 'VV', st_point(-30, 80, 4326), 1),
   ('w52', 'Potoroo Falls', 'waterfall', 'VV', st_point(-30, 81, 4326), 20),
   ('w53', 'Potoroo Peak', 'peak', 'VV', st_point(-30, 82, 4326), 20);
@@ -130,6 +139,7 @@ insert into apex_private.notable_places (qid, name, kind, state, point, language
 select pg_temp.trail(55, 'Just Over The Line', 10, 5, 400, 'VV') \g /dev/null
 select pg_temp.trail(56, 'Just Under The Line', 10, 5, 300, 'VV') \g /dev/null
 select pg_temp.trail(50, 'Linked Elsewhere', 80, 5, 400, 'VV') \g /dev/null
+select pg_temp.trail(51, 'Linked Nowhere', 83, 5, 400, 'VV') \g /dev/null
 -- Each has all three flags by name; the place beside it decides the tag.
 select pg_temp.trail(52, 'Aa Falls Peak Lake', 81, 5, 400, 'VV') \g /dev/null
 select pg_temp.trail(53, 'Bb Falls Peak Lake', 82, 5, 400, 'VV') \g /dev/null
@@ -137,13 +147,14 @@ select pg_temp.trail(54, 'Cc Falls Path', 82, 5, 400, 'VV') \g /dev/null
 select apex_private.rebuild_trail_search('VV') \g /dev/null
 create temp view v as select t.name, s.well_known, s.base_score from public.trails t join apex_private.trail_search s on s.trail_id = t.id where s.state = 'VV';
 insert into results (step, ok) select 'never well known: ' || name, not well_known and base_score > 3 from v
-  where name ~ '(Climbing|climber|Ridge Traverse|Couloir|Scramble|Route #1|Bootpath|Top-Down|Winter Route|Glacier Route|Steep All|Steep In)';
+  where name ~ '(Climbing|climber|Ridge Traverse|Couloir|Scramble|Route #1|Bootpath|Top-Down|Winter Route|Glacier Route|Steep All|Steep In|Steep Between|Steep With)';
 insert into results (step, ok) select 'still well known: ' || name, well_known from v
-  where name ~ '(Appalachian|Gorge|Traverse City|Hiking Route|Winter Park|Steep Enough|Linked Elsewhere)';
+  where name ~ '(Appalachian|Gorge|Traverse City|Hiking Route|Winter Park|Steep Enough|Gentler|Boot Trail|Boot Track)';
 insert into results (step, ok) values
+  ('Linked Elsewhere: a famous place nearby is not enough, any linked place is', (select array_agg(well_known order by name) = '{t,f}' and min(base_score) > 4 from v where name like 'Linked %')),
   ('the cut-off is 2.5', (select array_agg(well_known order by name) = '{t,f}' from v where name like 'Just %'));
 insert into results (step, ok) values
-  ('12 climbs and 10 hikes were judged', (select count(*) filter (where not well_known) = 12 and count(*) filter (where well_known) = 10 from v where name not like 'Just %')),
+  ('15 climbs and 12 hikes were judged', (select count(*) filter (where not well_known) = 15 and count(*) filter (where well_known) = 12 from v where name !~ '^(Just|Linked) ')),
   ('a whole state lists climbs after the well known', (select max(r) filter (where well_known) < min(r) filter (where not well_known)
     from public.trails_by_place(st => 'VV', lim => 50) with ordinality x (id, name, region, tag, well_known, lon, lat, away_m, r))),
   ('a climb is still found by name and nearby', exists (select 1 from public.search_trails('steep in one place') where name = 'Steep In One Place')
@@ -216,7 +227,9 @@ declare
 begin
   foreach stmt in array array[
     'select 1 from apex_private.notable_places', 'select 1 from apex_private.feature_points',
-    'select 1 from apex_private.trail_search', 'select apex_private.rebuild_trail_search(''GA'')'
+    'select 1 from apex_private.trail_search', 'select apex_private.rebuild_trail_search(''GA'')',
+    'select apex_private.looks_like_climb(null, null, null, null, null)', 'select apex_private.state_from_region(null, null)',
+    'select apex_private.trails_around(null, null, null, null, null, null, null, null)'
   ] loop
     begin
       execute stmt;
@@ -227,10 +240,11 @@ begin
   end loop;
 end $$;
 reset role;
-insert into results (step, ok) values ('row security is on; no rights on tables or rebuild',
+insert into results (step, ok) values ('row security is on; no rights on tables or private functions',
   (select bool_and(relrowsecurity) and count(*) = 3 from pg_class where oid in ('apex_private.notable_places'::regclass, 'apex_private.feature_points'::regclass, 'apex_private.trail_search'::regclass))
-  and not has_function_privilege('anon', 'apex_private.rebuild_trail_search(text)', 'execute')
-  and not has_function_privilege('authenticated', 'apex_private.rebuild_trail_search(text)', 'execute')
+  and (select not bool_or(has_function_privilege(r, f.oid, 'execute')) and count(distinct f.proname) = 4
+    from pg_proc f, unnest(array['anon', 'authenticated']) r where f.pronamespace = 'apex_private'::regnamespace
+      and f.proname in ('rebuild_trail_search', 'looks_like_climb', 'state_from_region', 'trails_around'))
   and not has_table_privilege('anon', 'apex_private.trail_search', 'select')
   and not has_table_privilege('authenticated', 'apex_private.trail_search', 'select'));
 

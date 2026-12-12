@@ -90,28 +90,32 @@ $$;
 
 -- Whether a trail looks like a climbing route, which is never called well known:
 -- by its name, or because it is too steep to be an ordinary hike. Steep is 300 m
--- up for each km of the line, or 400 m up or down within any one km of it.
+-- up for each km of the line, or 400 m up or down over any 1 km of it.
 -- elevation_gain_m is one way, as the line is; distance_km is there and back on
--- most curated trails, so the line is measured instead.
-create or replace function apex_private.looks_like_climb(name text, gain_m integer, line geography, profile jsonb)
+-- most curated trails, so the line is measured when there is one.
+create or replace function apex_private.looks_like_climb(name text, gain_m integer, km numeric, line geography, profile jsonb)
 returns boolean
 language sql
 stable
 set search_path = public, extensions
 as $$
-  select $1 ~* '\y(climb(ing|er|ers)?|couloir|scramble|mountaineer(ing|s)?|boot ?(path|track|trail)|(winter|glacier) route)\y|route #|\yapproach$|\ytraverse( trail)?$'
-    or coalesce($2 / nullif(st_length($3) / 1000, 0) >= 300, false)
+  select $1 ~* '\y(climb(ing|er|ers)?|couloir|scramble|mountaineer(ing|s)?|boot ?path|(winter|glacier) route)\y|route #|\yapproach$|\ytraverse( trail)?$'
+    or coalesce($2 / nullif(coalesce(st_length($4) / 1000, $3), 0) >= 300, false)
     or coalesce((
-      select max(abs(z - first_z) / (d - first_d)) >= 0.4
+      -- The points of long lines are far apart, so the elevation exactly 1 km
+      -- back is read between the two points around it.
+      select max(abs(z - (z0 + (z1 - z0) * coalesce((d - 1000 - d0) / nullif(d1 - d0, 0), 0)))) >= 400
       from (
-        select d, z, first_value(d) over km as first_d, first_value(z) over km as first_z
+        select d, z,
+          last_value(d) over before as d0, last_value(z) over before as z0,
+          first_value(d) over since as d1, first_value(z) over since as z1
         from (
           select (e ->> 'distance_m')::double precision as d, (e ->> 'elevation_m')::double precision as z
-          from jsonb_array_elements(case when jsonb_typeof($4) = 'array' then $4 end) e
+          from jsonb_array_elements(case when jsonb_typeof($5) = 'array' then $5 end) e
         ) points
-        window km as (order by d range between 1000 preceding and current row)
+        window before as (order by d range between unbounded preceding and 1000 preceding),
+          since as (order by d range between 1000 preceding and current row)
       ) spans
-      where d - first_d >= 800
     ), false);
 $$;
 
@@ -137,11 +141,11 @@ begin
     (trail_id, state, base_score, well_known, clutter, is_summit, is_waterfall, is_lake, effort, tag)
   select
     t.id, t.in_state, b.base_score,
-    -- The curated trails were picked by hand. Any other needs a place within
-    -- 3 km: climb alone is never enough.
+    -- The curated trails were picked by hand. Any other needs a real link to a
+    -- place: climb, or something famous nearby, is never enough.
     case when t.curated then true
-      when t.clutter or best.qid is null or b.base_score < 2.5 then false
-      else not apex_private.looks_like_climb(t.name, t.elevation_gain_m, t.path, t.elevation_profile) end,
+      when t.clutter or best.linked is not true or b.base_score < 2.5 then false
+      else not apex_private.looks_like_climb(t.name, t.elevation_gain_m, t.distance_km, t.path, t.elevation_profile) end,
     t.clutter, flags.is_summit, flags.is_waterfall, flags.is_lake,
     -- The bands of lib/trailDifficulty.ts.
     case when t.effort < 50 then 'easier' when t.effort >= 150 then 'harder' end,
@@ -165,9 +169,10 @@ begin
     where c.source = 'catalog'
       and (only_state is null or c.state = only_state or c.state is null)
   ) t
-  -- The place within 3 km that adds the most.
+  -- The place within 3 km that adds the most, and whether any of them is linked:
+  -- it shares the trail's name, or the trail passes it.
   left join lateral (
-    select near.qid, near.kind,
+    select near.kind, bool_or(near.alike >= 0.5 or near.metres <= 150) over () as linked,
       ln(near.languages + 1) * case
         when near.alike >= 0.5 then 2
         when near.metres <= 150 then 1.5
@@ -217,7 +222,7 @@ end;
 $$;
 
 revoke all on function apex_private.state_from_region(text, geography) from public, anon, authenticated;
-revoke all on function apex_private.looks_like_climb(text, integer, geography, jsonb) from public, anon, authenticated;
+revoke all on function apex_private.looks_like_climb(text, integer, numeric, geography, jsonb) from public, anon, authenticated;
 revoke all on function apex_private.rebuild_trail_search(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------

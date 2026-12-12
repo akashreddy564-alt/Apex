@@ -154,13 +154,13 @@ All of it has row security on and no direct access. Only the functions below rea
 A trail is well known when all of these hold:
 
 - It scores 2.5 or more.
-- A notable place is within 3 km. Climb alone is never enough.
+- It has a real link to a place: one within 3 km shares its name, or the trail passes within 150 m of one. That can be any place nearby, not only the one behind the fame. Climb alone, or something famous nearby, is never enough.
 - It has none of the name penalties above.
 - It doesn't look like a climbing route.
 
 The 23 curated trails were picked by hand and always count as well known, even when steep.
 
-**Climbing routes.** A trail looks like one when its name says so (climb, climber, climbing, couloir, scramble, mountaineering, boot path, winter route, glacier route, "route #", or ending in "approach" or "traverse"), when it gains 300 m or more per km of its line, or when it rises or falls 400 m or more within any one km. It can still be found by name and in plain nearby lists. Some steep hikes are left out too (Fern Canyon near Boulder, Echo Canyon in Phoenix, Mount Olympus near Salt Lake City). Some scrambles on long, gentler trails still pass: The Brothers, Sloan Peak, Mt. Daniel, Longs Peak, Pfeifferhorn and Brown's Peak among them. The catalog holds no difficulty grade that would separate them.
+**Climbing routes.** A trail looks like one when its name says so (climb, climber, climbing, couloir, scramble, mountaineering, boot path, winter route, glacier route, "route #", or ending in "approach" or "traverse"), when it gains 300 m or more per km of its line (of its listed distance, if it has no line), or when it is 400 m or more higher or lower than it was exactly 1 km back. That is checked at every point of its elevation profile, and the elevation 1 km back is read between the two points around it, since long lines have points far apart. It can still be found by name and in plain nearby lists. Some steep hikes are left out too (Fern Canyon near Boulder, Echo Canyon in Phoenix, Mount Olympus near Salt Lake City). Some scrambles on long, gentler trails still pass: The Brothers, Sloan Peak, Mt. Daniel, Longs Peak, Pfeifferhorn and Brown's Peak among them. The catalog holds no difficulty grade that would separate them.
 
 **Order.** Well-known trails for a place are ordered by score minus 1 point per 10 miles. In a name search, distance only separates equal matches, by 1 point per 60 miles. A list for a whole state puts well-known trails first, then goes by score. The app collapses repeats of a name within 2 miles into one row.
 
@@ -174,7 +174,7 @@ The name and length penalties also apply to "More trails nearby", so campus path
 
 All new. `search_catalog`, `catalog_near` and `popular_near` stay as they are for installed versions.
 
-- `find_places(text, location)`: matches in `notable_places`: an exact name first, then names with a word that starts with the text, most Wikipedia languages first.
+- `find_places(text, location)`: matches in `notable_places`: an exact name first, then names with a word that starts with the text, then names that only contain it. Within each, most Wikipedia languages first.
 - `trails_by_place(point or state, radius, filters, limit)`: ranked trails with distance away and tags.
 - `search_trails(text, state, location, filters, limit)`: name matches, better known first among equal matches. Names that only resemble the text (a typo) come last, closest spelling first.
 
