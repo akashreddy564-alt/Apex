@@ -13,6 +13,7 @@ export default function PrivacyPage() {
     <LegalPage
       intro="Apex records your hikes so you can rank them and share them with friends. This page says what we keep, who can see it, and how to take it back."
       title="Privacy Policy"
+      updated="December 12, 2026"
     >
       <Section title="What Apex keeps">
         <ul>
@@ -26,6 +27,11 @@ export default function PrivacyPage() {
           <li>
             <b>Social activity:</b> friends, friend requests, groups you create or join, likes, comments,
             reports and blocks.
+          </li>
+          <li>
+            <b>Switchback times:</b> how long each daily puzzle took you, used for that day’s average. The
+            average never shows names, but on a day with very few players someone could work out a time from
+            it. Your name appears with your time only if you share it.
           </li>
           <li>
             <b>School or work:</b> if you verify a school or work email, we keep only the part after the @
