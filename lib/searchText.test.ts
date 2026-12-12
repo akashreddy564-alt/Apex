@@ -46,6 +46,36 @@ describe('states', () => {
     }
     assert.equal(parseSearch('hikes in new york').typed, 'new york');
   });
+  it('keeps state words in full, for names like Mount Washington', () => {
+    const mount = parseSearch('Mount Washington');
+    assert.deepEqual([mount.full, mount.typed, mount.state], ['mount washington', 'mount', 'WA']);
+    const boulder = parseSearch('boulder colorado');
+    assert.deepEqual([boulder.full, boulder.typed, boulder.state], ['boulder colorado', 'boulder', 'CO']);
+    assert.equal(parseSearch('Boulder, CO').full, 'boulder co');
+    assert.equal(parseSearch('Denver').full, 'denver');
+    assert.equal(parseSearch('best hikes in Atlanta').full, 'atlanta');
+    assert.equal(parseSearch('dog friendly hikes Denver').full, 'denver');
+    assert.equal(parseSearch('Colorado').full, 'colorado');
+  });
+  it('a code after a comma always counts, in any case', () => {
+    for (const [text, code] of [['Gary, IN', 'IN'], ['gary, in', 'IN'], ['Portland, OR', 'OR'], ['portland, me', 'ME'],
+      ['Columbus, oh', 'OH'], ['Honolulu, HI', 'HI'], ['Tulsa, ok', 'OK']]) {
+      const s = parseSearch(text);
+      assert.equal(s.state, code, text);
+      assert.equal(s.typed, text.split(',')[0].toLowerCase(), text);
+    }
+  });
+  it('capital codes without a comma count, lower-case words do not', () => {
+    assert.equal(parseSearch('Portland OR').state, 'OR');
+    assert.equal(parseSearch('Gary IN').state, 'IN');
+    assert.equal(parseSearch('Gary IN').typed, 'gary');
+    assert.equal(parseSearch('portland or').state, null);
+    assert.equal(parseSearch('gary in').state, null);
+    assert.equal(parseSearch('hikes in').state, null);
+    assert.equal(parseSearch('HIKES IN').state, null);
+    assert.equal(parseSearch('waterfalls near me').state, null);
+    assert.equal(parseSearch('WATERFALLS NEAR ME').state, null);
+  });
   it('a two-letter code alone or mid-text is not a state', () => {
     for (const text of ['CO', 'co hikes', 'co denver']) {
       assert.equal(parseSearch(text).state, null, text);
@@ -188,7 +218,7 @@ describe('messy text', () => {
   });
   it('does not throw on blank, emoji or very long text', () => {
     const blank = parseSearch('   ');
-    assert.deepEqual(blank, { name: '', typed: '', state: null, wholeState: false, request: null, unsupported: [] });
+    assert.deepEqual(blank, { name: '', typed: '', full: '', state: null, wholeState: false, request: null, unsupported: [] });
     assert.equal(parseSearch('🏔').typed, '🏔');
     for (const text of ['x'.repeat(500), '🏔'.repeat(500), 'easy hikes near me '.repeat(40)]) {
       assert.ok(parseSearch(text).name.length <= 60);

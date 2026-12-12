@@ -26,6 +26,12 @@ export interface ParsedSearch {
   state: string | null;
   /** The search is just a state. */
   wholeState: boolean;
+  /**
+   * Like `typed`, but with any state words kept ("mount washington", "boulder colorado", "boulder co").
+   * The caller tries `full` as an exact place or trail name first, then `typed` with `state`.
+   * Equal to `typed` when no state was read.
+   */
+  full: string;
   /** Null when there are no request words. With a state and no place, the state is the area. */
   request: SearchRequest | null;
   unsupported: Unsupported[];
@@ -41,6 +47,8 @@ type Kind = 'word' | 'filler' | 'comma' | 'state' | 'here' | 'distance' | 'featu
 interface Item {
   kind: Kind;
   text: string;
+  /** The word as typed, before lower-casing: "IN" is Indiana, "in" is not. */
+  raw?: string;
   feature?: Feature;
   /** A singular feature word ("falls", "lake") is a name until the text around it says otherwise. */
   weak?: boolean;
@@ -99,15 +107,14 @@ const PHRASES: Record<string, Omit<Item, 'text'>> = {
 };
 
 const STATE_CODES = new Set(Object.values(US_STATES));
-/** Two-letter codes that are also English words: a state only after a comma. */
+/** Two-letter codes that are also English words: a state after a comma, or in capitals. */
 const CODE_WORDS = new Set(['in', 'or', 'me', 'hi', 'ok', 'oh']);
 
 const DISTANCE_UNITS: Record<string, number> = { mile: METRES_PER_MILE, miles: METRES_PER_MILE, mi: METRES_PER_MILE, km: 1000 };
 
-/** Lower case, straight apostrophes, commas as their own word, one space between words. */
+/** Straight apostrophes, commas as their own word, split on spaces; case kept. */
 function toWords(text: string): string[] {
   return text
-    .toLowerCase()
     .replace(/[‘’ʼ]/g, "'")
     .replace(/-friendly/g, ' friendly')
     .replace(/,/g, ' , ')
@@ -125,7 +132,8 @@ function readDistance(words: string[], i: number): { metres: number; used: numbe
 }
 
 /** The words, with the meaningful phrases picked out. */
-function readItems(words: string[]): Item[] {
+function readItems(rawWords: string[]): Item[] {
+  const words = rawWords.map((word) => word.toLowerCase());
   const items: Item[] = [];
   let i = 0;
   while (i < words.length) {
@@ -147,7 +155,7 @@ function readItems(words: string[]): Item[] {
     }
     if (!item) {
       const text = words[i++];
-      item = { kind: text === ',' ? 'comma' : FILLER.has(text) ? 'filler' : 'word', text };
+      item = { kind: text === ',' ? 'comma' : FILLER.has(text) ? 'filler' : 'word', text, raw: rawWords[i - 1] };
     }
     items.push(item);
   }
@@ -158,6 +166,7 @@ const isWordLike = (item: Item) => item.kind === 'word' || (item.kind === 'featu
 
 /** Marks a state at the end ("boulder colorado", "boulder, co"); returns its code. */
 function takeState(items: Item[]): string | null {
+  readInAsIndiana(items);
   let end = items.length - 1;
   while (end >= 0 && ['filler', 'unsupported', 'comma'].includes(items[end].kind)) end--;
   if (end < 0 || !isWordLike(items[end])) return null;
@@ -175,13 +184,22 @@ function takeState(items: Item[]): string | null {
   return null;
 }
 
+/** A last "in" is filler, except after a comma ("Gary, in") or in capitals after a word ("Gary IN"). */
+function readInAsIndiana(items: Item[]) {
+  const last = items[items.length - 1];
+  const before = items[items.length - 2];
+  if (last?.kind !== 'filler' || last.text !== 'in' || !before) return;
+  if (before.kind === 'comma' || (last.raw === 'IN' && isWordLike(before))) last.kind = 'word';
+}
+
 /** "co" counts after a comma, or as the last word after another word; never alone. */
 function codeAfterWord(items: Item[], first: number, end: number, text: string): string | null {
   const code = text.toUpperCase();
   if (first !== end || !STATE_CODES.has(code)) return null;
   const before = items[first - 1];
   if (before?.kind === 'comma') return code;
-  if (before && isWordLike(before) && !CODE_WORDS.has(text)) return code;
+  const capitals = items[first].raw === code;
+  if (before && isWordLike(before) && (capitals || !CODE_WORDS.has(text))) return code;
   return null;
 }
 
@@ -244,6 +262,7 @@ export function parseSearch(text: string): ParsedSearch {
   return {
     name: buildName(text),
     typed: buildTyped(items, wholeState),
+    full: buildTyped(items, true),
     state,
     wholeState,
     request,
