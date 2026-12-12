@@ -1,0 +1,357 @@
+import type { Trail } from '@/types/trail';
+
+type Reply = { data: unknown; error: unknown };
+type Args = Record<string, unknown>;
+const mockRpc = jest.fn<Promise<Reply>, [string, Args]>();
+jest.mock('@/lib/supabase', () => ({
+  supabase: {
+    rpc: (fn: string, args: Args) => {
+      const reply = mockRpc(fn, args);
+      return Object.assign(reply, { abortSignal: () => reply });
+    },
+  },
+}));
+const mockSearchCatalog = jest.fn();
+jest.mock('@/lib/catalogRemote', () => ({ searchCatalog: (...args: unknown[]) => mockSearchCatalog(...args) }));
+
+import { runSearch, trailsNear, type SearchOptions, type SearchResult } from '@/lib/trailSearch';
+
+const DENVER: [number, number] = [-104.99, 39.74];
+const ok = (data: unknown): Reply => ({ data, error: null });
+const bad = (error: unknown): Reply => ({ data: null, error });
+const SERVER_ERROR = bad({ code: '57014', message: 'canceling statement due to statement timeout' });
+const MISSING = bad({ code: 'PGRST202', message: 'Could not find the function' });
+const OFFLINE = bad({ code: '', message: 'TypeError: Network request failed' });
+
+const row = (id: string, over: Args = {}) => ({
+  id, name: `Trail ${id}`, region: 'Golden, CO', tag: null, well_known: false, lon: null, lat: null, away_m: 1000, ...over,
+});
+const town = (name: string, state: string, point = DENVER, country = 'US') => ({
+  geometry: { coordinates: point },
+  properties: { mapbox_id: `${name}-${state}`, name, context: { region: { region_code: state }, country: { country_code: country } } },
+});
+const userTrail = (id: string, name: string, source: Trail['source'] = 'user'): Trail => ({
+  id, name, region: 'Golden, CO', distance_km: null, elevation_gain_m: null, peak_elevation_m: null,
+  path: { type: 'LineString', coordinates: [] }, elevation_profile: [], avg_moving_time_seconds: null,
+  created_at: '', updated_at: '', source,
+});
+
+interface World {
+  known?: Reply; rest?: Reply; names?: Reply | ((args: Args) => Reply); places?: Reply | ((args: Args) => Reply);
+}
+function server({ known = ok([]), rest = ok([]), names = ok([]), places = ok([]) }: World = {}) {
+  mockRpc.mockImplementation(async (fn, args) => {
+    if (fn === 'trails_by_place') return args.known === true ? known : rest;
+    const reply = fn === 'search_trails' ? names : places;
+    return typeof reply === 'function' ? reply(args) : reply;
+  });
+}
+const mockFetch = jest.fn();
+const mapbox = (...features: unknown[]) => mockFetch.mockResolvedValue({ ok: true, json: async () => ({ features }) });
+const mapboxQuery = (call = 0) => new URL(mockFetch.mock.calls[call][0] as string).searchParams;
+const calls = (fn: string) => mockRpc.mock.calls.filter(([name]) => name === fn).map(([, args]) => args);
+const search = (text: string, options: Partial<SearchOptions> = {}) => runSearch(text, { near: null, trails: [], ...options });
+const ids = (list: { id: string }[]) => list.map((t) => t.id);
+const everyId = (r: SearchResult) => [...ids(r.yours), ...(r.best ? [r.best.id] : []), ...ids(r.known), ...ids(r.more), ...ids(r.named)];
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  process.env.EXPO_PUBLIC_MAPBOX_TOKEN = 'pk.test';
+  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  mapbox();
+  server();
+  mockSearchCatalog.mockResolvedValue([]);
+});
+
+describe('a place', () => {
+  it('Denver: well known, then the rest, no trail twice', async () => {
+    mapbox(town('Denver', 'CO'), town('Denver', 'PA', [-76.1, 40.2]));
+    server({
+      known: ok([row('k1', { well_known: true })]),
+      rest: ok([row('k1', { well_known: true }), row('m1')]),
+      names: ok([row('m1'), row('n1', { name: 'Denver Fork' })]),
+    });
+    const r = await search('Denver');
+    expect(r.status).toBe('ready');
+    expect(r.place?.label).toBe('Denver, CO');
+    expect(r.also.map((p) => p.label)).toEqual(['Denver, PA']);
+    expect([ids(r.known), ids(r.more), ids(r.named)]).toEqual([['k1'], ['m1'], ['n1']]);
+    expect(new Set(everyId(r)).size).toBe(everyId(r).length);
+    const base = { lon: DENVER[0], lat: DENVER[1], radius_m: 96561, st: null, feature: null, effort: null, shape: null, lim: 50 };
+    expect(calls('trails_by_place')).toEqual([{ ...base, known: true }, { ...base, known: null }]);
+    expect(r.notes).toEqual([]);
+  });
+
+  it('asks Mapbox once, without a country, with a rounded location', async () => {
+    await search('Denver', { near: [-104.98765, 39.71234] });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const q = mapboxQuery();
+    expect([q.get('q'), q.get('types'), q.get('limit'), q.get('proximity'), q.get('country')]).toEqual(['denver', 'place,locality', '5', '-104.99,39.71', null]);
+  });
+
+  it('stone mountain: the trail first, and the town', async () => {
+    mapbox(town('Stone Mountain', 'GA', [-84.17, 33.81]));
+    server({ names: ok([row('loop', { name: 'Stone Mountain Loop' }), row('sm', { name: 'Stone Mountain Trail' })]) });
+    const r = await search('stone mountain');
+    expect(r.best?.id).toBe('sm');
+    expect(r.place?.label).toBe('Stone Mountain, GA');
+    expect(ids(r.named)).toEqual(['loop']);
+  });
+
+  it('a name and a state: names are searched with and without it', async () => {
+    mapbox(town('Boulder', 'CO'));
+    server({ names: (args) => ok(args.st === 'CO' ? [row('a'), row('b')] : [row('a')]) });
+    const r = await search('Boulder, CO');
+    expect(calls('search_trails').map((a) => [a.q, a.st])).toEqual([['boulder co', null], ['boulder', 'CO']]);
+    expect(r.place?.state).toBe('CO');
+    expect(ids(r.named)).toEqual(['a', 'b']);
+  });
+
+  it('finds a park typed with its state', async () => {
+    server({ places: (args) => ok(args.q === 'zion' ? [{ id: 'Q1', name: 'Zion National Park', state: 'UT', lon: -113, lat: 37.3, languages: 60 }] : []) });
+    expect((await search('Zion, Utah')).place?.id).toBe('Q1');
+  });
+
+  it('a whole state goes by state, with the towns beside it', async () => {
+    mapbox(town('Colorado', 'TX'));
+    server({ known: ok([row('k', { away_m: null })]) });
+    const r = await search('Colorado');
+    expect([r.place?.id, ids(r.also), ids(r.known)]).toEqual(['state:CO', ['Colorado-TX'], ['k']]);
+    expect(calls('trails_by_place')[0]).toMatchObject({ st: 'CO', lon: null, lat: null });
+    expect(calls('search_trails')).toHaveLength(1);
+  });
+
+  it('a picked place skips place lookup', async () => {
+    const picked = { id: 'x', name: 'Denver', label: 'Denver, NC', kind: 'town' as const, state: 'NC', point: [-81, 35.5] as [number, number], languages: 0 };
+    const r = await search('waterfalls near Denv', { picked });
+    expect(r.place).toBe(picked);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(calls('find_places')).toEqual([]);
+    expect(calls('trails_by_place')[0]).toMatchObject({ lon: -81, lat: 35.5, feature: 'waterfall' });
+  });
+
+  it('In town and the chips change both calls; chips win over typed filters', async () => {
+    mapbox(town('Denver', 'CO'));
+    const r = await search('easy waterfalls near Denver', { inTown: true, filters: { feature: 'lake' } });
+    for (const args of calls('trails_by_place')) expect(args).toMatchObject({ radius_m: 8047, feature: 'lake', effort: 'easier' });
+    expect(r.notes).toEqual(['No easier lake trails within 5 miles.']);
+  });
+
+  it('nothing near a place says so', async () => {
+    mapbox(town('Denver', 'CO'));
+    expect((await search('Denver')).notes).toEqual(['No trails in Apex within 60 miles of Denver, CO yet.']);
+  });
+
+  it('under 3 letters never asks the database for names', async () => {
+    await search('la');
+    expect(mockRpc).not.toHaveBeenCalled();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('blank text asks for nothing', async () => {
+    expect((await search('  ')).status).toBe('ready');
+    expect(mockRpc).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('a request', () => {
+  it('looks up its place, and leaves name matches out', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ rest: ok([row('m')]), names: ok([row('n')]) });
+    const r = await search('waterfalls within 20 miles of Denver');
+    expect(mapboxQuery().get('q')).toBe('denver');
+    expect(calls('find_places').map((a) => a.q)).toEqual(['waterfalls within 20 miles of denver', 'denver']);
+    expect([ids(r.more), r.named]).toEqual([['m'], []]);
+    expect(calls('trails_by_place').map((a) => a.radius_m)).toEqual([96561, 32187]);
+  });
+
+  it('shows name matches when its place is not found', async () => {
+    server({ names: ok([row('n')]) });
+    const r = await search('waterfalls near Nowhereville');
+    expect([r.place, ids(r.named), r.status]).toEqual([null, ['n'], 'ready']);
+  });
+
+  it('a trail with that exact name wins: Steep Ravine', async () => {
+    mapbox(town('Ravine', 'PA'));
+    server({ names: ok([row('s', { name: 'Steep Ravine Trail' }), row('o')]) });
+    const r = await search('Steep Ravine');
+    expect([r.best?.id, r.place, ids(r.named)]).toEqual(['s', null, ['o']]);
+    expect(calls('trails_by_place')).toEqual([]);
+  });
+
+  it('a trail with that exact name wins: Dog Mountain', async () => {
+    mapbox(town('Mountain', 'WI'));
+    server({ names: (args) => ok(args.q === 'Dog Mountain' ? [row('d', { name: 'Dog Mountain Trail' })] : [row('other')]) });
+    const r = await search('Dog Mountain');
+    expect([r.best?.id, r.place, r.named, r.notes]).toEqual(['d', null, [], []]);
+  });
+
+  it('dog friendly hikes Denver: Denver, and the note', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ rest: ok([row('m')]) });
+    const r = await search('dog friendly hikes Denver');
+    expect([r.place?.label, ids(r.more)]).toEqual(['Denver, CO', ['m']]);
+    expect(r.notes).toEqual(['Apex doesn’t know which trails allow dogs yet.']);
+  });
+
+  it('the other notes', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ rest: ok([row('m')]) });
+    expect((await search('kid friendly shaded parking Denver')).notes).toEqual([
+      'Apex doesn’t know which trails suit kids yet.',
+      'Apex doesn’t know which trails have shade yet.',
+      'Apex doesn’t have parking details yet.',
+    ]);
+  });
+});
+
+describe('near me', () => {
+  it('needs a location, and asks nobody', async () => {
+    const r = await search('waterfalls near me');
+    expect([r.status, r.nearMe]).toEqual(['needs-location', true]);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it('no match says so, and only trails_by_place is called', async () => {
+    const r = await search('waterfalls near me', { near: DENVER });
+    expect([r.status, r.notes]).toEqual(['ready', ['No waterfall trails within 60 miles.']]);
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(mockRpc.mock.calls.every(([fn]) => fn === 'trails_by_place')).toBe(true);
+  });
+
+  it('far from every trail', async () => {
+    expect((await search('near me', { near: DENVER })).notes).toEqual(['No trails in Apex within 60 miles of you yet.']);
+  });
+
+  it('filler words alone mean near me', async () => {
+    server({ rest: ok([row('m')]) });
+    const r = await search('hikes', { near: DENVER });
+    expect([r.nearMe, ids(r.more)]).toEqual([true, ['m']]);
+    expect(calls('search_trails')).toEqual([]);
+  });
+
+  it('fails when the server lacks the function', async () => {
+    server({ known: MISSING, rest: MISSING });
+    expect((await search('near me', { near: DENVER })).status).toBe('failed');
+  });
+
+  it('offline', async () => {
+    server({ known: OFFLINE, rest: OFFLINE });
+    expect((await search('near me', { near: DENVER })).status).toBe('offline');
+  });
+});
+
+describe('outside the US', () => {
+  it('Banff: named matches and the note', async () => {
+    mapbox(town('Banff', 'AB', [-115.5, 51.2], 'CA'));
+    server({ names: ok([row('n')]) });
+    const r = await search('Banff');
+    expect([r.place, ids(r.named), r.notes]).toEqual([null, ['n'], ['Apex covers US trails for now.']]);
+  });
+});
+
+describe('when something fails', () => {
+  it('Mapbox down: names still show', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Network request failed'));
+    server({ names: ok([row('n')]) });
+    const r = await search('Denver');
+    expect([r.status, ids(r.named)]).toEqual(['ready', ['n']]);
+  });
+
+  it('Mapbox down and no names: failed, not "nothing found"', async () => {
+    mockFetch.mockResolvedValue({ ok: false, json: async () => ({}) });
+    expect((await search('Denver')).status).toBe('failed');
+  });
+
+  it('functions not there yet: the old search, untagged', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ known: MISSING, rest: MISSING, names: MISSING, places: MISSING });
+    mockSearchCatalog.mockResolvedValue([{ id: 'c', name: 'Old', region: 'Golden, CO', distance_km: 4, elevation_gain_m: 9, away_m: 12 }]);
+    const r = await search('Denver');
+    expect(r.status).toBe('ready');
+    expect(r.place?.label).toBe('Denver, CO');
+    expect([r.known, r.more, r.notes]).toEqual([[], [], []]);
+    expect(r.named).toEqual([{ id: 'c', name: 'Old', region: 'Golden, CO', tag: null, wellKnown: false, point: null, awayM: null }]);
+    expect(mockSearchCatalog).toHaveBeenCalledWith('denver', null);
+  });
+
+  it('another database error: failed', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ known: SERVER_ERROR, rest: SERVER_ERROR, names: SERVER_ERROR, places: SERVER_ERROR });
+    expect((await search('Denver')).status).toBe('failed');
+  });
+
+  it('no connection: offline, with trails saved on the phone', async () => {
+    mockFetch.mockRejectedValue(new TypeError('Network request failed'));
+    server({ known: OFFLINE, rest: OFFLINE, names: OFFLINE, places: OFFLINE });
+    const r = await search('golden', { trails: [userTrail('mine', 'Golden Gate'), userTrail('saved', 'Golden Loop', 'catalog')] });
+    expect([r.status, ids(r.yours), ids(r.named)]).toEqual(['offline', ['mine'], ['saved']]);
+  });
+
+  it('trails_by_place down: the names stay, with no "none here" note', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ known: SERVER_ERROR, rest: SERVER_ERROR, names: ok([row('n')]) });
+    for (const text of ['Denver', 'waterfalls near Denver']) {
+      const r = await search(text);
+      expect([r.status, ids(r.named), r.notes]).toEqual(['ready', ['n'], []]);
+    }
+  });
+
+  it('one of its two calls down: the other stays', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ known: SERVER_ERROR, rest: ok([row('m')]) });
+    const r = await search('Denver');
+    expect([r.status, ids(r.more)]).toEqual(['ready', ['m']]);
+  });
+
+  it('a request with an empty area is an answer even if names failed', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ names: SERVER_ERROR });
+    const r = await search('waterfalls near Denver');
+    expect([r.status, r.notes]).toEqual(['ready', ['No waterfall trails within 60 miles.']]);
+  });
+
+  it('bad rows are skipped', async () => {
+    mapbox(town('Denver', 'CO'));
+    server({ known: ok([null, { id: 3 }]), rest: ok('nonsense'), names: ok([{ name: 'x' }, row('n')]), places: ok([null]) });
+    const r = await search('Denver');
+    expect([r.status, ids(r.named)]).toEqual(['ready', ['n']]);
+  });
+
+  it('an aborted search rejects', async () => {
+    const before = new AbortController();
+    before.abort();
+    await expect(search('Denver', { signal: before.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(mockRpc).not.toHaveBeenCalled();
+
+    const during = new AbortController();
+    mockFetch.mockImplementation(async () => {
+      during.abort();
+      throw Object.assign(new Error('Aborted'), { name: 'AbortError' });
+    });
+    await expect(search('Denver', { signal: during.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('yours', () => {
+  it('trails you or people you follow added are in yours and nowhere else', async () => {
+    mapbox(town('Golden', 'CO'));
+    server({ known: ok([row('mine')]), rest: ok([row('mine'), row('m')]), names: ok([row('mine')]) });
+    const r = await search('Golden', { trails: [userTrail('mine', 'Ridge'), userTrail('cat', 'Golden Cat', 'catalog')] });
+    expect([ids(r.yours), everyId(r)]).toEqual([['mine'], ['mine', 'm']]);
+  });
+});
+
+describe('trailsNear', () => {
+  it('gives well-known trails near a point', async () => {
+    server({ known: ok(Array.from({ length: 12 }, (_, i) => row(`k${i}`, { well_known: true }))) });
+    expect(await trailsNear(DENVER, { known: true, limit: 8 })).toHaveLength(8);
+    expect(calls('trails_by_place')[0]).toMatchObject({ lon: DENVER[0], lat: DENVER[1], known: true });
+  });
+  it('gives nothing when the server cannot answer', async () => {
+    server({ rest: MISSING });
+    expect(await trailsNear(DENVER)).toEqual([]);
+  });
+});
