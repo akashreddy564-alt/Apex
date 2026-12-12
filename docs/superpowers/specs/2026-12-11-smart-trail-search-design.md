@@ -165,7 +165,7 @@ The 23 curated trails were picked by hand and always count as well known, even w
 **Climbing routes.** A trail looks like one when any of these holds:
 
 - Its name says so: climb, climber, climbing, couloir, scramble, mountaineering, boot path, winter route, glacier route, "route #", or ending in "approach" or "traverse".
-- It follows paths graded alpine for 100 m or more. Only the part within 10 m of a graded path counts. With 25 m, trails that merely cross or leave one reached 100 m (Yonah Mountain did); with 10 m, crossings stay at 75 m or less and real overlaps start at 134 m.
+- It follows paths graded alpine for 100 m or more. Only the part within 10 m of a graded path counts. With 25 m, trails that merely cross or leave one reached 100 m (Yonah Mountain did); with 10 m, crossings stay at 75 m or less and real overlaps start at 134 m. Those two figures come from the 8,761 trails of the test areas, not the whole collection.
 - It gains 300 m or more per km of its line (of its listed distance, if it has no line).
 - It is 400 m or more higher or lower than it was exactly 1 km back. That is checked at every point of its elevation profile, and the elevation 1 km back is read between the two points around it, since long lines have points far apart.
 

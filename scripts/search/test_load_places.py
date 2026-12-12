@@ -151,7 +151,8 @@ class LoadPlaces(unittest.TestCase):
         return dict(self.db.execute("select id, grade from apex_private.graded_lines").fetchall())
 
     def everything(self):
-        return self.places(), self.points(), self.grades()
+        lines = self.db.execute("select id, st_astext(line::geometry) from apex_private.graded_lines order by id").fetchall()
+        return self.places(), self.points(), self.grades(), lines
 
     def test_graded_lines_load_and_change(self):
         self.ok()
@@ -170,12 +171,33 @@ class LoadPlaces(unittest.TestCase):
 
     def test_twice_is_the_same(self):
         self.ok()
-        both = (self.places(), self.points())
+        first = self.everything()
         scores = self.db.execute("select * from apex_private.trail_search order by trail_id").fetchall()
         self.assertGreater(len(scores), 0)
         self.ok()
-        self.assertEqual((self.places(), self.points()), both)
+        self.assertEqual(self.everything(), first)
         self.assertEqual(self.db.execute("select * from apex_private.trail_search order by trail_id").fetchall(), scores)
+
+    def test_a_state_that_fails_is_named_and_the_others_are_scored(self):
+        for state in ("AA", "BB", "CC"):
+            self.db.execute("insert into public.trails (name, region, state, distance_km, trailhead) "
+                            "values ('Loader Test', 'Here', %s, 2, st_point(-30, 0, 4326))", (state,))
+        self.addCleanup(self.db.execute, "delete from public.trails where name = 'Loader Test'")
+        self.db.execute("create function public.fail_bb() returns trigger language plpgsql as "
+                        "$$ begin raise exception 'TopologyException: made up'; end $$")
+        self.addCleanup(self.db.execute, "drop function public.fail_bb() cascade")
+        self.db.execute("create trigger fail_bb before insert on apex_private.trail_search "
+                        "for each row when (new.state = 'BB') execute function public.fail_bb()")
+        r = self.load()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("BB: TopologyException: made up", r.stderr)
+        self.assertIn("Not scored: BB.", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+        self.assertNotIn("dbname", r.stdout + r.stderr)
+        self.assertIn("well known:", r.stdout)
+        scored = {s for (s,) in self.db.execute("select distinct state from apex_private.trail_search").fetchall()}
+        self.assertEqual(scored & {"AA", "BB", "CC"}, {"AA", "CC"})
+        self.assertEqual(self.grades().keys(), {"osm/11", "osm/12", "osm/13"})
 
     def test_rows_gone_from_the_files_go(self):
         self.ok()

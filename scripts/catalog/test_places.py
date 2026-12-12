@@ -308,6 +308,14 @@ class Waterfalls(unittest.TestCase):
             self.node(5, None, amenity="fountain"), self.node(6, "Real Falls")]})
         self.assertEqual([r["id"] for r in rows], ["osm/6"])
 
+    def test_broken_elements_are_skipped(self):
+        good = self.node(1, "Real Falls")
+        bad = [None, 7, "node", [good], {k: v for k, v in good.items() if k != "id"}, {**good, "id": None},
+               {**good, "tags": ["name"]}, {**good, "tags": {"name": 5}}, {**good, "lat": True}, {**good, "lon": "-83"},
+               {**good, "lat": 95}, {**good, "lat": float("nan")}]
+        bad = [{**e, "id": 100 + i} if isinstance(e, dict) and e.get("id") else e for i, e in enumerate(bad)]
+        self.assertEqual([r["id"] for r in self.run_files({"elements": bad + [good]})], ["osm/1"])
+
     def test_a_partial_answer_is_rejected(self):
         with self.assertRaises(SystemExit) as cm:
             self.run_files({"remark": "runtime error: Query timed out", "elements": [self.node(1)]})
@@ -350,10 +358,15 @@ class Grades(unittest.TestCase):
     def test_bad_geometry_is_skipped(self):
         good = {"lat": 40, "lon": -105}
         bad = [None, [], [good], [good, good], [good, None], [good, {"lat": 41}], [good, {"lat": "41", "lon": -105}],
-               [good, {"lat": 95, "lon": -105}], [good, {"lat": 41, "lon": -190}], [good, {"lat": float("nan"), "lon": -105}]]
+               [good, {"lat": 95, "lon": -105}], [good, {"lat": True, "lon": -105}], 7, "line", {"lat": 1, "lon": 2}, [good, {"lat": 41, "lon": -190}], [good, {"lat": float("nan"), "lon": -105}]]
         elements = [{**way(i), "geometry": g} for i, g in enumerate(bad)]
         elements.append({k: v for k, v in way(90).items() if k != "geometry"})
         self.assertEqual([r["id"] for r in self.run_files({"elements": elements + [way(99)]})], ["osm/99"])
+
+    def test_broken_elements_are_skipped(self):
+        no_id = {k: v for k, v in way(1).items() if k != "id"}
+        self.assertEqual([r["id"] for r in self.run_files({"elements": [
+            None, 7, "way", [way(1)], no_id, {**way(1), "id": None}, {**way(2), "tags": ["sac_scale"]}, way(99)]})], ["osm/99"])
 
     def test_a_partial_answer_is_rejected(self):
         with self.assertRaises(SystemExit) as e:

@@ -11,7 +11,8 @@ prints it. Migration 050 must be applied first. The place and grade tables end
 up holding what the files hold: rows upsert by id and rows no longer in the files
 go, all in one transaction, so a rerun gives the same result. A file that is
 missing, or has under half the rows already loaded from it, stops the run before
-anything changes. Trails themselves are never edited.
+anything changes. Trails themselves are never edited. If scoring a state fails, the others
+are still scored, and the run ends with an error naming the states to rerun.
 """
 
 import json
@@ -91,6 +92,21 @@ def upsert(conn, sql, rows):
         conn.execute(sql, ("[" + ",".join(rows[i: i + BATCH]) + "]",))
 
 
+def score(conn, state):
+    """How many trails it scored, or None when the state failed and kept its old scores."""
+    try:
+        n = conn.execute("select apex_private.rebuild_trail_search(%s)", (state,)).fetchone()[0]
+        conn.commit()
+        return n
+    except psycopg.Error as e:
+        if conn.closed:  # that message can name the server, and no other state can be scored
+            raise SystemExit(f"The connection was lost while scoring {state}. Places are loaded; "
+                             "run the same command again to score every state.") from None
+        conn.rollback()
+        print(f"{state}: {e.diag.message_primary or type(e).__name__}", file=sys.stderr, flush=True)
+        return None
+
+
 def connect(url):
     """psycopg's errors can quote the connection string, password and all, so none is shown."""
     try:
@@ -135,14 +151,20 @@ def main():
         print(f"{len(qids)} places, {len(gnis) + len(osm)} features, {len(ways)} graded paths; removed {gone} no longer in the files", flush=True)
         states = [s for (s,) in conn.execute(STATES).fetchall() if s]
         conn.commit()
+        failed = []
         for state in states:
-            n = conn.execute("select apex_private.rebuild_trail_search(%s)", (state,)).fetchone()[0]
-            conn.commit()
-            print(f"scored {state}: {n}", flush=True)
+            n = score(conn, state)
+            if n is None:
+                failed.append(state)
+            else:
+                print(f"scored {state}: {n}", flush=True)
         conn.execute("analyze apex_private.trail_search")
         counts = conn.execute(COUNTS).fetchall()
         conn.commit()
     print("well known: " + ", ".join(f"{state} {known} of {n}" for state, known, n in counts))
+    if failed:
+        sys.exit(f"Not scored: {', '.join(failed)}. These keep the scores they had. Once the cause above is fixed, run "
+                 "this again, or for one state: select apex_private.rebuild_trail_search('XX');")
 
 
 if __name__ == "__main__":

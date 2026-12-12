@@ -155,11 +155,12 @@ $$;
 insert into apex_private.notable_places (qid, name, kind, state, point, languages)
 select 'g' || n, 'Bilby', 'park', 'VV', st_point(-30, n, 4326), 39 from generate_series(11, 20) n;
 select pg_temp.trail(100 + n, name, n, 5, gain, 'VV') from (values (11, 'Graded 4 For 150 m', 400), (12, 'Graded 4 For 60 m', 400),
-  (13, 'Graded 4 Crossed', 400), (14, 'Graded 4 In Two Ways', 400), (15, 'Graded 4 Next Door', 400), 
-  (16, 'Graded 4 For 60 m, Steep', 1600)) v(n, name, gain) \g /dev/null
+  (13, 'Graded 4 Crossed', 400), (14, 'Graded 4 In Two Ways', 400), (15, 'Graded 4 Next Door', 400),
+  (17, 'Graded 4 Mapped Twice', 400), (16, 'Graded 4 For 60 m, Steep', 1600)) v(n, name, gain) \g /dev/null
 select pg_temp.trail(120, 'Graded 4 Curated', 20, 5, 400, null, 'Seaville, VV') \g /dev/null
 select pg_temp.graded('osm/t' || n, grade, lat, a, b, off) from (values (1, 4, 11, 1000, 1150, 0), (2, 5, 12, 1000, 1060, 0),
   (4, 4, 14, 1000, 1060, 0), (5, 6, 14, 3000, 3060, 0), (6, 4, 15, 1000, 2000, 20), (7, 4, 16, 1000, 1060, 0),
+  (8, 4, 17, 1000, 1060, 0), (9, 5, 17, 1010, 1070, 0),
   (12, 4, 20, 0, 5000, 0)) v(n, grade, lat, a, b, off) \g /dev/null
 -- One that meets its trail at a shallow angle, 1 in 3: 63 m of it is within 10 m.
 insert into apex_private.graded_lines (id, grade, line) values ('osm/t3', 4, st_setsrid(st_makeline(
@@ -177,6 +178,7 @@ insert into results (step, ok) values
   ('grade 4 over 100 m: a climb', (select not well_known and base_score > 4 from v where name = 'Graded 4 For 150 m')),
   ('grade 4, 60 m from each of two ways: a climb', (select not well_known from v where name = 'Graded 4 In Two Ways')),
   ('grade 4 over 60 m: not a climb', (select well_known from v where name = 'Graded 4 For 60 m')),
+  ('two graded ways over the same 70 m count once', (select well_known from v where name = 'Graded 4 Mapped Twice')),
   ('crossing a graded path: not a climb', (select well_known from v where name = 'Graded 4 Crossed')),
   ('a graded path 20 m to the side: not a climb', (select well_known from v where name = 'Graded 4 Next Door')),
   ('too little of a grade leaves the steepness rule', (select not well_known from v where name = 'Graded 4 For 60 m, Steep')),

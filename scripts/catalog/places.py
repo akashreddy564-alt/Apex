@@ -464,19 +464,38 @@ def run_notable(out, cache, features, only_tile):
 
 # ---- OpenStreetMap waterfalls and path grades (saved Overpass JSON; no network) ---------------
 
+def _tags(element, kind):
+    """The tags of an OSM element of this kind with an id, or None for anything else."""
+    if not isinstance(element, dict) or element.get("type") != kind or type(element.get("id")) is not int:
+        return None
+    tags = element.get("tags") or {}
+    return tags if isinstance(tags, dict) else None
+
+
+def _lon_lat(point):
+    """[lon, lat] of an object that has both as real numbers on the globe, or None."""
+    if not isinstance(point, dict):
+        return None
+    lon, lat = point.get("lon"), point.get("lat")
+    # type() because a JSON true counts as a number to isinstance; a NaN fails the range test.
+    if type(lon) not in (int, float) or type(lat) not in (int, float):
+        return None
+    return [lon, lat] if -180 <= lon <= 180 and -90 <= lat <= 90 else None
+
+
 NOT_A_WATERFALL = re.compile(r"golf|water wheel|fountain", re.I)
 
 
 def waterfall(element):
     """A features-shaped row for an OSM waterfall node, or None for man-made lookalikes."""
-    if element.get("type") != "node" or "lat" not in element or "lon" not in element:
+    tags, at = _tags(element, "node"), _lon_lat(element)
+    if tags is None or at is None:
         return None
-    tags = element.get("tags") or {}
     name = tags.get("name", "")
-    if "man_made" in tags or tags.get("amenity") == "fountain" or NOT_A_WATERFALL.search(name):
+    if not isinstance(name, str) or "man_made" in tags or tags.get("amenity") == "fountain" or NOT_A_WATERFALL.search(name):
         return None
     return {"id": "osm/%s" % element["id"], "name": name, "kind": "waterfall", "state": None,
-            "lon": element["lon"], "lat": element["lat"]}
+            "lon": at[0], "lat": at[1]}
 
 
 # sac_scale, the Swiss Alpine Club's path grades, as numbers. From 4 hands are needed;
@@ -486,18 +505,12 @@ GRADES = {"alpine_hiking": 4, "demanding_alpine_hiking": 5, "difficult_alpine_hi
 
 def graded(element):
     """{id, grade, line} for an OSM way graded 4 or harder, or None. One bad point drops the way."""
-    scale = (element.get("tags") or {}).get("sac_scale")
+    scale = (_tags(element, "way") or {}).get("sac_scale")
     grade = GRADES.get(scale) if isinstance(scale, str) else None
-    if element.get("type") != "way" or not grade:
+    if not grade or not isinstance(element.get("geometry"), list):
         return None
-    line = []
-    for p in element.get("geometry") or []:
-        lon, lat = (p.get("lon"), p.get("lat")) if isinstance(p, dict) else (None, None)
-        # A NaN fails the range test too.
-        if not all(isinstance(v, (int, float)) for v in (lon, lat)) or not (-180 <= lon <= 180 and -90 <= lat <= 90):
-            return None
-        line.append([lon, lat])
-    if len({tuple(p) for p in line}) < 2:
+    line = [_lon_lat(p) for p in element["geometry"]]
+    if None in line or len({tuple(p) for p in line}) < 2:
         return None
     return {"id": "osm/%s" % element["id"], "grade": grade, "line": line}
 

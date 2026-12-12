@@ -117,7 +117,7 @@ as $$
     or coalesce((
       select st_length(st_intersection($4::geometry, st_union(st_buffer(g.line, 10)::geometry))::geography) >= 100
       from apex_private.graded_lines g
-      where st_dwithin(g.line, $4, 10)
+      where g.grade >= 4 and st_dwithin(g.line, $4, 10)
     ), false)
     or coalesce($2 / nullif(coalesce(st_length($4) / 1000, $3), 0) >= 300, false)
     or coalesce((
