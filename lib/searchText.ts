@@ -14,6 +14,11 @@ export interface SearchRequest {
   place: string | null;
   nearMe: boolean;
   radiusM: number | null;
+  /**
+   * The area was stated: a connecting word ("near Denver"), "near me" or a
+   * distance. Without one ("Lake Trail", "Twin Lakes") the words may be a name.
+   */
+  explicit: boolean;
   filters: Filters;
 }
 
@@ -232,7 +237,8 @@ function buildRequest(items: Item[], state: string | null): SearchRequest | null
 
   const words = items.filter((item) => item.kind === 'word').map((item) => item.text);
   const place = here || words.length === 0 ? null : words.join(' ');
-  return { place, nearMe: here || (place === null && state === null), radiusM, filters };
+  const explicit = here || radiusM !== null || items.some((item) => item.kind === 'filler' && CONNECTORS.has(item.text));
+  return { place, nearMe: here || (place === null && state === null), radiusM, explicit, filters };
 }
 
 /** What is left to try as a name: no unsupported phrases, no commas, no filler at either end. */

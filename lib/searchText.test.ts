@@ -93,7 +93,7 @@ describe('states', () => {
     const s = parseSearch('waterfalls in Colorado');
     assert.equal(s.state, 'CO');
     assert.equal(s.wholeState, false);
-    assert.deepEqual(s.request, { place: null, nearMe: false, radiusM: null, filters: { feature: 'waterfall' } });
+    assert.deepEqual(s.request, { place: null, nearMe: false, radiusM: null, explicit: true, filters: { feature: 'waterfall' } });
   });
   it('a place name with a state keeps both', () => {
     const s = parseSearch('Twin Falls, Idaho');
@@ -106,19 +106,19 @@ describe('states', () => {
 describe('request words', () => {
   it('waterfalls near me', () => {
     const s = parseSearch('waterfalls near me');
-    assert.deepEqual(s.request, { place: null, nearMe: true, radiusM: null, filters: { feature: 'waterfall' } });
+    assert.deepEqual(s.request, { place: null, nearMe: true, radiusM: null, explicit: true, filters: { feature: 'waterfall' } });
     assert.equal(s.state, null);
   });
   it('near me wins over a place', () => {
     const s = parseSearch('waterfalls near Denver near me');
-    assert.deepEqual(s.request, { place: null, nearMe: true, radiusM: null, filters: { feature: 'waterfall' } });
+    assert.deepEqual(s.request, { place: null, nearMe: true, radiusM: null, explicit: true, filters: { feature: 'waterfall' } });
   });
   it('words before the connector are the request, words after are the place', () => {
     assert.deepEqual(parseSearch('easy hikes near Atlanta').request, {
-      place: 'atlanta', nearMe: false, radiusM: null, filters: { effort: 'easier' },
+      place: 'atlanta', nearMe: false, radiusM: null, explicit: true, filters: { effort: 'easier' },
     });
     assert.deepEqual(parseSearch('loop trails near Seattle').request, {
-      place: 'seattle', nearMe: false, radiusM: null, filters: { shape: 'loop' },
+      place: 'seattle', nearMe: false, radiusM: null, explicit: true, filters: { shape: 'loop' },
     });
   });
   it('typed keeps the request words so the caller can try the whole text first', () => {
@@ -126,7 +126,7 @@ describe('request words', () => {
   });
   it('distance in miles, mi and km', () => {
     assert.deepEqual(parseSearch('waterfalls within 20 miles of Boulder').request, {
-      place: 'boulder', nearMe: false, radiusM: 32187, filters: { feature: 'waterfall' },
+      place: 'boulder', nearMe: false, radiusM: 32187, explicit: true, filters: { feature: 'waterfall' },
     });
     assert.equal(parseSearch('hikes within 20 mi of Boulder').request?.radiusM, 32187);
     assert.equal(parseSearch('hikes within 20 km of Boulder').request?.radiusM, 20000);
@@ -143,16 +143,16 @@ describe('request words', () => {
   });
   it('request words alone use the hiker location', () => {
     assert.deepEqual(parseSearch('easy waterfalls').request, {
-      place: null, nearMe: true, radiusM: null, filters: { feature: 'waterfall', effort: 'easier' },
+      place: null, nearMe: true, radiusM: null, explicit: false, filters: { feature: 'waterfall', effort: 'easier' },
     });
   });
   it('request words with no connecting word still leave the rest as the place', () => {
     const easy = parseSearch('easy Atlanta hikes');
     assert.equal(easy.typed, 'easy atlanta');
-    assert.deepEqual(easy.request, { place: 'atlanta', nearMe: false, radiusM: null, filters: { effort: 'easier' } });
+    assert.deepEqual(easy.request, { place: 'atlanta', nearMe: false, radiusM: null, explicit: false, filters: { effort: 'easier' } });
     const falls = parseSearch('waterfalls Denver');
     assert.equal(falls.typed, 'waterfalls denver');
-    assert.deepEqual(falls.request, { place: 'denver', nearMe: false, radiusM: null, filters: { feature: 'waterfall' } });
+    assert.deepEqual(falls.request, { place: 'denver', nearMe: false, radiusM: null, explicit: false, filters: { feature: 'waterfall' } });
   });
   it('word lists: effort, shape, features', () => {
     assert.equal(parseSearch('beginner trails near me').request?.filters.effort, 'easier');
@@ -166,10 +166,24 @@ describe('request words', () => {
   });
 });
 
+describe('explicit: the area was stated', () => {
+  it('true with a connecting word, a here-phrase or a distance', () => {
+    for (const text of ['waterfalls near Denver', 'easy hikes in Atlanta', 'lakes around Boulder', 'summits within Utah',
+      'waterfalls near me', 'nearby', 'lakes close by', 'easy hikes around me', 'hikes within 5 miles', 'easy within 10 mi of Boulder']) {
+      assert.equal(parseSearch(text).request?.explicit, true, text);
+    }
+  });
+  it('false when the words could be a name', () => {
+    for (const text of ['Lake Trail', 'Loop Trail', 'Summit', 'waterfalls', 'Twin Lakes', 'Short Hills', 'waterfalls Denver', 'waterfalls Colorado']) {
+      assert.equal(parseSearch(text).request?.explicit, false, text);
+    }
+  });
+});
+
 describe('singular feature words', () => {
   it('count as request words before a connector or near me', () => {
     assert.deepEqual(parseSearch('falls near Denver').request, {
-      place: 'denver', nearMe: false, radiusM: null, filters: { feature: 'waterfall' },
+      place: 'denver', nearMe: false, radiusM: null, explicit: true, filters: { feature: 'waterfall' },
     });
     assert.equal(parseSearch('lake near me').request?.filters.feature, 'lake');
     assert.equal(parseSearch('peak in Colorado').request?.filters.feature, 'summit');

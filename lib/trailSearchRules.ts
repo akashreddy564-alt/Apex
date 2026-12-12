@@ -84,11 +84,33 @@ function nameKey(name: string): string {
     .trim();
 }
 
-/** The first trail with exactly this name; "Mist" and "Mist Trail" are the same. */
-export function bestHit(name: string, hits: TrailHit[]): TrailHit | null {
+/** Trails with exactly this name; "Mist" and "Mist Trail" are the same. */
+function sameName(name: string, hits: TrailHit[]): TrailHit[] {
   const key = (text: string) => nameKey(text).replace(/ trail$/, '');
   const wanted = key(name);
-  return wanted === '' ? null : (hits.find((hit) => key(hit.name) === wanted) ?? null);
+  return wanted === '' ? [] : hits.filter((hit) => key(hit.name) === wanted);
+}
+
+/** The first trail with exactly this name. */
+export function bestHit(name: string, hits: TrailHit[]): TrailHit | null {
+  return sameName(name, hits)[0] ?? null;
+}
+
+const byDistance = (a: TrailHit, b: TrailHit) =>
+  a.awayM === b.awayM ? 0 : (a.awayM ?? Infinity) - (b.awayM ?? Infinity);
+
+/** Every trail with exactly this name, nearest first; those without a distance keep their order, last. */
+export function exactHits(name: string, hits: TrailHit[]): TrailHit[] {
+  return sameName(name, hits).sort(byDistance);
+}
+
+/** Hits within a radius of a point, nearest first. One without a point is left out. */
+export function nearestHits(hits: TrailHit[], from: [number, number], radiusM: number, max: number): TrailHit[] {
+  return hits
+    .flatMap((hit) => (hit.point ? [{ ...hit, awayM: distanceM(from, hit.point) }] : []))
+    .filter((hit) => hit.awayM <= radiusM)
+    .sort(byDistance)
+    .slice(0, max);
 }
 
 // --- What the text means ----------------------------------------------------

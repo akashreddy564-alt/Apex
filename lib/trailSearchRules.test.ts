@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import type { SearchPlace } from './searchPlaces.ts';
 import { parseSearch } from './searchText.ts';
 import {
-  arrange, awayLabel, bestHit, dedupeHits, emptyNote, fromPlace, meansNearMe, pickKnown, resolveSearch, statusOf, trailHits,
+  arrange, awayLabel, bestHit, dedupeHits, emptyNote, exactHits, fromPlace, meansNearMe, nearestHits, pickKnown, resolveSearch, statusOf, trailHits,
   type TrailHit,
 } from './trailSearchRules.ts';
 
@@ -82,6 +82,24 @@ describe('bestHit', () => {
     assert.equal(bestHit('Devils-Lake trail', hits)?.id, '2');
     assert.equal(bestHit('Devils', hits), null);
     assert.equal(bestHit('🏔', [hit('x', { name: '⛰' })]), null);
+  });
+});
+
+describe('exactHits', () => {
+  it('only that name, nearest first; the order given without distances', () => {
+    const lake = (id: string, awayM: number | null, name = 'Lake Trail') => hit(id, { name, awayM });
+    assert.deepEqual(ids(exactHits('Lake Trail', [lake('far', 900), lake('x', 1, 'Lake Trail Loop'), lake('?', null), lake('near', 20, 'Lake')])), ['near', 'far', '?']);
+    assert.deepEqual(ids(exactHits('Lake Trail', [lake('a', null), lake('b', null)])), ['a', 'b']);
+  });
+});
+
+describe('nearestHits', () => {
+  it('measures, sorts and cuts; skips hits with no point', () => {
+    const at = (id: string, miles: number) => hit(id, { point: north(miles) });
+    const found = nearestHits([at('b', 20), hit('none'), at('far', 61), at('a', 1)], north(0), 60 * MILE, 20);
+    assert.deepEqual(ids(found), ['a', 'b']);
+    assert.equal(awayLabel(found[0]!.awayM), '1.0 mi away');
+    assert.equal(nearestHits(Array.from({ length: 30 }, (_, i) => at(`${i}`, i)), north(0), 60 * MILE, 20).length, 20);
   });
 });
 
