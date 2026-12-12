@@ -70,6 +70,9 @@ export function useHere(): Here {
       return;
     }
 
+    // Tapped, so a position held back until now can show.
+    if (asked && position.current) setLate(false);
+
     const arrive = (found: Point, expected: boolean) => {
       const was = position.current;
       if (!was || distanceM(was, found) >= SAME_PLACE_M) position.current = found;
@@ -92,12 +95,13 @@ export function useHere(): Here {
     setFinding(false);
     setLost(position.current === null);
     void answer.then((slow) => {
-      if (slow && current()) arrive(slow, false);
+      if (slow && current()) arrive(slow, asked || justAllowed);
     });
   }, []);
 
   const recheck = useCallback(() => {
-    if (!asking.current) void look(false);
+    // The first look is already under way; a second would cut it short.
+    if (!asking.current && !opening.current) void look(false);
   }, [look]);
 
   useEffect(() => {

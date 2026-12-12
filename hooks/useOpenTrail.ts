@@ -2,7 +2,11 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { ensureTrail } from '@/lib/catalogRemote';
+import { within } from '@/lib/within';
 import { useTrailCache } from '@/stores/trailCache';
+
+/** After this a trail that hasn't arrived counts as not opening. */
+const FETCH_WAIT_MS = 10_000;
 
 export interface OpenTrail {
   open: (id: string) => void;
@@ -57,7 +61,7 @@ export function useOpenTrail(): OpenTrail {
       const run = {};
       fetching.current = run;
       setOpening(id);
-      void ensureTrail(id)
+      void within(FETCH_WAIT_MS, ensureTrail(id))
         .catch(() => null)
         .then((trail) => {
           if (fetching.current !== run) return;

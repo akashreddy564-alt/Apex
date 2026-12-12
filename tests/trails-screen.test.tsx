@@ -134,6 +134,17 @@ const comeBack = async (listen: jest.SpyInstance) => {
   await act(async () => listen.mock.calls.filter(([name]) => name === 'change').forEach(([, run]) => run('active')));
   await wait(20);
 };
+/** Held time, for waits too long to sit through. */
+const withClock = async (run: (pass: (ms: number) => Promise<void>) => Promise<void>) => {
+  jest.useFakeTimers();
+  try {
+    await run(async (ms) => {
+      for (const step of [ms, 5, 5]) await act(async () => void (await jest.advanceTimersByTimeAsync(step)));
+    });
+  } finally {
+    jest.useRealTimers();
+  }
+};
 const lastRun = () => mockRun.mock.calls.at(-1)!;
 
 beforeEach(() => {
@@ -232,6 +243,36 @@ describe('nothing typed', () => {
     mockPosition.mockResolvedValue(HERE);
     await press('Near me');
     expect(headers()).toContain('Well-known near you');
+  });
+
+  it('Near me shows a late position that was held back, even if a new one doesn’t come', async () => {
+    let arrive = (_: [number, number]) => {};
+    mockPermission = GRANTED;
+    mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
+    mockNear.mockResolvedValue([hit('k1')]);
+    await open();
+    await wait(1550);
+    await act(async () => arrive(HERE));
+    await wait(20);
+    expect(all()).toContain('23 popular trails');
+    await press('Near me');
+    expect(headers()).toContain('Well-known near you');
+  });
+
+  it('Near me still shows trails when the position takes over 10 seconds', async () => {
+    await open();
+    let arrive = (_: [number, number]) => {};
+    mockAnswer = GRANTED;
+    mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
+    mockNear.mockResolvedValue([hit('k1')]);
+    await withClock(async (pass) => {
+      await act(async () => void button('Near me').props.onPress({}));
+      await pass(10_100);
+      expect(all()).toContain('Couldn’t find your location. Try again.');
+      await act(async () => arrive(HERE));
+      await pass(20);
+      expect(headers()).toContain('Well-known near you');
+    });
   });
 
   it('a slow lookup near the hiker gives way to the 23 trails', async () => {
@@ -415,6 +456,26 @@ describe('rows', () => {
     await press('Trail m1, Morrison, CO, 14 mi away');
     expect(mockPush).not.toHaveBeenCalled();
     expect(all()).toContain('Couldn’t open this trail. Try again.');
+    // And can be tried again.
+    mockEnsure.mockResolvedValue({ id: 'm1' });
+    await press('Trail m1, Morrison, CO, 14 mi away');
+    expect(mockEnsure).toHaveBeenCalledTimes(2);
+    expect(mockPush).toHaveBeenCalledWith('/trail/m1');
+    expect(all()).not.toContain('Couldn’t open this trail.');
+  });
+
+  it('a trail that hangs is given up after 10 seconds', async () => {
+    mockRun.mockResolvedValue(denver);
+    mockEnsure.mockImplementation(() => new Promise(() => {}));
+    await open();
+    await search('Denver');
+    await withClock(async (pass) => {
+      await act(async () => void button('Trail m1, Morrison, CO, 14 mi away').props.onPress({}));
+      await pass(9_000);
+      expect(all()).not.toContain('Couldn’t open this trail.');
+      await pass(1_100);
+      expect(all()).toContain('Couldn’t open this trail. Try again.');
+    });
   });
 });
 
@@ -735,6 +796,20 @@ it('tells a screen reader what arrived, once', async () => {
   await open();
   await search('Denver');
   expect(say.mock.calls.map(([words]) => words)).toEqual(['Denver, CO. 3 trails.']);
+});
+
+it('tells a screen reader how looking for the hiker ended', async () => {
+  const say = jest.spyOn(AccessibilityInfo, 'announceForAccessibilityWithOptions').mockImplementation(() => {});
+  mockPermission = GRANTED;
+  let arrive = (_: null) => {};
+  mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
+  mockRun.mockResolvedValue(result({ status: 'needs-location', nearMe: true }));
+  await open();
+  await press('Waterfalls near me');
+  await wait(1550);
+  await act(async () => arrive(null));
+  await wait(10);
+  expect(say.mock.calls.map(([words]) => words)).toEqual(['Finding your location', 'Couldn’t find your location. Try again.']);
 });
 
 it('keeps the search and the hiker’s position off the disk', async () => {

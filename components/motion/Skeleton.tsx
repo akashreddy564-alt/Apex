@@ -13,7 +13,7 @@ import Animated, {
 
 import { useColors } from '@/hooks/useColors';
 
-type Shape = 'row' | 'line' | 'card' | 'post';
+type Shape = 'row' | 'line' | 'card' | 'post' | 'tiles';
 
 function Block({ w, h, r = 8, color }: { w: number | `${number}%`; h: number; r?: number; color: string }) {
   return <View style={{ width: w, height: h, borderRadius: r, backgroundColor: color }} />;
@@ -36,6 +36,18 @@ function Item({ shape, color }: { shape: Shape; color: string }) {
       <View style={{ gap: 9, paddingVertical: 15 }}>
         <Block w="60%" h={14} color={color} />
         <Block w="42%" h={10} color={color} />
+      </View>
+    );
+  }
+  // Home's nearby trails: a row that runs off the edge.
+  if (shape === 'tiles') {
+    return (
+      <View style={{ flexDirection: 'row', gap: 10, overflow: 'hidden' }}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={{ flexShrink: 0 }}>
+            <Block w={168} h={161} r={16} color={color} />
+          </View>
+        ))}
       </View>
     );
   }

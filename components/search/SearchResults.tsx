@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { AccessibilityInfo } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 
 import { Skeleton } from '@/components/motion';
@@ -9,6 +8,7 @@ import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useTrailSearch } from '@/hooks/useTrailSearch';
 import { carryChips, chipFilters, NO_CHIPS, toggleChip, type Chips } from '@/lib/searchChips';
 import { describeResult } from '@/lib/searchLabels';
+import { say } from '@/lib/say';
 import type { SearchPlace } from '@/lib/searchPlaces';
 import type { SearchResult } from '@/lib/trailSearch';
 import { useRecentSearches } from '@/stores/recentSearchStore';
@@ -40,17 +40,21 @@ function settle(was: Shown, text: string, chips: Chips, result: SearchResult): S
   return { text, chips, place, heading: same ? was.heading : answered ? heading : null };
 }
 
-/** Says what arrived each time a search settles. Queued, so it doesn't cut off the keyboard's own speech. */
-function useSpokenResult(spoken: string, loading: boolean) {
+/** Says what arrived each time a search settles, then each change of the location note under it. */
+function useSpokenResult(spoken: string, note: string | null, loading: boolean) {
   const waiting = useRef(true);
+  const noted = useRef<string | null>(null);
   useEffect(() => {
     if (loading) {
       waiting.current = true;
-    } else if (waiting.current && spoken) {
-      waiting.current = false;
-      AccessibilityInfo.announceForAccessibilityWithOptions?.(spoken, { queue: true });
+      return;
     }
-  }, [spoken, loading]);
+    const words = waiting.current ? [spoken, note].filter(Boolean).join(' ') : note !== noted.current ? note : null;
+    noted.current = note;
+    if (!words) return;
+    waiting.current = false;
+    say(words);
+  }, [spoken, note, loading]);
 }
 
 interface SearchResultsProps {
@@ -79,7 +83,7 @@ export function SearchResults({ search, filters, here, opener, onSearch }: Searc
     : here.lost
       ? 'Couldn’t find your location. Try again.'
       : 'Allow location to see trails near you.';
-  useSpokenResult([view?.spoken, result?.status === 'needs-location' && locationNote].filter(Boolean).join(' '), loading);
+  useSpokenResult(view?.spoken ?? '', result?.status === 'needs-location' ? locationNote : null, loading);
 
   const reduceMotion = useReducedMotion();
   const dim = useAnimatedStyle(() => {

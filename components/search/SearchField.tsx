@@ -1,10 +1,36 @@
 import { Search, X } from 'lucide-react-native';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 
 import { useColors } from '@/hooks/useColors';
 import { QUERY_MAX } from '@/lib/searchLabels';
 import { fonts } from '@/theme/tokens';
+
+export const SEARCH_PROMPT = 'Search a city, park or trail';
+export const searchText = { maxFontSizeMultiplier: 1.4, style: { fontFamily: fonts.ui, fontSize: 16 } };
+
+/** The box and magnifier, here and on Home's search bar. */
+export function SearchBox({ children }: { children: ReactNode }) {
+  const c = useColors();
+  return (
+    <View
+      style={{
+        height: 48,
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: c.raised,
+        backgroundColor: c.surface,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        paddingLeft: 14,
+      }}
+    >
+      <Search size={18} strokeWidth={1.75} color={c.fgMuted} />
+      {children}
+    </View>
+  );
+}
 
 interface SearchFieldProps {
   field: RefObject<TextInput | null>;
@@ -17,33 +43,20 @@ export function SearchField({ field, value, onChangeText, onSubmit }: SearchFiel
   const c = useColors();
   return (
     <View style={{ paddingHorizontal: 14, paddingVertical: 12, backgroundColor: c.bg }}>
-      <View
-        style={{
-          height: 48,
-          borderRadius: 14,
-          borderWidth: 1,
-          borderColor: c.raised,
-          backgroundColor: c.surface,
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          paddingLeft: 14,
-        }}
-      >
-        <Search size={18} strokeWidth={1.75} color={c.fgMuted} />
+      <SearchBox>
         <TextInput
           ref={field}
           value={value}
           onChangeText={onChangeText}
           onSubmitEditing={onSubmit}
-          placeholder="Search a city, park or trail"
+          placeholder={SEARCH_PROMPT}
           placeholderTextColor={c.fgMuted}
           maxLength={QUERY_MAX}
-          maxFontSizeMultiplier={1.4}
+          maxFontSizeMultiplier={searchText.maxFontSizeMultiplier}
           autoCorrect={false}
           returnKeyType="search"
           accessibilityLabel="Search trails"
-          style={{ flex: 1, height: 46, color: c.fg, fontFamily: fonts.ui, fontSize: 16 }}
+          style={{ ...searchText.style, flex: 1, height: 46, color: c.fg }}
         />
         {value ? (
           <Pressable
@@ -60,7 +73,7 @@ export function SearchField({ field, value, onChangeText, onSubmit }: SearchFiel
         ) : (
           <View style={{ width: 4 }} />
         )}
-      </View>
+      </SearchBox>
     </View>
   );
 }
