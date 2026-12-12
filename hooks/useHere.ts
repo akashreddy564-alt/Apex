@@ -53,6 +53,8 @@ export function useHere({ watchApp = true }: HereOptions = {}): Here {
   const opening = useRef(true);
   /** Whether location was allowed at the last look. */
   const allowed = useRef<boolean | null>(null);
+  /** Allowed since the last look that saw it refused, and no position yet. Outlives a look that another one replaces. */
+  const justAllowed = useRef(false);
   /** "Near me" is at work; its own look must not be replaced. */
   const asking = useRef(false);
 
@@ -65,9 +67,10 @@ export function useHere({ watchApp = true }: HereOptions = {}): Here {
       setFinding(false);
       return;
     }
-    const justAllowed = allowed.current === false && permission.granted;
+    if (allowed.current === false && permission.granted) justAllowed.current = true;
     allowed.current = permission.granted;
     if (!permission.granted) {
+      justAllowed.current = false;
       position.current = null;
       setNear(null);
       setFinding(false);
@@ -83,6 +86,7 @@ export function useHere({ watchApp = true }: HereOptions = {}): Here {
       if (!was || distanceM(was, found) >= SAME_PLACE_M) position.current = found;
       if (expected) setLate(false);
       else if (!was) setLate(true);
+      justAllowed.current = false;
       setNear(position.current);
       setFinding(false);
       setLost(false);
@@ -93,14 +97,14 @@ export function useHere({ watchApp = true }: HereOptions = {}): Here {
     const found = await within(FIND_WAIT_MS, answer);
     if (!current()) return;
     if (found) {
-      arrive(found, asked || justAllowed || opening.current);
+      arrive(found, asked || justAllowed.current || opening.current);
       return;
     }
     // The last position, if there is one, is still the best guess.
     setFinding(false);
     setLost(position.current === null);
     void answer.then((slow) => {
-      if (slow && current()) arrive(slow, asked || justAllowed);
+      if (slow && current()) arrive(slow, asked || justAllowed.current);
     });
   }, []);
 

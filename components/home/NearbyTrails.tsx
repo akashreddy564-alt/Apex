@@ -29,6 +29,9 @@ const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 const NAME_LINE = 17;
 const PLACE_LINE = 14;
 const WORDS_PAD = 8;
+const placeText = { fontFamily: fonts.ui, fontSize: 11, lineHeight: PLACE_LINE };
+/** Larger than this, "14 mi away" alone would be wider than the card. */
+const PLACE_MAX_SCALE = 2;
 const wordsHeight = (fontScale: number) => WORDS_PAD * 2 + 1 + (NAME_LINE * 2 + PLACE_LINE) * fontScale;
 const LOST = 'Couldn’t find your location. Try again.';
 const NOT_OPENED = 'Couldn’t open this trail. Try again.';
@@ -120,11 +123,26 @@ function TrailCard({ card: { trail, awayM }, yours, opening, failed, onOpen }: T
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 13, lineHeight: NAME_LINE }} numberOfLines={failed ? 1 : 2}>
             {trail.name}
           </Text>
-          <Text style={{ color: failed ? c.disliked : c.fgMuted, fontFamily: fonts.ui, fontSize: 11, lineHeight: PLACE_LINE, marginTop: 1 }} numberOfLines={2}>
-            {failed ? NOT_OPENED : [place, away].filter(Boolean).join(' · ')}
-            {!failed && hiked ? (place ? ' · ' : '') : null}
-            {!failed && hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : null}
-          </Text>
+          {failed ? (
+            <Text style={{ ...placeText, color: c.disliked, marginTop: 1 }} numberOfLines={2}>
+              {NOT_OPENED}
+            </Text>
+          ) : (
+            // One line: a long town is cut short, the distance never is.
+            <View style={{ flexDirection: 'row', marginTop: 1 }}>
+              {place ? (
+                <Text style={{ ...placeText, flexShrink: 1, color: c.fgMuted }} numberOfLines={1} maxFontSizeMultiplier={PLACE_MAX_SCALE}>
+                  {place}
+                </Text>
+              ) : null}
+              {hiked || away ? (
+                <Text style={{ ...placeText, flexShrink: 0, color: c.fgMuted }} numberOfLines={1} maxFontSizeMultiplier={PLACE_MAX_SCALE}>
+                  {place ? ' · ' : ''}
+                  {hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : away}
+                </Text>
+              ) : null}
+            </View>
+          )}
         </View>
       </View>
     </Pressable>

@@ -11,6 +11,8 @@ import type { Trail } from '@/types/trail';
 
 type Point = [number, number];
 
+const WELL_KNOWN = 'Well-known trails near you';
+
 const COUNT = 8;
 /** Asked for to fill the row. More than 8: the list can repeat the well-known ones. */
 const FILL_LIMIT = 20;
@@ -89,7 +91,7 @@ export async function pickNearby(here: Point, earlier: NearbyPicks[]): Promise<N
   const complete = listsOk && cards.length === hits.length;
   const ids = new Set(wellKnown.map((hit) => hit.id));
   const found: NearbyPicks | null = cards.length === 0 ? null : {
-    title: cards.some(({ trail }) => ids.has(trail.id)) ? 'Well-known trails near you' : 'Trails near you',
+    title: cards.some(({ trail }) => ids.has(trail.id)) ? WELL_KNOWN : 'Trails near you',
     cards,
     from: here,
     searched: complete ? 'all' : 'some',
@@ -100,9 +102,10 @@ export async function pickNearby(here: Point, earlier: NearbyPicks[]): Promise<N
   const noTrails = listsOk && hits.length === 0;
   if (!noTrails) {
     const nearby = earlier.filter(({ searched, from }) => searched && from && distanceM(from, here) < STILL_NEAR_M);
-    const whole = nearby.find(({ searched }) => searched === 'all');
-    const better = whole && (!found || !knownOk || whole.cards.length > found.cards.length);
-    const kept = better ? whole : found ? null : nearby[0];
+    // A whole row, or a part of one that has well-known trails.
+    const good = nearby.find(({ searched, title }) => searched === 'all' || title === WELL_KNOWN);
+    const better = good && (!found || !knownOk || good.cards.length > found.cards.length);
+    const kept = better ? good : found ? null : nearby[0];
     if (kept) return { ...kept, cards: kept.cards.map(({ trail }) => measured(trail, here)), complete: false };
     if (found) return found;
   }

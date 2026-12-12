@@ -1,5 +1,5 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
-import { AccessibilityInfo, AppState, Linking, StyleSheet, Text } from 'react-native';
+import { AccessibilityInfo, AppState, Dimensions, Linking, StyleSheet, Text } from 'react-native';
 
 import type { TrailHit } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
@@ -117,7 +117,9 @@ const text = (tree: ReactTestRenderer) =>
   tree.root
     .findAllByType(Text)
     .map((node) => flat(node.props.children))
-    .join(' | ');
+    .join(' | ')
+    // A card's town and distance are two texts on one line.
+    .replaceAll(' |  · ', ' · ');
 
 const pressable = (tree: ReactTestRenderer, label: string) =>
   tree.root.findAll((n) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0]!;
@@ -381,14 +383,24 @@ describe('trails near you', () => {
     expect(say.mock.calls.map(([words]) => words)).toEqual(['Couldn’t open this trail. Try again.']);
   });
 
-  it('leaves room for two lines of name on every card', async () => {
+  it('a long name and town fit the room every card keeps, and the distance stays whole', async () => {
     located();
     serve(hits('k', 8), []);
+    useTrailCache.getState().rememberTrails([line('k1', { region: 'White Mountains, NH' })]);
     lines();
     await openRow();
-    const name = tree.root.findAllByType(Text).find((n) => n.props.children === 'Trail k1')!;
-    expect(name.props.numberOfLines).toBe(2);
-    expect(StyleSheet.flatten(name.parent!.parent!.props.style ?? name.parent!.props.style).minHeight).toBeGreaterThan(2 * 17 + 14);
+    const card = pressable(tree, 'Trail k1, White Mountains, NH, 14 mi away');
+    const texts = card.findAllByType(Text).map((n) => ({ words: flat(n.props.children), lines: n.props.numberOfLines, style: StyleSheet.flatten(n.props.style) }));
+    const name = texts.find(({ words }) => words === 'Trail k1')!;
+    const place = texts.find(({ words }) => words.startsWith('White Mountains'))!;
+    const room = card.findAll((n) => StyleSheet.flatten(n.props.style)?.minHeight > 0 && n.findAllByType(Text).length > 1).map((n) => StyleSheet.flatten(n.props.style)).at(-1)!;
+    expect([name.lines, place.lines]).toEqual([2, 1]);
+    const { fontScale } = Dimensions.get('window');
+    const words = (name.lines * name.style.lineHeight + place.lines * place.style.lineHeight) * fontScale;
+    expect(words + 1 + 2 * room.paddingVertical).toBe(room.minHeight);
+    expect(place.style.flexShrink).toBe(1);
+    const away = texts.find(({ words }) => words.endsWith('14 mi away'))!;
+    expect([away.words, away.lines, away.style.flexShrink]).toEqual([' · 14 mi away', 1, 0]);
   });
 
   it('a hiked trail shows the hiker’s own distance instead', async () => {
@@ -531,6 +543,27 @@ describe('the row stays calm', () => {
     await comeBack();
     expect(title()).toBe('Well-known trails near you');
     expect(names()).toEqual(hits('k', 8).map((h) => h.name));
+  });
+
+  it('keeps a part row with well-known trails too', async () => {
+    located();
+    lines();
+    mockNear.mockImplementation(async (_, { known }) => {
+      if (!known) throw new Error('down');
+      return hits('k', 3);
+    });
+    await openRow();
+    expect(names()).toEqual(['Trail k1', 'Trail k2', 'Trail k3']);
+    mockNear.mockImplementation(async (_, { known }) => {
+      if (known) throw new Error('down');
+      return hits('a', 8);
+    });
+    // Twice: what was kept can be kept again.
+    for (let i = 0; i < 2; i++) {
+      await comeBack();
+      expect(title()).toBe('Well-known trails near you');
+      expect(names()).toEqual(['Trail k1', 'Trail k2', 'Trail k3']);
+    }
   });
 
   it('looks for both lists at once', async () => {
@@ -734,6 +767,34 @@ describe('the row stays calm', () => {
     await settle();
     expect(title()).toBe('Well-known trails near you');
   });
+
+  it.each([['the app becomes active, then onboarding ends', true], ['onboarding ends, then the app becomes active', false]])(
+    'location allowed in onboarding, with a slow position: %s',
+    async (_, activeFirst) => {
+      holdClock();
+      const listen = jest.spyOn(AppState, 'addEventListener');
+      useOnboarding.setState({ seen: false });
+      serve(hits('k', 8), []);
+      lines();
+      await openRow();
+      await settle(5_000);
+      expect(title()).toBe('Popular on Apex');
+      let arrive = (_point: [number, number]) => {};
+      mockPermission = GRANTED;
+      mockKnownPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
+      const finish = async () => {
+        await act(async () => useOnboarding.setState({ seen: true }));
+        await settle();
+      };
+      if (activeFirst) await resume(listen);
+      await finish();
+      if (!activeFirst) await resume(listen);
+      await settle(3_000);
+      await act(async () => arrive(HERE));
+      await settle();
+      expect(title()).toBe('Well-known trails near you');
+    },
+  );
 
   it('goes back to Popular on Apex when location is turned off', async () => {
     const listen = jest.spyOn(AppState, 'addEventListener');
