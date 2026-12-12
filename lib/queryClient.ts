@@ -10,6 +10,7 @@ import { removeFriend, respondToRequest, sendFriendRequest } from '@/lib/friends
 import { leaveGroup, removeMember } from '@/lib/groups';
 import { blockPerson, markNotificationsRead, sendReport, unblockPerson, type ReportInput } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
+import { wipeRecentSearches } from '@/stores/recentSearchStore';
 
 const DAY_MS = 86_400_000;
 
@@ -135,6 +136,7 @@ function makeClient(): QueryClient {
       client.getMutationCache().clear();
       client.clear();
       void persister.removeClient();
+      wipeRecentSearches();
     }
   });
 
