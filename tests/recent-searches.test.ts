@@ -17,7 +17,7 @@ jest.mock('@/lib/supabase', () => ({
 }));
 
 import '@/lib/queryClient';
-import { useRecentSearches } from '@/stores/recentSearchStore';
+import { useRecentSearches, wipeRecentSearches } from '@/stores/recentSearchStore';
 
 const KEY = 'apex-recent-searches';
 const { getState } = useRecentSearches;
@@ -48,10 +48,19 @@ describe('recent searches', () => {
     expect(getState().items).toEqual(['x'.repeat(60), 'Twin Falls']);
   });
 
+  it('never keeps half an emoji at the cut', () => {
+    getState().add(`${'x'.repeat(59)}🏔️`);
+    getState().add(`${'y'.repeat(57)}👨‍👩‍👧`);
+    expect(getState().items).toEqual(['y'.repeat(57), 'x'.repeat(59)]);
+  });
+
   it('removes ignoring case, and clears', () => {
     getState().add('Denver');
     getState().add('Boulder');
     getState().remove('DENVER');
+    expect(getState().items).toEqual(['Boulder']);
+    getState().add('Twin Falls');
+    getState().remove('  twin   falls ');
     expect(getState().items).toEqual(['Boulder']);
     getState().clear();
     expect(getState().items).toEqual([]);
@@ -88,6 +97,40 @@ describe('recent searches', () => {
     await new Promise((r) => setTimeout(r, 0));
     expect(getState().items).toEqual([]);
     expect((await AsyncStorage.getItem(KEY)) ?? '').not.toContain('Old account');
+  });
+
+  it('keeps a search made before the saved ones have loaded, in memory and on disk', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify({ state: { items: ['Denver', 'Boulder'] }, version: 1 }));
+    const loading = useRecentSearches.persist.rehydrate();
+    getState().add('Moab');
+    getState().add('boulder');
+    await loading;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getState().items).toEqual(['boulder', 'Moab', 'Denver']);
+    expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string).state.items).toEqual(['boulder', 'Moab', 'Denver']);
+  });
+
+  it('after a sign-out that beat loading, keeps only what was searched since', async () => {
+    await AsyncStorage.setItem(KEY, JSON.stringify({ state: { items: ['Old account'] }, version: 1 }));
+    const loading = useRecentSearches.persist.rehydrate();
+    authListener?.('SIGNED_OUT');
+    getState().add('Moab');
+    await loading;
+    await new Promise((r) => setTimeout(r, 0));
+    expect(getState().items).toEqual(['Moab']);
+    expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string).state.items).toEqual(['Moab']);
+  });
+
+  it('a failed removal on sign-out is not an unhandled error, and the saved list is still empty', async () => {
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+    getState().add('Denver');
+    jest.mocked(AsyncStorage.removeItem).mockRejectedValueOnce(new Error('disk'));
+    wipeRecentSearches();
+    await new Promise((r) => setTimeout(r, 10));
+    process.off('unhandledRejection', unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string).state.items).toEqual([]);
   });
 
   it('loads saved items, and survives a corrupt value', async () => {

@@ -137,7 +137,8 @@ function TrailCard({ card: { trail, awayM }, yours, opening, failed, onOpen }: T
               ) : null}
               {hiked || away ? (
                 <Text style={{ ...placeText, flexShrink: 0, color: c.fgMuted }} numberOfLines={1} maxFontSizeMultiplier={PLACE_MAX_SCALE}>
-                  {place ? ' · ' : ''}
+                  {/* A no-break space: the web drops an ordinary one at the start of a text. */}
+                  {place ? '\u00a0· ' : ''}
                   {hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : away}
                 </Text>
               ) : null}

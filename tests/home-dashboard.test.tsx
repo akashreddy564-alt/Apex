@@ -119,7 +119,7 @@ const text = (tree: ReactTestRenderer) =>
     .map((node) => flat(node.props.children))
     .join(' | ')
     // A card's town and distance are two texts on one line.
-    .replaceAll(' |  · ', ' · ');
+    .replaceAll(' | \u00a0· ', ' · ');
 
 const pressable = (tree: ReactTestRenderer, label: string) =>
   tree.root.findAll((n) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function')[0]!;
@@ -400,7 +400,7 @@ describe('trails near you', () => {
     expect(words + 1 + 2 * room.paddingVertical).toBe(room.minHeight);
     expect(place.style.flexShrink).toBe(1);
     const away = texts.find(({ words }) => words.endsWith('14 mi away'))!;
-    expect([away.words, away.lines, away.style.flexShrink]).toEqual([' · 14 mi away', 1, 0]);
+    expect([away.words, away.lines, away.style.flexShrink]).toEqual(['\u00a0· 14 mi away', 1, 0]);
   });
 
   it('a hiked trail shows the hiker’s own distance instead', async () => {

@@ -99,10 +99,14 @@ def score(conn, state):
         conn.commit()
         return n
     except psycopg.Error as e:
+        if not conn.closed:
+            try:
+                conn.rollback()
+            except psycopg.Error:  # it is the rollback that finds the connection gone
+                conn.close()
         if conn.closed:  # that message can name the server, and no other state can be scored
             raise SystemExit(f"The connection was lost while scoring {state}. Places are loaded; "
                              "run the same command again to score every state.") from None
-        conn.rollback()
         print(f"{state}: {e.diag.message_primary or type(e).__name__}", file=sys.stderr, flush=True)
         return None
 

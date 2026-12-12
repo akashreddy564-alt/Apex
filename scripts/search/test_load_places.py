@@ -97,6 +97,34 @@ class Rescore(unittest.TestCase):
         self.assertEqual(sent, ["look", "commit", *each, *each])
 
 
+class DroppedConnection(unittest.TestCase):
+    """psycopg's message for a lost connection can name the server."""
+
+    def test_losing_it_in_the_rollback_says_so_and_nothing_more(self):
+        sys.path.insert(0, CATALOG)
+        import load_places
+
+        class Conn:
+            closed = False
+
+            def execute(self, sql, args=None):
+                raise psycopg.errors.QueryCanceled("canceling statement")
+
+            def rollback(self):
+                raise psycopg.OperationalError("postgresql://postgres:hunter2secret@db.invalid lost")
+
+            def close(self):
+                self.closed = True
+
+        conn = Conn()
+        with self.assertRaises(SystemExit) as stop:
+            load_places.score(conn, "GA")
+        self.assertIn("The connection was lost while scoring GA.", str(stop.exception))
+        self.assertNotIn("hunter2secret", str(stop.exception))
+        self.assertTrue(stop.exception.__suppress_context__)  # no "During handling of..." with the message in it
+        self.assertTrue(conn.closed)  # or leaving "with" would try, and log, another rollback
+
+
 class LoadPlaces(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -198,6 +226,20 @@ class LoadPlaces(unittest.TestCase):
         scored = {s for (s,) in self.db.execute("select distinct state from apex_private.trail_search").fetchall()}
         self.assertEqual(scored & {"AA", "BB", "CC"}, {"AA", "CC"})
         self.assertEqual(self.grades().keys(), {"osm/11", "osm/12", "osm/13"})
+
+    def test_a_connection_lost_while_scoring_says_so_and_nothing_more(self):
+        self.db.execute("insert into public.trails (name, region, state, distance_km, trailhead) "
+                        "values ('Loader Test', 'Here', 'BB', 2, st_point(-30, 0, 4326))")
+        self.addCleanup(self.db.execute, "delete from public.trails where name = 'Loader Test'")
+        self.db.execute("create function public.drop_bb() returns trigger language plpgsql as "
+                        "$$ begin perform pg_terminate_backend(pg_backend_pid()); return new; end $$")
+        self.addCleanup(self.db.execute, "drop function public.drop_bb() cascade")
+        self.db.execute("create trigger drop_bb before insert on apex_private.trail_search "
+                        "for each row when (new.state = 'BB') execute function public.drop_bb()")
+        r = self.load()
+        self.assertNotEqual(r.returncode, 0)
+        self.assertEqual(r.stderr.strip(), "The connection was lost while scoring BB. Places are loaded; "
+                                           "run the same command again to score every state.")
 
     def test_rows_gone_from_the_files_go(self):
         self.ok()
