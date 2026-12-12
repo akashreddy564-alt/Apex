@@ -245,7 +245,8 @@ begin
   select x.id, x.name, x.region, x.tag, x.well_known, st_x(x.start), st_y(x.start), x.away
   from (
     select t.id, t.name, t.region,
-      case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end as tag,
+      -- The feature asked for, when one was.
+      coalesce($5, case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end) as tag,
       coalesce(s.well_known, false) as well_known,
       coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
       st_distance(coalesce(t.trailhead, t.path), $1) as away,
@@ -344,7 +345,8 @@ begin
   select x.id, x.name, x.region, x.tag, x.well_known, st_x(x.start), st_y(x.start), x.away
   from (
     select t.id, t.name, t.region,
-      case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end as tag,
+      -- The feature asked for, when one was.
+      coalesce($5, case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end) as tag,
       coalesce(s.well_known, false) as well_known,
       coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
       st_distance(coalesce(t.trailhead, t.path), here) as away,

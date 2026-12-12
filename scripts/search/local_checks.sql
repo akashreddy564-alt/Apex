@@ -90,7 +90,8 @@ insert into results (step, ok) values
   ('curated is well known; state from region', (select well_known from s where n = 12)),
   ('curated with no town: state from the nearest feature', (select well_known from s where n = 13)),
   ('a tag shows waterfall before summit before lake', (select tag = 'waterfall' from public.search_trails('hidden falls summit lake') limit 1)),
-  ('summit filter', (select bool_and(tag is not null) and count(*) = 3 from public.trails_by_place(st => 'ZZ', feature => 'summit'))),
+  ('a feature filter is the tag shown', (select bool_and(tag = 'summit') and count(*) = 3 from public.trails_by_place(st => 'ZZ', feature => 'summit'))
+    and (select tag = 'lake' from public.search_trails('hidden falls summit lake', feature => 'lake') limit 1)),
   ('effort filter', (select array_agg(name) = '{Hidden Falls Summit Lake,Waterfalling Peaks Lakeside}' from (select name from public.trails_by_place(st => 'ZZ', effort => 'harder') order by 1) x)),
   ('known by state, best first, no distance', (select array_agg(name) = '{Eee Path,Testy Peak Trail,Curated Two,Curated One}' and bool_and(away_m is null) from public.trails_by_place(st => 'zz', known => true))),
   ('known => false leaves them out', (select bool_and(not well_known) and count(*) = 9 from public.trails_by_place(st => 'ZZ', known => false))),
