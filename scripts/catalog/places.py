@@ -12,7 +12,7 @@ features: waterfalls, summits and lakes from the USGS GNIS file (50 states and D
 notable: places with an English Wikipedia article, from the Wikidata query service,
 fetched in 2 degree tiles (those holding a GNIS feature). Each tile is cached in --cache as it finishes, so a rerun
 resumes. waterfalls: waterfall points from saved OpenStreetMap (Overpass) JSON files;
-it reads files only. grades: the paths mappers graded hard (sac_scale) from saved
+it reads files only. grades: the paths mappers graded alpine (sac_scale 4 to 6) from saved
 Overpass JSON files, with their lines; files only too. locate: gives each place or waterfall the state of the nearest
 GNIS point of any class and drops those too far from one (abroad, or out at sea); it
 writes a file of the same name in --out-dir. Standard library only.
@@ -479,14 +479,13 @@ def waterfall(element):
             "lon": element["lon"], "lat": element["lat"]}
 
 
-# sac_scale, the Swiss Alpine Club's path grades, as numbers: 3 is the steepest
-# ordinary hiking, from 4 hands are needed. 1 and 2 aren't in the files.
-GRADES = {"demanding_mountain_hiking": 3, "alpine_hiking": 4, "demanding_alpine_hiking": 5,
-          "difficult_alpine_hiking": 6}
+# sac_scale, the Swiss Alpine Club's path grades, as numbers. From 4 hands are needed;
+# 1 to 3 are hiking and decide nothing, so they are left out.
+GRADES = {"alpine_hiking": 4, "demanding_alpine_hiking": 5, "difficult_alpine_hiking": 6}
 
 
 def graded(element):
-    """{id, grade, line} for an OSM way graded 3 or harder, or None. One bad point drops the way."""
+    """{id, grade, line} for an OSM way graded 4 or harder, or None. One bad point drops the way."""
     scale = (element.get("tags") or {}).get("sac_scale")
     grade = GRADES.get(scale) if isinstance(scale, str) else None
     if element.get("type") != "way" or not grade:
@@ -558,7 +557,7 @@ def main():
         if len(a.paths) < 2:
             ap.error("grades needs at least one input and an output")
         rows = run_grades(a.paths[:-1], a.paths[-1])
-        counts = ", ".join(f"{sum(1 for r in rows if r['grade'] == n)} of grade {n}" for n in range(3, 7))
+        counts = ", ".join(f"{sum(1 for r in rows if r['grade'] == n)} of grade {n}" for n in range(4, 7))
         print(f"{len(rows)} graded paths ({counts}) written to {a.paths[-1]}")
     elif a.cmd == "waterfalls":
         if len(a.paths) < 2:

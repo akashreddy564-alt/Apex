@@ -140,7 +140,7 @@ Place search sends what is typed, and the hiker's rough location when allowed, t
 
 - **Feature points**: every named US waterfall, summit and lake, from the US government's place names file (USGS GNIS, public domain), in one download. Wikidata can't do this job: it lists one waterfall within 40 miles of Denver, one near Anchorage and none near Athens GA or Ames. The GNIS file itself has not been tested yet; checking its coverage is the first build step. A trail gets a tag when it passes within 150 m of a summit or 300 m of a waterfall or lake, or when its name says so ("Falls", "Peak", "Lake").
 
-- **`graded_lines`**: the paths OpenStreetMap mappers graded `sac_scale` 3 (demanding mountain hiking) to 6, with their lines: 3,320 ways from saved, owner-approved Overpass answers. © OpenStreetMap contributors, Open Database License (ODbL), the same credit the app already shows for trail lines. Milder grades weren't fetched, so a trail with no match is ungraded, not easy.
+- **`graded_lines`**: the paths OpenStreetMap mappers graded `sac_scale` 4 to 6 (the alpine grades, where hands are needed), with their lines: 954 ways from saved, owner-approved Overpass answers. © OpenStreetMap contributors, Open Database License (ODbL), the same credit the app already shows for trail lines. Milder grades aren't kept, so a trail with no match isn't necessarily easy.
 
 Fame decides what is well known. Feature points only decide tags and filters. If no waterfall trail is within 60 miles, the app says so instead of showing other trails.
 
@@ -162,7 +162,14 @@ A trail is well known when all of these hold:
 
 The 23 curated trails were picked by hand and always count as well known, even when steep.
 
-**Climbing routes.** A trail looks like one when its name says so (climb, climber, climbing, couloir, scramble, mountaineering, boot path, winter route, glacier route, "route #", or ending in "approach" or "traverse"). Otherwise its grade decides, if it follows graded paths for 100 m or more: grade 4 or harder is a climb, and grade 3 is not, however steep. Only the part within 10 m of a graded path counts. With 25 m, trails that merely cross or leave one reached 100 m (Yonah Mountain did); with 10 m, crossings stay at 75 m or less and real overlaps start at 134 m. With no grade, a trail looks like a climb when it gains 300 m or more per km of its line (of its listed distance, if it has no line), or when it is 400 m or more higher or lower than it was exactly 1 km back. That is checked at every point of its elevation profile, and the elevation 1 km back is read between the two points around it, since long lines have points far apart. It can still be found by name and in plain nearby lists. Some popular hikes are left out too: Longs Peak, Mount Olympus near Salt Lake City, Grandfather Trail and Daniel Boone Scout Trail in North Carolina and O'Malley Peak near Anchorage by grade, Fern Canyon near Boulder by steepness. Some scrambles still pass: The Brothers and Sloan Peak have no grade, only 64 m of Mt. Daniel follows a hard path, and Baring Mountain and Gunn Peak are graded 3.
+**Climbing routes.** A trail looks like one when any of these holds:
+
+- Its name says so: climb, climber, climbing, couloir, scramble, mountaineering, boot path, winter route, glacier route, "route #", or ending in "approach" or "traverse".
+- It follows paths graded alpine for 100 m or more. Only the part within 10 m of a graded path counts. With 25 m, trails that merely cross or leave one reached 100 m (Yonah Mountain did); with 10 m, crossings stay at 75 m or less and real overlaps start at 134 m.
+- It gains 300 m or more per km of its line (of its listed distance, if it has no line).
+- It is 400 m or more higher or lower than it was exactly 1 km back. That is checked at every point of its elevation profile, and the elevation 1 km back is read between the two points around it, since long lines have points far apart.
+
+It can still be found by name and in plain nearby lists. Leaving out a steep hike is better than recommending a climb, so some popular hikes are left out too: by grade, Longs Peak, Mount Olympus near Salt Lake City, O'Malley Peak near Anchorage, and Grandfather Trail and Daniel Boone Scout Trail in North Carolina; by steepness, Fern Canyon near Boulder and Echo Canyon in Phoenix. Some scrambles still pass: The Brothers and Sloan Peak have no alpine grade, and only 64 m of Mt. Daniel follows a graded path.
 
 **Order.** Well-known trails for a place are ordered by score minus 1 point per 10 miles. In a name search, distance only separates equal matches, by 1 point per 60 miles. A list for a whole state puts well-known trails first, then goes by score. The app collapses repeats of a name within 2 miles into one row.
 

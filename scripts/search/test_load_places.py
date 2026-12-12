@@ -39,7 +39,7 @@ def graded(gid, lat, grade=4):
     return {"id": gid, "grade": grade, "line": [[-30, lat], [-30.01, lat]]}
 
 
-GRADED = [graded("osm/11", 0), graded("osm/12", 1, 3), graded("osm/13", 2)]
+GRADED = [graded("osm/11", 0), graded("osm/12", 1, 5), graded("osm/13", 2)]
 
 
 def run(script, url, *args):
@@ -155,7 +155,7 @@ class LoadPlaces(unittest.TestCase):
 
     def test_graded_lines_load_and_change(self):
         self.ok()
-        self.assertEqual(self.grades(), {"osm/11": 4, "osm/12": 3, "osm/13": 4})
+        self.assertEqual(self.grades(), {"osm/11": 4, "osm/12": 5, "osm/13": 4})
         line = "select st_astext(line::geometry) from apex_private.graded_lines where id = 'osm/12'"
         self.assertEqual(self.db.execute(line).fetchone()[0], "LINESTRING(-30 1,-30.01 1)")
         self.ok(grades=[GRADED[0], graded("osm/12", 5, 6)])
@@ -222,6 +222,7 @@ class LoadPlaces(unittest.TestCase):
     def test_a_bad_row_changes_nothing(self):
         self.refused(notable=NOTABLE[:3] + [{**place("bad", 0), "languages": "many"}])
         self.refused(grades=GRADED[:2] + [graded("bad", 0, 9)])
+        self.refused(grades=GRADED[:2] + [graded("bad", 0, 3)])
         self.refused(grades=GRADED[:2] + [{**graded("bad", 0), "line": [[-30, 0]]}])
 
 

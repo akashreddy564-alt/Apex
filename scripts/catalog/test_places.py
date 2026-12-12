@@ -334,9 +334,9 @@ class Grades(unittest.TestCase):
 
     def test_each_scale_gets_its_grade_and_the_line_is_lon_lat(self):
         rows = self.run_files({"elements": [
-            way(1, "demanding_mountain_hiking"), way(2), way(3, "demanding_alpine_hiking"), way(4, "difficult_alpine_hiking")]})
-        self.assertEqual([(r["id"], r["grade"]) for r in rows], [("osm/1", 3), ("osm/2", 4), ("osm/3", 5), ("osm/4", 6)])
-        self.assertEqual(rows[0], {"id": "osm/1", "grade": 3, "line": [[-105.6, 40.25], [-105.61, 40.26]]})
+            way(2), way(3, "demanding_alpine_hiking"), way(4, "difficult_alpine_hiking")]})
+        self.assertEqual([(r["id"], r["grade"]) for r in rows], [("osm/2", 4), ("osm/3", 5), ("osm/4", 6)])
+        self.assertEqual(rows[0], {"id": "osm/2", "grade": 4, "line": [[-105.6, 40.25], [-105.61, 40.26]]})
 
     def test_a_way_in_two_files_appears_once(self):
         rows = self.run_files({"elements": [way(1), way(2)]}, {"elements": [way(2), way(3)]})
@@ -344,7 +344,7 @@ class Grades(unittest.TestCase):
 
     def test_milder_unknown_and_missing_scales_are_skipped(self):
         self.assertEqual(self.run_files({"elements": [
-            way(1, "hiking"), way(2, "mountain_hiking"), way(3, "alpine_hiking;hiking"), way(4, ["alpine_hiking"]),
+            way(1, "hiking"), way(2, "mountain_hiking"), way(7, "demanding_mountain_hiking"), way(3, "alpine_hiking;hiking"), way(4, ["alpine_hiking"]),
             {**way(5), "tags": None}, {**way(6), "type": "relation"}]}), [])
 
     def test_bad_geometry_is_skipped(self):

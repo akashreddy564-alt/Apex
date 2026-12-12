@@ -56,7 +56,7 @@ python3 -I scripts/catalog/places.py notable ~/Apex-data/notable.ndjson --cache 
 # Waterfall points from saved OpenStreetMap (Overpass) JSON files; reads files only.
 python3 -I scripts/catalog/places.py waterfalls ~/Apex-data/osm/conus.json ~/Apex-data/osm/ak.json ~/Apex-data/osm/hi.json ~/Apex-data/waterfalls.ndjson
 
-# Paths graded hard (sac_scale 3 to 6), with their lines, from saved Overpass JSON files; reads files only.
+# Paths graded alpine (sac_scale 4 to 6), with their lines, from saved Overpass JSON files; reads files only.
 python3 -I scripts/catalog/places.py grades ~/Apex-data/osm-grades/conus.json ~/Apex-data/osm-grades/ak.json ~/Apex-data/osm-grades/hi.json ~/Apex-data/graded.ndjson
 
 # The state of each notable place and waterfall, from the same GNIS file.
@@ -81,6 +81,6 @@ Tests: `python3 -I -m unittest discover -s scripts/catalog -p 'test_places.py'` 
 
 `waterfalls.ndjson` rows use the features shape (`id` `osm/<node id>`, `name` possibly empty, `state` null). Golf, water wheel and fountain names and `man_made` or fountain-tagged nodes are skipped, and a file with an Overpass `remark` (a partial answer) is refused. The input files came from a single owner-approved Overpass request; the scripts themselves still never call an OpenStreetMap server.
 
-`graded.ndjson` lines are `{id, grade, line}`: `id` `osm/<way id>`, `grade` 3 (demanding mountain hiking), 4, 5 or 6 (the alpine grades), `line` as `[lon, lat]` points. A way in two files appears once, one with a bad point is skipped, and a file with a `remark` is refused. Grades 1 and 2 were never fetched, so a path that isn't there is ungraded, not easy. Like the waterfalls, the files came from owner-approved Overpass requests. Scoring uses them to keep climbing routes out of the well-known trails.
+`graded.ndjson` lines are `{id, grade, line}`: `id` `osm/<way id>`, `grade` 4, 5 or 6 (the alpine grades, where hands are needed), `line` as `[lon, lat]` points. A way in two files appears once, one with a bad point is skipped, and a file with a `remark` is refused. Milder grades are skipped, so a path that isn't there isn't necessarily easy. Like the waterfalls, the files came from owner-approved Overpass requests. Scoring uses them to keep climbing routes out of the well-known trails.
 
 Licences: Wikidata is CC0; GNIS is public domain (USGS); waterfall points and path grades are © OpenStreetMap contributors (ODbL).
