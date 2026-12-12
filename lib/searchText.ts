@@ -37,6 +37,8 @@ export interface ParsedSearch {
   name: string;
   /** Lower case, without leading or trailing filler, and without the state (kept when the state is the whole search). */
   typed: string;
+  /** Like `typed`, with the words we can't filter on kept: "dog mountain". For matching a trail name in a state. */
+  bare: string;
   /** "CO" */
   state: string | null;
   /** The search is just a state. */
@@ -260,9 +262,11 @@ function buildRequest(items: Item[], state: string | null): SearchRequest | null
   return { place, nearMe: here || (place === null && state === null), radiusM, explicit, filters };
 }
 
-/** What is left to try as a name: no unsupported phrases, no commas, no filler at either end. */
-function buildTyped(items: Item[], keepState: boolean): string {
-  const kept = items.filter((item) => item.kind !== 'unsupported' && item.kind !== 'comma' && (keepState || item.kind !== 'state'));
+/** What is left to try as a name: no unsupported phrases unless asked, no commas, no filler at either end. */
+function buildTyped(items: Item[], keepState: boolean, keepUnsupported = false): string {
+  const kept = items.filter(
+    (item) => item.kind !== 'comma' && (keepUnsupported || item.kind !== 'unsupported') && (keepState || item.kind !== 'state'),
+  );
   const edge = (item: Item) => item.kind === 'filler' || item.kind === 'here';
   let start = 0;
   let end = kept.length;
@@ -302,6 +306,7 @@ export function parseSearch(text: string): ParsedSearch {
   return {
     name: buildName(text),
     typed: buildTyped(items, wholeState),
+    bare: buildTyped(items, wholeState, true),
     full: buildTyped(items, true),
     state,
     wholeState,

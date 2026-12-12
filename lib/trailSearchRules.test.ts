@@ -123,8 +123,8 @@ describe('meansNearMe', () => {
 });
 
 describe('resolveSearch', () => {
-  const resolve = (text: string, places: SearchPlace[], over: { match?: 'name' | 'typed'; picked?: SearchPlace } = {}) =>
-    resolveSearch(parseSearch(text), places, null, over.match ?? null, over.picked);
+  const resolve = (text: string, places: SearchPlace[], over: { best?: boolean; picked?: SearchPlace } = {}) =>
+    resolveSearch(parseSearch(text), places, null, over.best ?? false, over.picked);
 
   it('the whole text as a place wins over the request in it', () => {
     const park = place('Hard Labor Creek', 'GA', { kind: 'outdoors' });
@@ -174,18 +174,18 @@ describe('resolveSearch', () => {
     const picked = resolve('easy hikes near Mammoth Lakes', [], { picked: place('Mammoth Lakes', 'CA') });
     assert.deepEqual(picked.request?.filters, { effort: 'easier' });
   });
-  it('a trail matching without the state keeps the notes and a stateful search', () => {
-    const dogs = resolve('dog friendly Stone Mountain, GA', [place('Stone Mountain', 'GA')], { match: 'typed' });
-    assert.deepEqual([dogs.place?.state, dogs.unsupported], ['GA', ['dogs']]);
-    const falls = resolve('waterfalls Colorado', [], { match: 'typed' });
+  it('request words and a state keep the state beside a trail of that name', () => {
+    const lake = resolve('Dog Lake, UT', [place('Lake', 'UT')], { best: true });
+    assert.deepEqual([lake.place?.id, lake.request?.filters.feature, lake.unsupported], ['state:UT', 'lake', []]);
+    const falls = resolve('waterfalls Colorado', [], { best: true });
     assert.deepEqual([falls.place?.id, falls.request?.filters.feature], ['state:CO', 'waterfall']);
   });
   it('a trail of that exact name drops the request and the notes', () => {
-    const ravine = resolve('Steep Ravine', [place('Ravine', 'PA')], { match: 'name' });
+    const ravine = resolve('Steep Ravine', [place('Ravine', 'PA')], { best: true });
     assert.deepEqual([ravine.place, ravine.request, ravine.unsupported], [null, null, []]);
-    const dog = resolve('Dog Mountain', [place('Mountain', 'WI')], { match: 'name' });
+    const dog = resolve('Dog Mountain', [place('Mountain', 'WI')], { best: true });
     assert.deepEqual([dog.place, dog.request, dog.unsupported], [null, null, []]);
-    assert.equal(resolve('Stone Mountain', [place('Stone Mountain', 'GA')], { match: 'name' }).place?.state, 'GA');
+    assert.equal(resolve('Stone Mountain', [place('Stone Mountain', 'GA')], { best: true }).place?.state, 'GA');
   });
   it('a picked place wins; the request stays unless the text names that place', () => {
     const denver = place('Denver', 'CO');
@@ -250,6 +250,9 @@ describe('statusOf', () => {
     assert.equal(statusOf(['failed', 'ok'], false), 'failed');
     assert.equal(statusOf(['offline', 'offline', 'skipped'], false), 'offline');
     assert.equal(statusOf(['offline', 'failed'], false), 'failed');
+    assert.equal(statusOf(['offline', 'stalled'], false), 'offline');
+    assert.equal(statusOf(['stalled', 'ok'], false), 'failed');
+    assert.equal(statusOf(['stalled'], false), 'failed');
     assert.equal(statusOf(['ok', 'missing', 'skipped'], false), 'ready');
     assert.equal(statusOf([], false), 'ready');
   });

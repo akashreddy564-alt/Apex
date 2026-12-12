@@ -26,7 +26,6 @@ import {
   unsupportedNotes,
   withinRadius,
   type CallState,
-  type NameMatch,
   type TrailHit,
 } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
@@ -101,7 +100,12 @@ function throwIfAborted(signal?: AbortSignal) {
   if (signal?.aborted) throw Object.assign(new Error('Search aborted'), { name: 'AbortError' });
 }
 
-const troubleOf = (error: unknown): CallState => (isOffline(error) ? 'offline' : 'failed');
+class StoppedError extends Error {}
+
+function troubleOf(error: unknown): CallState {
+  if (error instanceof StoppedError) return 'stalled';
+  return isOffline(error) ? 'offline' : 'failed';
+}
 
 async function callServer(fn: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Answer> {
   if (!supabase) return { data: null, state: 'missing' };
@@ -124,8 +128,8 @@ async function withinTime<T>(ms: number, signal: AbortSignal | undefined, run: (
   let stop = () => {};
   const stopped = new Promise<never>((_, reject) => {
     stop = () => {
+      reject(new StoppedError('Request stopped'));
       controller.abort();
-      reject(new Error('Request stopped'));
     };
   });
   const timer = setTimeout(stop, ms);
@@ -246,27 +250,26 @@ async function lookUpPlaces(parsed: ParsedSearch, options: SearchOptions): Promi
 
 interface Names {
   best: TrailHit | null;
-  match: NameMatch;
   hits: TrailHit[];
   states: CallState[];
 }
 
 async function lookUpNames(parsed: ParsedSearch, options: SearchOptions): Promise<Names> {
-  const { name, full, typed, state, wholeState, request, unsupported } = parsed;
+  const { name, full, typed, bare, wholeState, request, unsupported } = parsed;
+  const state = wholeState ? null : parsed.state;
   const none: HitAnswer = { hits: [], state: 'skipped' };
   const [whole, inState, asTyped] = await Promise.all([
     findNames(full, null, options),
-    state && !wholeState ? findNames(typed, state, options) : none,
+    state ? findNames(typed, state, options) : none,
     // `full` has lost words such as "dog", which "Dog Mountain" needs.
-    unsupported.length > 0 ? findNames(name, null, options) : none,
+    unsupported.length > 0 ? findNames(bare, state, options) : none,
   ]);
-  const hits = [...containing([name], asTyped.hits), ...whole.hits, ...inState.hits];
-  const byName = bestHit(name, hits);
-  // In "waterfalls in Colorado" the words left aren't a name.
-  const byTyped = request?.explicit ? null : bestHit(typed, inState.hits);
+  const named = containing([bare], asTyped.hits);
+  const hits = [...named, ...whole.hits, ...inState.hits];
+  // "Stone Mountain, GA" is the trail of that name there. In "waterfalls in Colorado" the words left aren't a name.
+  const there = request?.explicit ? null : bestHit(bare, [...named, ...inState.hits]);
   return {
-    best: byName ?? byTyped,
-    match: byName ? 'name' : byTyped ? 'typed' : null,
+    best: bestHit(name, hits) ?? there,
     hits,
     states: [whole.state, inState.state, asTyped.state],
   };
@@ -404,7 +407,7 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
 async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions): Promise<SearchResult> {
   const { near, picked, trails } = options;
   const [lookup, names] = await Promise.all([lookUpPlaces(parsed, options), lookUpNames(parsed, options)]);
-  const { place, also, suggestions, request, unsupported } = resolveSearch(parsed, lookup.places, near, names.match, picked);
+  const { place, also, suggestions, request, unsupported } = resolveSearch(parsed, lookup.places, near, names.best !== null, picked);
 
   const radiusM = place?.kind === 'state' ? null : radiusOf(request?.radiusM, options);
   const filters = { ...request?.filters, ...options.filters };
@@ -416,12 +419,12 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   // "Chicago Lakes" only may have been, so trails holding those words stay.
   const answered = request !== null && area !== null && !area.down;
   const settled = answered && request.explicit;
-  const hits = settled ? [] : answered ? containing([parsed.name, parsed.typed], names.hits) : names.hits;
+  const hits = settled ? [] : answered ? containing([parsed.bare], names.hits) : names.hits;
   const found = names.best !== null || hits.length > 0 || (area !== null && area.known.length + area.rest.length > 0);
   const states = [...(area ? [] : lookup.states), ...(settled ? [] : names.states), ...(area?.states ?? [])];
   const status = statusOf(states, found);
 
-  const misread = names.match !== null && (parsed.request !== null || parsed.unsupported.length > 0);
+  const misread = names.best !== null && (parsed.request !== null || parsed.unsupported.length > 0);
   const notes = unsupportedNotes(unsupported);
   if (!place && !misread && lookup.foreign) notes.push(FOREIGN_NOTE);
   if (area?.note) notes.push(area.note);

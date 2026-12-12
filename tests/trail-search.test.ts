@@ -202,7 +202,7 @@ describe('a request', () => {
 
   it('a trail with that exact name wins: Dog Mountain', async () => {
     mapbox(town('Mountain', 'WI'));
-    server({ names: (args) => ok(args.q === 'Dog Mountain' ? [row('d', { name: 'Dog Mountain Trail' })] : [row('other')]) });
+    server({ names: (args) => ok(args.q === 'dog mountain' ? [row('d', { name: 'Dog Mountain Trail' })] : [row('other')]) });
     const r = await search('Dog Mountain');
     expect([r.best?.id, r.place, r.named, r.notes]).toEqual(['d', null, [expect.objectContaining({ id: 'other' })], []]);
   });
@@ -255,9 +255,29 @@ describe('names holding request words', () => {
 
   it('Dog Canyon and Dog Mount: trails holding the typed name come first, look-alikes go', async () => {
     const byName = [row('look', { name: 'Dogwood Canyon' }), row('dc', { name: 'Dog Canyon National Recreation Trail' }), row('dm', { name: 'Dog Mountain Trail' })];
-    server({ names: (args) => ok(String(args.q).startsWith('Dog') ? byName : [row('other')]) });
+    server({ names: (args) => ok(String(args.q).startsWith('dog') ? byName : [row('other')]) });
     expect(ids((await search('Dog Canyon')).named)).toEqual(['dc', 'other']);
     expect(ids((await search('Dog Mount')).named)).toEqual(['dm', 'other']);
+  });
+
+  it('Dog Mountain, WA; Dog Lake, UT; Dog Canyon, CO: never the trail without the dog', async () => {
+    const both = (dog: string, other: string) => (args: Args) =>
+      ok([row('other', { name: other }), ...(String(args.q).startsWith('dog') ? [row('dog', { name: dog })] : [])]);
+    for (const [text, dog, other] of [
+      ['Dog Mountain, WA', 'Dog Mountain Trail', 'Mountain Trail'],
+      ['Dog Lake, UT', 'Dog Lake Trail', 'Lake Trail'],
+      ['Dog Canyon, CO', 'Dog Canyon Trail', 'Canyon Trail'],
+    ] as const) {
+      mockRpc.mockClear();
+      server({ names: both(dog, other) });
+      const r = await search(text);
+      expect([text, r.best?.id, r.notes.filter((note) => note.includes('dogs'))]).toEqual([text, 'dog', []]);
+      const [name, state] = text.split(', ');
+      expect(calls('search_trails').map((a) => [a.q, a.st])).toContainEqual([name!.toLowerCase(), state]);
+    }
+    server({ names: both('Dog Canyon National Recreation Trail', 'Canyon Trail') });
+    const r = await search('Dog Canyon, CO');
+    expect([r.best, r.named[0]?.id]).toEqual([null, 'dog']);
   });
 
   it('Mammoth Lakes, CA; Short Hills, NJ; Summit, NJ: the town, unfiltered', async () => {
@@ -544,6 +564,20 @@ describe('when something fails', () => {
       mapbox(town('Denver', 'CO'));
       await search('Denver');
       expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('offline while Mapbox stalls: offline, with saved trails', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFetch.mockReturnValue(new Promise(() => {}));
+      server({ known: OFFLINE, rest: OFFLINE, names: OFFLINE, places: OFFLINE });
+      const pending = search('golden', { trails: [userTrail('saved', 'Golden Loop', 'catalog')] });
+      await jest.advanceTimersByTimeAsync(3100);
+      const r = await pending;
+      expect([r.status, ids(r.named)]).toEqual(['offline', ['saved']]);
     } finally {
       jest.useRealTimers();
     }

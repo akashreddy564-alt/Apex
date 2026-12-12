@@ -246,6 +246,16 @@ describe('what we cannot filter on', () => {
   });
 });
 
+describe('bare: the name without its state', () => {
+  it('keeps the words we cannot filter on', () => {
+    for (const [text, bare] of [['Dog Mountain, WA', 'dog mountain'], ['Dog Lake Utah', 'dog lake'], ['Dog Canyon', 'dog canyon'],
+      ['Stone Mountain, GA', 'stone mountain'], ['Shady Lane hikes', 'shady lane'], ['dog friendly hikes Denver', 'dog friendly hikes denver'],
+      ['Colorado', 'colorado'], ['Denver', 'denver']]) {
+      assert.equal(parseSearch(text).bare, bare, text);
+    }
+  });
+});
+
 describe('messy text', () => {
   it('ignores case and extra spaces', () => {
     const s = parseSearch('   EASY    Hikes   NEAR    atlanta  ');
@@ -260,7 +270,7 @@ describe('messy text', () => {
   });
   it('does not throw on blank, emoji or very long text', () => {
     const blank = parseSearch('   ');
-    assert.deepEqual(blank, { name: '', typed: '', full: '', state: null, wholeState: false, request: null, unsupported: [] });
+    assert.deepEqual(blank, { name: '', typed: '', bare: '', full: '', state: null, wholeState: false, request: null, unsupported: [] });
     assert.equal(parseSearch('🏔').typed, '🏔');
     for (const text of ['x'.repeat(500), '🏔'.repeat(500), 'easy hikes near me '.repeat(40)]) {
       assert.ok(parseSearch(text).name.length <= 60);

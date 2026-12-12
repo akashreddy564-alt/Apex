@@ -18,8 +18,8 @@ export interface TrailHit {
   awayM: number | null;
 }
 
-/** How a call to the server or Mapbox went. `missing`: the function isn't on the server yet. */
-export type CallState = 'ok' | 'skipped' | 'missing' | 'offline' | 'failed';
+/** How a call to the server or Mapbox went. `missing`: the function isn't on the server yet. `stalled`: no answer in time. */
+export type CallState = 'ok' | 'skipped' | 'missing' | 'offline' | 'stalled' | 'failed';
 
 const METRES_PER_MILE = 1609.344;
 /** 60 miles: the widest search. */
@@ -143,9 +143,6 @@ export interface ResolvedSearch {
   unsupported: Unsupported[];
 }
 
-/** How a trail's exact name matched: everything typed, or what is left without the state ("Stone Mountain, GA"). */
-export type NameMatch = 'name' | 'typed' | null;
-
 /** One way to read the text as a place, and what is asked of that place. */
 interface Reading {
   text: string;
@@ -198,25 +195,25 @@ function readPlace(
 
 /**
  * The place and request a search means. The whole text is tried as a place
- * first, so "Hard Labor Creek" isn't a hard hike near Labor Creek. When a
- * trail has exactly the typed name, its words aren't a request either.
+ * first, so "Hard Labor Creek" isn't a hard hike near Labor Creek. `hasBest`:
+ * a trail has exactly the typed name, so its words aren't a request either.
  */
 export function resolveSearch(
   parsed: ParsedSearch,
   places: SearchPlace[],
   near: [number, number] | null,
-  match: NameMatch,
+  hasBest: boolean,
   picked?: SearchPlace,
 ): ResolvedSearch {
   // Without a place of its own ("waterfalls Colorado"), a request still asks about the state.
-  const request = match && parsed.request?.place ? null : parsed.request;
-  const unsupported = match === 'name' ? [] : parsed.unsupported;
+  const request = hasBest && parsed.request?.place ? null : parsed.request;
+  const unsupported = hasBest ? [] : parsed.unsupported;
   if (picked) {
     const read = readPlace(parsed, request, [picked], near);
     return { place: picked, also: [], suggestions: [], request: read.place?.id === picked.id ? read.request : request, unsupported };
   }
   // "Dog Mountain" is a trail; the places were looked up without "dog".
-  if (match === 'name' && parsed.unsupported.length > 0) return { place: null, also: [], suggestions: [], request: null, unsupported };
+  if (hasBest && parsed.unsupported.length > 0) return { ...readPlace(parsed, request, [], near), unsupported };
   if (parsed.wholeState && parsed.state) {
     const whole = choosePlace(parsed.full, null, places, near);
     const towns = [whole.place, ...whole.also].filter((p): p is SearchPlace => p?.kind === 'town');
@@ -299,9 +296,10 @@ export function emptyNote(filters: Filters, place: SearchPlace | null, radiusM: 
   return `No trails in Apex ${inState ?? `${within} of ${place ? place.label : 'you'} yet`}.`;
 }
 
-/** A failure only shows when nothing useful came back; offline only when no call got through. */
+/** A failure only shows when nothing useful came back; offline only when no call got through (a stalled one didn't). */
 export function statusOf(states: CallState[], foundSomething: boolean): 'ready' | 'offline' | 'failed' {
   const asked = states.filter((state) => state !== 'skipped');
-  if (foundSomething || !asked.some((state) => state === 'offline' || state === 'failed')) return 'ready';
-  return asked.every((state) => state === 'offline') ? 'offline' : 'failed';
+  if (foundSomething || asked.every((state) => state === 'ok' || state === 'missing')) return 'ready';
+  const noneAnswered = asked.every((state) => state === 'offline' || state === 'stalled');
+  return noneAnswered && asked.includes('offline') ? 'offline' : 'failed';
 }
