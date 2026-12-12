@@ -135,7 +135,8 @@ function makeClient(): QueryClient {
       client.cancelQueries();
       client.getMutationCache().clear();
       client.clear();
-      void persister.removeClient();
+      // If the saved copy can't be removed, the empty cache is saved over it.
+      (async () => persister.removeClient())().catch(() => {});
       wipeRecentSearches();
     }
   });

@@ -16,7 +16,7 @@ jest.mock('@/lib/supabase', () => ({
   },
 }));
 
-import '@/lib/queryClient';
+import { queryClient } from '@/lib/queryClient';
 import { useRecentSearches, wipeRecentSearches } from '@/stores/recentSearchStore';
 
 const KEY = 'apex-recent-searches';
@@ -131,6 +131,27 @@ describe('recent searches', () => {
     process.off('unhandledRejection', unhandled);
     expect(unhandled).not.toHaveBeenCalled();
     expect(JSON.parse((await AsyncStorage.getItem(KEY)) as string).state.items).toEqual([]);
+  });
+
+  it('sign-out finishes when the saved answers can’t be removed', async () => {
+    const unhandled = jest.fn();
+    process.on('unhandledRejection', unhandled);
+    queryClient.setQueryData(['trail', 'a'], 'theirs');
+    getState().add('Denver');
+    const removed: string[] = [];
+    const working = jest.mocked(AsyncStorage.removeItem).getMockImplementation();
+    jest.mocked(AsyncStorage.removeItem).mockImplementation(async (key) => {
+      removed.push(key);
+      throw new Error('disk');
+    });
+    expect(() => authListener?.('SIGNED_OUT')).not.toThrow();
+    await new Promise((r) => setTimeout(r, 10));
+    process.off('unhandledRejection', unhandled);
+    jest.mocked(AsyncStorage.removeItem).mockImplementation(working);
+    expect(removed).toContain(KEY);
+    expect(removed.length).toBeGreaterThan(1); // the query cache's own key too
+    expect(unhandled).not.toHaveBeenCalled();
+    expect([queryClient.getQueryData(['trail', 'a']), getState().items]).toEqual([undefined, []]);
   });
 
   it('loads saved items, and survives a corrupt value', async () => {
