@@ -4,6 +4,7 @@
  * makes the calls.
  */
 import { distanceM } from './catalogRoute.ts';
+import { spellMount } from './mountWords.ts';
 import { choosePlace, isNamed, statePlace, type SearchPlace } from './searchPlaces.ts';
 import type { Feature, Filters, ParsedSearch, SearchRequest, Unsupported } from './searchText.ts';
 
@@ -77,9 +78,9 @@ export function trailHits(rows: unknown): TrailHit[] {
   });
 }
 
-/** Lower case, without accents or punctuation. Empty when nothing Latin is left. */
+/** Lower case, "mt" as "mount", without accents or punctuation. Empty when nothing Latin is left. */
 function nameKey(name: string): string {
-  return name
+  return spellMount(name)
     .normalize('NFD')
     .replace(/[̀-ͯ.'’‘ʻʼ`]/g, '')
     .toLowerCase()

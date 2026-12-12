@@ -91,6 +91,10 @@ from (values
   (32, 'Anchorage: a planned trail is not nearby, only found by name', not exists (select 1 from public.trails_by_place(-149.9003, 61.2181, 96561, lim => 50) t where t.name ilike '%(planned)')
                                                       and exists (select 1 from public.search_trails('coastal to ship') t where t.name ilike '%(planned)')),
   (33, 'Denver and Boulder: no city street leads the nearest', not exists (select 1 from places p cross join lateral public.trails_by_place(p.lon, p.lat, 96561, lim => 20) t
-                                                      where p.place in ('Denver', 'Boulder') and t.name in ('16th Street Mall', '28th Street Path', 'US 36 Bikeway')))
+                                                      where p.place in ('Denver', 'Boulder') and t.name in ('16th Street Mall', '28th Street Path', 'US 36 Bikeway'))),
+  (34, 'mt si finds Mount Si first, the peak and the trail', coalesce((select p.name = 'Mount Si' from public.find_places('mt si', lim => 1) p), false)
+                                                      and coalesce((select t.name = 'Mount Si' from public.search_trails('mt si', lim => 1) t), false)),
+  (35, 'mt daniel and mount daniel find Mt. Daniel first', (select count(*) = 3 and bool_and(t.name = 'Mt. Daniel') from unnest(array['mt daniel', 'mount daniel', 'mt. daniel']) q
+                                                      cross join lateral public.search_trails(q, lim => 1) t))
 ) as checks (n, step, ok)
 order by n;

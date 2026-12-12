@@ -112,6 +112,13 @@ const SPEC: Record<string, (r: SearchResult) => boolean> = {
   'dog friendly hikes Denver': (r) => r.place?.label === 'Denver, CO' && r.known.length > 0 && r.notes.length === 1,
   // Not in the spec: graded a climb, so only ever by name.
   'Longs Peak': (r) => r.best?.name === 'Longs Peak Trail' && !r.best.wellKnown,
+  // Needs ropes: never well known, still found by name and nearby.
+  'The Subway': (r) => [r.best, ...r.named].filter((hit) => hit?.name.startsWith('The Subway')).length === 3 && [r.best, ...r.named].every((hit) => !hit?.wellKnown),
+  'mt si': (r) => r.best?.name === 'Mount Si' && r.place?.label === 'Mount Si, WA',
+  'mt daniel': (r) => r.best?.name === 'Mt. Daniel',
+  'mount daniel': (r) => r.best?.name === 'Mt. Daniel',
+  'Colorado Trail': (r) => r.place?.kind === 'state' && describeResult('Colorado Trail', r).namedFirst.length === 10,
+  'Colorado trails': (r) => r.place?.kind === 'state' && describeResult('Colorado trails', r).namedFirst.length === 0,
 };
 const MORE = [
   'waterfalls in Zion', 'hikes near Boulder', 'easy trails near Seattle', 'Mount Si', 'Bear Peak', 'angels landing',
@@ -120,14 +127,14 @@ const MORE = [
 ];
 /** Other ordinary things a hiker types. */
 const ORDINARY = [
-  'Boulder', 'Phoenix', 'Salt Lake City', 'waterfall hikes near Atlanta', 'lake trails near Seattle', 'Denv', 'boul', 'Moab', 'Moab Trail', 'Phoenix Trail', 'Morrison', 'Georgia', 'Mount Washington', 'mt si', 'mount morrison colorado', 'Colorado Trail', 'Arizona Trail',
+  'Boulder', 'Phoenix', 'Salt Lake City', 'Asheville', 'Helena, MT', 'helena mt', 'hikes in MT', 'mt', 'mt. washington', 'mt mitchell', 'evergreen mtn', 'mahogany mountain trail', 'stone mtn', 'mt morrison', 'mt hood', 'Coastal to Ship', 'waterfall hikes near Atlanta', 'lake trails near Seattle', 'Denv', 'boul', 'Moab', 'Moab Trail', 'Phoenix Trail', 'Morrison', 'Georgia', 'Mount Washington', 'mount morrison colorado', 'Arizona Trail',
   'appalachian trail', 'rocky mountain national park', 'Yosemite', 'kennesaw mountain', 'blood mountain', 'emerald lake', 'bierstadt',
   "st mary's glacier", 'hanging lake', 'biestadt lake trail', 'waterfalls', 'summits near Denver', 'lakes near Seattle',
   'within 20 miles of Boulder', 'loop trails near Denver', 'hard hikes near Boulder', 'waterfalls in Colorado', 'waterfalls near Ames',
   'lakes near Twin Falls', 'easy hikes near Boulder, CO', 'kid friendly waterfall hikes near Atlanta', 'omalley peak', 'bear peak trail boulder',
 ];
 /** Where the answer depends on the hiker. */
-const FROM_DENVER = ['Denver', 'Bear Peak', 'Portland', 'Twin Falls', 'Zion', 'stone mountain', 'waterfalls near me', 'trail', 'lake', 'creek trail', 'lake trail', 'near me', 'Longs Peak', 'easier hikes near me', 'summits near me'];
+const FROM_DENVER = ['Denver', 'Bear Peak', 'Portland', 'Twin Falls', 'Zion', 'stone mountain', 'waterfalls near me', 'trail', 'lake', 'creek trail', 'lake trail', 'near me', 'Longs Peak', 'mt si', 'Moab Trail', 'Colorado Trail', 'easier hikes near me', 'summits near me'];
 const EXTRA: [string, Point][] = [
   ['near me', TWIN_FALLS], ['waterfalls near me', TWIN_FALLS], ['near me', OCEAN], ['waterfalls near me', OCEAN],
   ['stone mountain', ATLANTA], ['near me', ATLANTA],

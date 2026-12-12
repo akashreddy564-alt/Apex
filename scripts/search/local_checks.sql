@@ -253,6 +253,23 @@ insert into results (step, ok) values
   ('places: exact, whole words by languages, then the rest', (select array_agg(id) = '{y1,y2,y3,y4,y5}' from public.find_places('yabbie'))),
   ('places: a half-typed word', (select (array_agg(id))[3] = 'y3' from public.find_places('yabb')));
 
+-- "mt" is Mount and "mtn" is Mountain, both ways; a last "mt" is Montana.
+insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
+  ('m1', 'Mount Yibbo', 'peak', 'QQ', st_point(-30, -60, 4326), 9), ('m2', 'Mt. Yabbo', 'peak', 'QQ', st_point(-30, -60, 4326), 9),
+  ('m3', 'Yobbo Mountain', 'peak', 'QQ', st_point(-30, -60, 4326), 9), ('m4', 'Yubbo Mtn', 'peak', 'QQ', st_point(-30, -60, 4326), 9);
+select pg_temp.trail(260 + n::integer, name, -60, 5, 10, 'QQ', region) from (values (1, 'Mount Yibbo', 'Yibboville, QQ'), (2, 'Mt. Yabbo', 'Seaville, QQ'),
+  (3, 'Yobbo Mountain Trail', 'Seaville, QQ'), (4, 'Yubbo Mtn. Trail', 'Seaville, QQ'), (5, 'Mt. Yibbolong Trail', 'Seaville, QQ'), (6, 'Quoll Walk', 'Yibbo, MT'),
+  (7, 'Yibbo Mount', 'Seaville, QQ')) v(n, name, region) \g /dev/null
+insert into results (step, ok) select 'place: ' || q, coalesce((select p.name = want from public.find_places(q) p limit 1), false)
+  from (values ('mt yibbo', 'Mount Yibbo'), ('mt. yibbo', 'Mount Yibbo'), ('mt.yibbo', 'Mount Yibbo'), ('mount yabbo', 'Mt. Yabbo'), ('MT YABB', 'Mt. Yabbo'), ('mt. yabbo', 'Mt. Yabbo'),
+    ('yobbo mtn', 'Yobbo Mountain'), ('yobbo mtn.', 'Yobbo Mountain'), ('yubbo mountain', 'Yubbo Mtn')) v(q, want);
+insert into results (step, ok) select 'trail: ' || q, coalesce((select t.name = want from public.search_trails(q) t limit 1), false)
+  from (values ('mt yibbo', 'Mount Yibbo'), ('mt. yibbo', 'Mount Yibbo'), ('mount yabbo', 'Mt. Yabbo'), ('mt yabbo', 'Mt. Yabbo'), ('mount yabb', 'Mt. Yabbo'), ('yobbo mtn', 'Yobbo Mountain Trail'),
+    ('yubbo mountain trail', 'Yubbo Mtn. Trail'), ('seaville mt yabbo', 'Mt. Yabbo'), ('trail yubbo mountain', 'Yubbo Mtn. Trail')) v(q, want);
+insert into results (step, ok) values
+  ('a last mt is Montana', (select min(r) filter (where name = 'Quoll Walk') < coalesce(min(r) filter (where name = 'Mount Yibbo'), 99) from public.search_trails('yibbo, mt') with ordinality x (id, name, region, tag, well_known, lon, lat, away_m, r)) and not exists (select 1 from public.find_places('yibbo mt'))),
+  ('wildcards stay plain text beside mt', not exists (select 1 from public.find_places('mt %')) and not exists (select 1 from public.find_places('mt _ibbo')));
+
 -- The radius stops at 60 miles, whatever is asked for. A lonely spot, with one
 -- trail 11 km away and one about 100 m past the limit.
 select pg_temp.trail(16, 'Lonely Near', -20.1, 2, 0, 'WW') \g /dev/null
@@ -301,7 +318,7 @@ begin
   foreach stmt in array array[
     'select 1 from apex_private.notable_places', 'select 1 from apex_private.feature_points',
     'select 1 from apex_private.trail_search', 'select 1 from apex_private.graded_lines', 'select 1 from apex_private.not_well_known', 'select apex_private.rebuild_trail_search(''GA'')',
-    'select apex_private.looks_like_climb(null, null, null, null, null)', 'select apex_private.state_from_region(null, null)', 'select apex_private.not_open(null)',
+    'select apex_private.looks_like_climb(null, null, null, null, null)', 'select apex_private.state_from_region(null, null)', 'select apex_private.not_open(null)', 'select apex_private.spell_mount(null)', 'select apex_private.spellings(null)',
     'select apex_private.trails_around(null, null, null, null, null, null, null, null)'
   ] loop
     begin
@@ -315,9 +332,9 @@ end $$;
 reset role;
 insert into results (step, ok) values ('row security is on; no rights on tables or private functions',
   (select bool_and(relrowsecurity) and count(*) = 5 from pg_class where oid in ('apex_private.not_well_known'::regclass, 'apex_private.graded_lines'::regclass, 'apex_private.notable_places'::regclass, 'apex_private.feature_points'::regclass, 'apex_private.trail_search'::regclass))
-  and (select not bool_or(has_function_privilege(r, f.oid, 'execute')) and count(distinct f.proname) = 5
+  and (select not bool_or(has_function_privilege(r, f.oid, 'execute')) and count(distinct f.proname) = 7
     from pg_proc f, unnest(array['anon', 'authenticated']) r where f.pronamespace = 'apex_private'::regnamespace
-      and f.proname in ('rebuild_trail_search', 'looks_like_climb', 'state_from_region', 'trails_around', 'not_open'))
+      and f.proname in ('rebuild_trail_search', 'looks_like_climb', 'state_from_region', 'trails_around', 'not_open', 'spell_mount', 'spellings'))
   and not exists (select 1 from unnest(array['anon', 'authenticated']) r, unnest(array['notable_places', 'feature_points', 'graded_lines', 'not_well_known', 'trail_search']) t
     where has_table_privilege(r, 'apex_private.' || t, 'select, insert, update, delete')));
 

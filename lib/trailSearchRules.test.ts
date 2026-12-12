@@ -262,3 +262,14 @@ describe('statusOf', () => {
     assert.equal(statusOf([], false), 'ready');
   });
 });
+
+describe('mt and mtn in trail names', () => {
+  const daniel = hit('d', { name: 'Mt. Daniel' });
+  const mahogany = hit('m', { name: 'Mahogany Mtn Trail' });
+  it('are the same name spelled out, both ways', () => {
+    for (const text of ['mt daniel', 'mount daniel', 'Mt. Daniel', 'mt daniel trail']) assert.equal(bestHit(text, [daniel]), daniel);
+    assert.equal(bestHit('mahogany mountain', [mahogany]), mahogany);
+    assert.equal(bestHit('mt si', [hit('s', { name: 'Mount Si' })])?.id, 's');
+    assert.deepEqual(containing(['mahogany mountain'], [mahogany, daniel]), [mahogany]);
+  });
+});

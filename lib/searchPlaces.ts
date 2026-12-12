@@ -3,6 +3,7 @@
  * come in as one shape; `choosePlace` picks the one the hiker most likely typed.
  */
 import { distanceM } from './catalogRoute.ts';
+import { spellMount } from './mountWords.ts';
 import { formatPlace, US_STATES } from './placeLabel.ts';
 
 export interface SearchPlace {
@@ -47,9 +48,11 @@ function fold(text: string): string {
     .trim();
 }
 
-/** What an exact match compares: folded, without a trailing "national park", "national park and preserve" or "state park". */
+const foldName = (name: string): string => fold(spellMount(name));
+
+/** What an exact match compares: folded, "mt" as "mount", without a trailing "national park", "national park and preserve" or "state park". */
 function exactKey(text: string): string {
-  return fold(text).replace(/ (national park and preserve|national park|state park)$/, '');
+  return foldName(text).replace(/ (national park and preserve|national park|state park)$/, '');
 }
 
 interface Feature {
@@ -197,11 +200,11 @@ export function choosePlace(
   const key = exactKey(typed);
   if (key === '') return { place: null, also: [], suggestions: [] };
   const all = collapse(places);
-  const prefix = fold(typed);
+  const prefix = foldName(typed);
   const exact = all.filter((p) => exactKey(p.name) === key);
   const wanted = state ? state.toUpperCase() : null;
   const inState = wanted ? exact.filter((p) => p.state === wanted) : exact;
-  const starts = all.filter((p) => exactKey(p.name) !== key && fold(p.name).startsWith(prefix));
+  const starts = all.filter((p) => exactKey(p.name) !== key && foldName(p.name).startsWith(prefix));
 
   if (inState.length === 0) {
     return { place: null, also: [], suggestions: onePerLabel([...exact, ...starts]).slice(0, SUGGESTIONS_MAX) };

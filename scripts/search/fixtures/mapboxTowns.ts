@@ -54,6 +54,12 @@ const TOWNS: Record<string, Town[]> = {
   'salt lake city': [['Salt Lake City', 'UT', 'Utah', -111.8911, 40.7608]],
   moab: [['Moab', 'UT', 'Utah', -109.5498, 38.5733]],
   mount: [['Mount Vernon', 'NY', 'New York', -73.8371, 40.9126], ['Mount Pleasant', 'SC', 'South Carolina', -79.8626, 32.8323]],
+  // A guess that Mapbox reads "mt" as "mount".
+  'mt si': [['Mount Sinai', 'NY', 'New York', -73.0296, 40.9471], ['Mount Sidney', 'VA', 'Virginia', -78.9767, 38.2571]],
+  'mt washington': [['Mount Washington', 'KY', 'Kentucky', -85.5458, 38.0501], ['Mount Washington', 'MA', 'Massachusetts', -73.4693, 42.0995]],
+  'stone mtn': [['Stone Mountain', 'GA', 'Georgia', -84.1702, 33.8082]],
+  'helena mt': [['Helena', 'MT', 'Montana', -112.0391, 46.5891]],
+  asheville: [['Asheville', 'NC', 'North Carolina', -82.5515, 35.5951]],
   'mount washington': [['Mount Washington', 'KY', 'Kentucky', -85.5458, 38.0501], ['Mount Washington', 'MA', 'Massachusetts', -73.4693, 42.0995]],
   morrison: [['Morrison', 'CO', 'Colorado', -105.1911, 39.6536], ['Morrison', 'IL', 'Illinois', -89.9651, 41.8098]],
   georgia: [['Georgiana', 'AL', 'Alabama', -86.742, 31.6371], ['Georgia', 'VT', 'Vermont', -73.1226, 44.7281]],

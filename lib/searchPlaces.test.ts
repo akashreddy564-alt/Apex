@@ -255,3 +255,21 @@ describe('choosePlace', () => {
     assert.equal(choosePlace('new mexico', null, [nm], null).place, nm);
   });
 });
+
+describe('mt and mtn', () => {
+  const si = park('Mount Si', 'WA', -121.74, 47.51, 9);
+  const pisgah = park('Mt. Pisgah State Park', 'PA', -76.7, 41.8, 2);
+  it('match Mount and Mountain, both ways', () => {
+    assert.equal(choosePlace('mt si', null, [si], null).place, si);
+    assert.equal(choosePlace('Mt. Si', null, [si], null).place, si);
+    assert.equal(choosePlace('mount pisgah', null, [pisgah], null).place, pisgah);
+    assert.equal(choosePlace('stone mtn', 'GA', [town('Stone Mountain', 'GA', -84.17, 33.81)], null).place?.label, 'Stone Mountain, GA');
+  });
+  it('a half-typed name is still suggested', () => {
+    assert.deepEqual(choosePlace('mt pis', null, [pisgah], null).suggestions, [pisgah]);
+  });
+  it('a last mt is Montana, not Rocky Mount', () => {
+    const rocky = town('Rocky Mount', 'NC', -77.79, 35.94);
+    assert.equal(choosePlace('rocky mt', null, [rocky], null).place, null);
+  });
+});

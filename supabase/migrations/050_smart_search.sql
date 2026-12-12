@@ -288,6 +288,31 @@ revoke all on function apex_private.rebuild_trail_search(text) from public, anon
 --                       thousands, so it may read all the scores for each one
 -- ---------------------------------------------------------------------------
 
+-- Lower case, with "mt" and "mt." spelled out as "mount", and "mtn" as
+-- "mountain". A last "mt" is Montana ("Helena, MT") and stays. The app does the
+-- same in lib/mountWords.ts.
+create or replace function apex_private.spell_mount(words text)
+returns text
+language sql
+immutable
+as $$
+  select regexp_replace(regexp_replace(lower($1), '\ymtn\y\.?', 'mountain', 'g'), '\ymt\y\.?\s*(?=[[:alnum:]])', 'mount ', 'g');
+$$;
+
+-- LIKE patterns for every way to write a spelled-out text, so the indexes on
+-- the names as they are written can find them all.
+create or replace function apex_private.spellings(spelled text)
+returns text[]
+language sql
+immutable
+as $$
+  select array_agg(distinct '%' || regexp_replace(regexp_replace($1, '\ymount\y(?=\s*[[:alnum:]])', mount, 'g'), '\ymountain\y', mountain, 'g') || '%')
+  from unnest(array['mount', 'mt', 'mt.']) mount, unnest(array['mountain', 'mtn', 'mtn.']) mountain;
+$$;
+
+revoke all on function apex_private.spell_mount(text) from public, anon, authenticated;
+revoke all on function apex_private.spellings(text) from public, anon, authenticated;
+
 create or replace function public.find_places(
   q text,
   near_lon double precision default null,
@@ -305,7 +330,7 @@ set search_path = public, extensions
 set plan_cache_mode = force_custom_plan
 as $$
 declare
-  term text := lower(left(btrim(coalesce(q, '')), 60));
+  term text := apex_private.spell_mount(left(btrim(coalesce(q, '')), 60));
   -- What LIKE treats as a wildcard is plain text here.
   pattern text := regexp_replace(term, '([\\%_])', '\\\1', 'g');
   here geography := case
@@ -317,11 +342,11 @@ begin
   select p.qid, p.name, p.kind, p.state, st_x(p.point::geometry), st_y(p.point::geometry), p.languages,
     st_distance(p.point, here)
   from apex_private.notable_places p
-  where lower(p.name) like '%' || pattern || '%'
+  where lower(p.name) like any (apex_private.spellings(pattern))
   order by
-    (term in (lower(p.name), regexp_replace(lower(p.name), ' (national|state) park( (and|&) preserve)?$', ''))) desc,
+    (term in (apex_private.spell_mount(p.name), regexp_replace(apex_private.spell_mount(p.name), ' (national|state) park( (and|&) preserve)?$', ''))) desc,
     -- Where a word of the name starts with it, the best known first; then the rest.
-    (' ' || translate(lower(p.name), '-–/(', '    ') like '% ' || translate(pattern, '-–/(', '    ') || '%') desc,
+    (' ' || translate(apex_private.spell_mount(p.name), '-–/(', '    ') like '% ' || translate(pattern, '-–/(', '    ') || '%') desc,
     p.languages desc,
     st_distance(p.point, here),
     p.qid
@@ -454,6 +479,20 @@ declare
     select '%' || w || '%' from unnest(regexp_split_to_array(pattern, '[\s,]+')) w
     where w <> '' order by length(w) desc
   );
+  -- The same with "mt" and "mtn" spelled out, for the names. A region is
+  -- compared as it is written, because its MT is Montana.
+  full_term text := apex_private.spell_mount(term);
+  full_pattern text := apex_private.spell_mount(pattern);
+  full_words text[] := array(
+    select '%' || w || '%' from unnest(regexp_split_to_array(full_pattern, '[\s,]+')) w
+    where w <> '' order by length(w) desc
+  );
+  -- The longest word, however a name writes it. "mt" alone has too few letters
+  -- for the index, so what follows it is added.
+  longest text[] := case full_words[1]
+    when '%mount%' then '{%mount%,%mt %,%mt.%}'
+    when '%mountain%' then '{%mountain%,%mtn%}'
+    else full_words[1:1] end;
   want_state text := nullif(upper(btrim($2)), '');
   here geography := case
     when near_lon between -180 and 180 and near_lat between -90 and 90
@@ -469,21 +508,24 @@ begin
       coalesce(s.well_known, false) as well_known,
       coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
       st_distance(coalesce(t.trailhead, t.path), here) as away,
-      coalesce(s.base_score, 0) as score
+      coalesce(s.base_score, 0) as score,
+      apex_private.spell_mount(t.name) as full_name
     from public.trails t
     left join apex_private.trail_search s on s.trail_id = t.id
     where t.source = 'catalog'
       and (
-        lower(t.name) like '%' || pattern || '%'
+        lower(t.name) like any (apex_private.spellings(full_pattern))
         or lower(t.region) like '%' || pattern || '%'
         -- Every word, each in the name or the town. The longest one is checked
         -- by itself first because the indexes can answer that.
         or (
           cardinality(words) > 1
-          and (lower(t.name) like words[1] or lower(t.region) like words[1])
-          and lower(t.name || ' ' || t.region) like all (words)
+          and (lower(t.name) like any (longest) or lower(t.region) like full_words[1])
+          and (lower(t.name || ' ' || t.region) like all (words)
+            or apex_private.spell_mount(t.name) || ' ' || lower(t.region) like all (full_words))
         )
         or (length(term) >= 4 and lower(t.name) % term)
+        or (length(term) >= 4 and full_term <> term and lower(t.name) % full_term)
       )
       and (want_state is null
         or t.state = want_state
@@ -491,15 +533,18 @@ begin
       and ($5 is null or ($5 = 'waterfall' and s.is_waterfall) or ($5 = 'summit' and s.is_summit) or ($5 = 'lake' and s.is_lake))
       and ($6 is null or s.effort = $6)
       and ($7 is null or t.shape = $7)
+  ) t
+  cross join lateral (
+    select t.*, lower(t.name || ' ' || t.region) like all (words) or t.full_name || ' ' || lower(t.region) like all (full_words) as every_word
   ) x
   order by
-    (lower(x.name) = term) desc,
-    (lower(x.name) like pattern || '%') desc,
-    (lower(x.name) like '%' || pattern || '%') desc,
-    (lower(x.name || ' ' || x.region) like all (words)) desc,
+    (x.full_name = full_term) desc,
+    (x.full_name like full_pattern || '%') desc,
+    (x.full_name like '%' || full_pattern || '%') desc,
+    x.every_word desc,
     -- The rest only resemble the text (a typo): the closest spelling first, or
     -- a better-known trail that shares one word would bury the one meant.
-    case when not lower(x.name || ' ' || x.region) like all (words) then similarity(lower(x.name), term) end desc nulls last,
+    case when not x.every_word then similarity(x.full_name, full_term) end desc nulls last,
     x.score - coalesce(x.away, 0) / 96561 desc,
     x.name, x.id
   limit least(greatest(coalesce(lim, 30), 1), 50);
