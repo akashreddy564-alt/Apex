@@ -73,6 +73,8 @@ Load the four files with the same `APEX_DB_URL` as the trails, after migration `
 .venv/bin/python -I scripts/catalog/load_places.py ~/Apex-data/located/notable.ndjson ~/Apex-data/features.ndjson ~/Apex-data/located/waterfalls.ndjson ~/Apex-data/graded.ndjson
 ```
 
+Migration `050` also has a short list of trails that are never called well known because they need ropes, climbing or a canyon permit. `load_places.py` doesn't touch it. To add one, insert its id and the reason into `apex_private.not_well_known`, then run `select apex_private.rebuild_trail_search('WA')` for its state.
+
 Then run `supabase/checks/search_checklist.sql` (read-only). To try changes away from the live project, see `scripts/search/local_db.sql`.
 
 Tests: `python3 -I -m unittest discover -s scripts/catalog -p 'test_places.py'` (the Wikidata tests run against a local HTTP server).

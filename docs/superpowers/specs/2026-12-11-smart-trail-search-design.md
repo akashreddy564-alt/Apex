@@ -92,10 +92,11 @@ Trails named "Denver"
 - Up to 10 well-known trails, then up to 20 more, nearest first. "Well known" looks within 40 miles, and within 60 if fewer than 6 qualify. [call]
 - If none qualify, that section is left out and the list starts at "Trails near Ames, IA".
 - A state ("Colorado") shows well-known trails across the state, with no distance.
+- "Colorado Trail" (singular) is a state and a trail. Trails whose name starts with the whole text go above the state's lists, under "Trails named “Colorado Trail”". "Colorado trails" stays the state alone.
 
 ### Result rows
 
-Name, then town, distance away and at most one tag: Summit, Waterfall or Lake. Distance away is a straight line to the trailhead, from the place searched or from the hiker for "near me". A trail you've hiked keeps showing your own distance. "Not hiked yet" goes away, and nothing replaces it with catalog length. [call]
+Name, then town, distance away and at most one tag: Summit, Waterfall or Lake. Distance away is a straight line to the trailhead. In the place's own lists it is from the place searched, and near the hiker it is from the hiker. In "Best match" and "Trails named" it only shows when the hiker's position is known, and is from there; otherwise the row has the town alone. VoiceOver reads the same. A trail you've hiked keeps showing your own distance. "Not hiked yet" goes away, and nothing replaces it with catalog length. [call]
 
 ### When something goes wrong
 
@@ -120,6 +121,8 @@ A pure function in `lib/` turns text into a request, with node tests. It runs on
 | Shape | loop; out and back | Filters by shape |
 | State | ", CO", "Colorado" | Narrows places and names |
 | Unknown to us | dog, kid, stroller, shade, parking | Shows the note above |
+
+For matching places and trail names, "mt" and "mt." read as "mount", and "mtn" as "mountain", both ways: "mt si" finds Mount Si, and "mount daniel" finds Mt. Daniel. Headings keep what was typed. A last "mt" is never Mount, because it is Montana ("Helena, MT"). Both the phone (`lib/mountWords.ts`) and the server do this.
 
 The original text is always tried as a trail name first, so "Twin Falls", "Lake Trail" and "Loop Trail" still find trails with those names. Words become filters only when something else is left ("waterfalls near Denver"), when "near me" is present, or when the whole search is just filter words ("easy waterfalls"), which then uses the hiker's location or asks for it.
 
@@ -155,7 +158,7 @@ All of it has row security on and no direct access. Only the functions below rea
 
 - Fame of the best nearby place: `ln(languages + 1)`, times 2 if the trail's name matches, 1.5 if the trail passes within 150 m, 0.7 within 800 m, 0.25 within 3 km.
 - Plus climb in metres, capped at 600, divided by 400.
-- Minus 1 for greenways, bike paths, "connector", "unofficial", "academy", "boulevard" and horse trails, and for names ending in "route" unless they end in "hiking route".
+- Minus 1 for city streets and bike paths ("mall", "bikeway", "cycleway", "cycletrack", "cycle path", "street path"), greenways, "connector", "unofficial", "academy", "boulevard" and horse trails, and for names ending in "route" unless they end in "hiking route".
 - Minus 1 if under 1 km.
 
 A trail is well known when all of these hold:
@@ -165,7 +168,9 @@ A trail is well known when all of these hold:
 - It has none of the name penalties above.
 - It doesn't look like a climbing route.
 
-The 23 curated trails were picked by hand and always count as well known, even when steep.
+The 23 curated trails were picked by hand and count as well known, even when steep.
+
+**Never well known.** `not_well_known` is a short list of trails, by id, that need ropes, climbing or a canyoneering permit and that no rule catches: The Brothers, Sloan Peak and Mt. Daniel in Washington, The Subway (all three) and the Zion Narrows from the top in Utah. It wins over everything, curated trails too. They are still found by name and in nearby lists. To add one, insert its id and the reason, then rescore its state.
 
 **Climbing routes.** A trail looks like one when any of these holds:
 
@@ -174,7 +179,7 @@ The 23 curated trails were picked by hand and always count as well known, even w
 - It gains 300 m or more per km of its line (of its listed distance, if it has no line).
 - It is 400 m or more higher or lower than it was exactly 1 km back. That is checked at every point of its elevation profile, and the elevation 1 km back is read between the two points around it, since long lines have points far apart.
 
-It can still be found by name and in plain nearby lists. Leaving out a steep hike is better than recommending a climb, so some popular hikes are left out too: by grade, Longs Peak, Mount Olympus near Salt Lake City, O'Malley Peak near Anchorage, and Grandfather Trail and Daniel Boone Scout Trail in North Carolina; by steepness, Fern Canyon near Boulder and Echo Canyon in Phoenix. Some scrambles still pass: The Brothers and Sloan Peak have no alpine grade, and only 64 m of Mt. Daniel follows a graded path.
+It can still be found by name and in plain nearby lists. Leaving out a steep hike is better than recommending a climb, so some popular hikes are left out too: by grade, Longs Peak, Mount Olympus near Salt Lake City, O'Malley Peak near Anchorage, and Grandfather Trail and Daniel Boone Scout Trail in North Carolina; by steepness, Fern Canyon near Boulder and Echo Canyon in Phoenix. Some climbs pass these rules: The Brothers and Sloan Peak have no alpine grade, and only 64 m of Mt. Daniel follows a graded path. That is what the list above is for.
 
 **Order.** Well-known trails for a place are ordered by score minus 1 point per 10 miles. In a name search, distance only separates equal matches, by 1 point per 60 miles. A list for a whole state puts well-known trails first, then goes by score. The app collapses repeats of a name within 2 miles into one row.
 
@@ -182,7 +187,9 @@ It can still be found by name and in plain nearby lists. Leaving out a steep hik
 
 The rules were set on nine places, then tried unchanged on four new ones. Asheville came out good, Salt Lake City and Phoenix fair, and Portland poor: city paths take half its top ten.
 
-The name and length penalties also apply to "More trails nearby", so campus paths and bike connectors sink there too.
+Nearby lists go nearest first in three groups: ordinary trails, those under 1 km, then every trail with a name penalty.
+
+**Not open.** A name that says the trail isn't built or isn't open keeps it out of nearby and state lists. It is still found by name. The words are planned, proposed, future, under construction, closed, abandoned, decommissioned, and not (yet) open or built, and they count only in brackets or at the end after a dash. "Closed Canyon" and "(closed to bikes)" are left alone.
 
 ### Server functions
 

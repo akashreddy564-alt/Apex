@@ -113,7 +113,10 @@ const SPEC: Record<string, (r: SearchResult) => boolean> = {
   // Not in the spec: graded a climb, so only ever by name.
   'Longs Peak': (r) => r.best?.name === 'Longs Peak Trail' && !r.best.wellKnown,
   // Needs ropes: never well known, still found by name and nearby.
-  'The Subway': (r) => [r.best, ...r.named].filter((hit) => hit?.name.startsWith('The Subway')).length === 3 && [r.best, ...r.named].every((hit) => !hit?.wellKnown),
+  'The Subway': (r) => {
+    const found = [r.best, ...r.known, ...r.more, ...r.named].filter((hit) => hit?.name.startsWith('The Subway'));
+    return found.length === 3 && found.every((hit) => !hit?.wellKnown);
+  },
   'mt si': (r) => r.best?.name === 'Mount Si' && r.place?.label === 'Mount Si, WA',
   'mt daniel': (r) => r.best?.name === 'Mt. Daniel',
   'mount daniel': (r) => r.best?.name === 'Mt. Daniel',

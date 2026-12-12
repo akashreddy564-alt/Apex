@@ -67,20 +67,21 @@ The app never downloads the whole catalog. Migration 023 adds `search_catalog` (
 
 Design: `docs/superpowers/specs/2026-12-11-smart-trail-search-design.md`.
 
-**On the server (migration 050).** Four tables in `apex_private`, with row security on and no access for the API roles:
+**On the server (migration 050).** Five tables in `apex_private`, with row security on and no access for the API roles:
 
 | Table | Holds | Source |
 |---|---|---|
 | `notable_places` | Parks, peaks, lakes and other outdoor places, and how many Wikipedias cover each | Wikidata (CC0) |
 | `feature_points` | Summits, lakes and waterfalls | USGS GNIS (public domain); more waterfalls from OpenStreetMap (ODbL) |
 | `graded_lines` | Paths graded alpine (`sac_scale` 4 to 6) | OpenStreetMap (ODbL) |
+| `not_well_known` | Trails never called well known (ropes, climbing or a canyon permit), with the reason | By hand, in 050 |
 | `trail_search` | One row per catalog trail: state, score, well known or not, features, effort, tag | Written by `apex_private.rebuild_trail_search(state)` |
 
 The app calls three functions, signed in or out:
 
 - `find_places`: outdoor places by name.
-- `trails_by_place`: trails near a point or in a state. Well known ones by score and nearness; otherwise nearest first.
-- `search_trails`: trails by name or town, better known first among equal matches, misspellings last.
+- `trails_by_place`: trails near a point or in a state. Well known ones by score and nearness; otherwise nearest first, with short trails and then city paths last. Leaves out names that say planned or closed.
+- `search_trails`: trails by name or town, better known first among equal matches, misspellings last. Like `find_places`, it reads "mt" as "mount" and "mtn" as "mountain" (`spell_mount`, the same as `lib/mountWords.ts`).
 
 `search_catalog`, `catalog_near` and `popular_near` are unchanged for installed versions. If 050 isn't on the server, the app falls back to `search_catalog`.
 
