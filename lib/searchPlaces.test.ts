@@ -119,6 +119,13 @@ describe('foreignMatch', () => {
 });
 
 describe('choosePlace', () => {
+  it('reads "denali" as the national park and preserve', () => {
+    const denali = park('Denali National Park and Preserve', 'AK', -151.19, 63.33, 40);
+    const r = choosePlace('denali', null, [denali], null);
+    assert.equal(r.place, denali);
+    assert.deepEqual(r.suggestions, []);
+    assert.equal(choosePlace('Denali National Park', null, [denali], null).place, denali);
+  });
   it("takes Mapbox's first choice with no location", () => {
     const r = choosePlace('denver', null, [denverCO, denverNC, denverPA], null);
     assert.equal(r.place, denverCO);

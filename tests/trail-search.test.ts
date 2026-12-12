@@ -635,3 +635,14 @@ describe('trailsNear', () => {
     expect(await trailsNear(DENVER)).toEqual([]);
   });
 });
+
+describe('what the text asked for', () => {
+  it('is empty when the words were a name, and leaves chips out', async () => {
+    mapbox(town('Denver', 'CO'));
+    expect((await search('waterfalls near Denver', { filters: { feature: 'summit' } })).asked).toEqual({ feature: 'waterfall' });
+    mapbox(town('Short Hills', 'NJ'));
+    expect((await search('Short Hills')).asked).toEqual({});
+    expect((await search('waterfalls near me', { near: DENVER })).asked).toEqual({ feature: 'waterfall' });
+    expect((await search('waterfalls near me')).asked).toEqual({ feature: 'waterfall' });
+  });
+});

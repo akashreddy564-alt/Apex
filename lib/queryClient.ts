@@ -151,8 +151,8 @@ const persister = createAsyncStoragePersister({
   throttleTime: 1_000,
 });
 
-/** Not worth keeping across launches. */
-const EPHEMERAL = new Set(['peopleSearch', 'unread', 'appMinBuild']);
+/** Not worth keeping across launches. `trailSearch` keys hold the hiker's position, which never goes to disk. */
+const EPHEMERAL = new Set(['peopleSearch', 'unread', 'appMinBuild', 'trailSearch']);
 
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,

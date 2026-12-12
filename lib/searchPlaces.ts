@@ -45,9 +45,9 @@ function fold(text: string): string {
     .trim();
 }
 
-/** What an exact match compares: folded, without a trailing "national park" or "state park". */
+/** What an exact match compares: folded, without a trailing "national park", "national park and preserve" or "state park". */
 function exactKey(text: string): string {
-  return fold(text).replace(/ (national|state) park$/, '');
+  return fold(text).replace(/ (national park and preserve|national park|state park)$/, '');
 }
 
 interface Feature {

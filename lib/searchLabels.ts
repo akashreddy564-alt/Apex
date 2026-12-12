@@ -1,0 +1,96 @@
+/**
+ * The words the search screen puts around its results. Pure, so node tests
+ * run it.
+ */
+import { parseSearch } from './searchText.ts';
+import { FOREIGN_NOTE, isGeneralNote } from './trailSearchRules.ts';
+import type { SearchResult } from './trailSearch.ts';
+
+export const QUERY_MAX = 60;
+
+/** Text from a link: the first value, trimmed, at most 60 characters. */
+export function cleanQuery(param: string | string[] | undefined): string {
+  const text = Array.isArray(param) ? param[0] : param;
+  return (text ?? '').trim().slice(0, QUERY_MAX).trim();
+}
+
+/** `Trails named “Denver”`: as typed, without the state or filler words when the rest is in one piece. */
+export function namedHeading(text: string, nearMe: boolean): string {
+  const whole = text.replace(/\s+/g, ' ').trim();
+  const name = nearMe ? '' : parseSearch(whole).typed;
+  // Same length as `whole`, so a position in one is a position in the other.
+  const at = name ? whole.toLowerCase().replace(/[‘’ʼ]/g, "'").indexOf(name) : -1;
+  return `Trails named “${at < 0 ? whole : whole.slice(at, at + name.length)}”`;
+}
+
+/** An area with no trails is said beside that area; the other notes go above the results. */
+export function splitNotes(notes: string[]): { general: string[]; empty: string[] } {
+  return { general: notes.filter(isGeneralNote), empty: notes.filter((note) => !isGeneralNote(note)) };
+}
+
+const count = (n: number, word: string) => (n > 0 ? `${n} ${n === 1 ? word : `${word}s`}.` : '');
+
+const NOTHING = 'No trails match. Try a nearby town, or Near me. You can still name it when you log the hike.';
+/** Two letters only look up places. */
+const TOO_SHORT = 'Keep typing to search trails.';
+const MIN_TRAIL_LETTERS = 3;
+
+export interface ResultView {
+  /** Above the results. */
+  notes: string[];
+  /** Why the area shows no trails. */
+  emptyNotes: string[];
+  /** Over the trails of a place, or near the hiker. Null without either. */
+  heading: string | null;
+  knownTitle: string;
+  moreTitle: string | null;
+  namedTitle: string | null;
+  /** The area's trails, or the lack of them, are known, so chips make sense. */
+  answered: boolean;
+  nothing: string | null;
+  /** For a screen reader: "Denver, CO. 14 trails." */
+  spoken: string;
+}
+
+/** The headings and sentences for a result. */
+export function describeResult(text: string, result: SearchResult): ResultView {
+  const { status, place, nearMe, best, yours, known, more, named, suggestions } = result;
+  const { general, empty: emptyNotes } = splitNotes(result.notes);
+  const trails = yours.length + (best ? 1 : 0) + known.length + more.length + named.length;
+  const offline = status === 'offline';
+  const answered = known.length + more.length + emptyNotes.length > 0;
+  const state = place?.kind === 'state';
+
+  let heading: string | null = null;
+  if (!offline && status !== 'needs-location') {
+    // Nothing well known there: the heading says what the list is.
+    if (place) heading = !state && answered && known.length === 0 ? `Trails near ${place.label}` : place.label;
+    else if (nearMe) heading = 'Near you';
+  }
+  const unanswered = status === 'ready' && trails + suggestions.length + emptyNotes.length === 0 && !general.includes(FOREIGN_NOTE);
+  const nothing = !unanswered ? null : text.trim().length < MIN_TRAIL_LETTERS ? TOO_SHORT : NOTHING;
+  const offlineNote = trails > 0 ? 'You’re offline. Showing saved trails.' : 'You’re offline. No saved trails match.';
+  const notes = offline ? [offlineNote, ...general] : general;
+
+  return {
+    notes,
+    emptyNotes,
+    heading,
+    knownTitle: state ? 'Well known' : 'Well known nearby',
+    moreTitle: known.length === 0 ? null : state ? 'More trails' : 'More trails nearby',
+    // Offline, the saved trails can be nearby ones rather than matches.
+    namedTitle: offline ? null : namedHeading(text, nearMe),
+    answered,
+    nothing,
+    spoken: [
+      heading && `${heading}.`,
+      count(trails, 'trail'),
+      trails === 0 && count(suggestions.length, 'place'),
+      ...notes,
+      ...emptyNotes,
+      status === 'needs-location' && 'Allow location to see trails near you.',
+      status === 'failed' && 'Couldn’t search.',
+      nothing,
+    ].filter(Boolean).join(' '),
+  };
+}

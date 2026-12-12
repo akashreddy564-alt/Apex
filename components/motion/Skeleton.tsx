@@ -13,7 +13,7 @@ import Animated, {
 
 import { useColors } from '@/hooks/useColors';
 
-type Shape = 'row' | 'card' | 'post';
+type Shape = 'row' | 'line' | 'card' | 'post';
 
 function Block({ w, h, r = 8, color }: { w: number | `${number}%`; h: number; r?: number; color: string }) {
   return <View style={{ width: w, height: h, borderRadius: r, backgroundColor: color }} />;
@@ -28,6 +28,14 @@ function Item({ shape, color }: { shape: Shape; color: string }) {
           <Block w="60%" h={13} color={color} />
           <Block w="35%" h={10} color={color} />
         </View>
+      </View>
+    );
+  }
+  if (shape === 'line') {
+    return (
+      <View style={{ gap: 9, paddingVertical: 15 }}>
+        <Block w="60%" h={14} color={color} />
+        <Block w="42%" h={10} color={color} />
       </View>
     );
   }

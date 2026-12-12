@@ -39,6 +39,9 @@ const UNSUPPORTED_NOTES: Record<Unsupported, string> = {
 };
 export const FOREIGN_NOTE = 'Apex covers US trails for now.';
 
+/** Notes about the request itself. Any other note says an area has no trails. */
+export const isGeneralNote = (note: string): boolean => note === FOREIGN_NOTE || Object.values(UNSUPPORTED_NOTES).includes(note);
+
 export const unsupportedNotes = (words: Unsupported[]): string[] => words.map((word) => UNSUPPORTED_NOTES[word]);
 
 // --- Rows and names ---------------------------------------------------------

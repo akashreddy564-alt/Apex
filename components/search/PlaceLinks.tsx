@@ -1,0 +1,76 @@
+import { Clock, MapPin, X } from 'lucide-react-native';
+import { Pressable, Text, View } from 'react-native';
+
+import { useColors } from '@/hooks/useColors';
+import type { SearchPlace } from '@/lib/searchPlaces';
+import { fonts } from '@/theme/tokens';
+
+interface LinkRowProps {
+  icon: 'place' | 'recent';
+  label: string;
+  onPress: () => void;
+  onRemove?: () => void;
+}
+
+/** One line to tap: a place, or a recent search with its remove button. */
+export function LinkRow({ icon, label, onPress, onRemove }: LinkRowProps) {
+  const c = useColors();
+  const Icon = icon === 'place' ? MapPin : Clock;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1, borderBottomColor: c.raised }}>
+      <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={{ flex: 1 }}>
+        {({ pressed }) => (
+          <View style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: 11, paddingVertical: 10, opacity: pressed ? 0.7 : 1 }}>
+            <Icon size={16} strokeWidth={1.9} color={c.fgMuted} />
+            <Text style={{ flex: 1, color: c.fg, fontFamily: fonts.uiMedium, fontSize: 15 }} numberOfLines={2}>
+              {label}
+            </Text>
+          </View>
+        )}
+      </Pressable>
+      {onRemove ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Remove ${label}`}
+          onPress={onRemove}
+          style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+        >
+          <X size={16} strokeWidth={2} color={c.fgMuted} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+/** "Denver, CO", with "Also: Denver, NC · Denver, PA" under it. */
+export function PlaceHeading({ title, also, onPick }: { title: string; also: SearchPlace[]; onPick: (place: SearchPlace) => void }) {
+  const c = useColors();
+  const muted = { color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 } as const;
+  return (
+    <View style={{ paddingTop: 18 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <MapPin size={20} strokeWidth={2} color={c.climb} />
+        <Text accessibilityRole="header" style={{ flex: 1, color: c.fg, fontFamily: fonts.display, fontSize: 22 }}>
+          {title}
+        </Text>
+      </View>
+      {also.length > 0 ? (
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center' }}>
+          <Text style={[muted, { marginRight: 6 }]}>Also:</Text>
+          {also.map((place, i) => (
+            <View key={place.id} style={{ flexDirection: 'row', alignItems: 'center' }}>
+              {i > 0 ? <Text style={[muted, { marginHorizontal: 6 }]}>·</Text> : null}
+              <Pressable accessibilityRole="button" accessibilityLabel={place.label} onPress={() => onPick(place)}>
+                {({ pressed }) => (
+                  <View style={{ minHeight: 44, justifyContent: 'center', opacity: pressed ? 0.7 : 1 }}>
+                    <Text style={{ color: c.accent, fontFamily: fonts.uiMedium, fontSize: 14 }}>{place.label}</Text>
+                  </View>
+                )}
+              </Pressable>
+            </View>
+          ))}
+        </View>
+      ) : null}
+    </View>
+  );
+}

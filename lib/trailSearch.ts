@@ -58,6 +58,8 @@ export interface SearchResult {
   more: TrailHit[];
   named: TrailHit[];
   notes: string[];
+  /** The filters the text asked for, before any chip. Empty when its words were a name ("Short Hills"). */
+  asked: Filters;
 }
 
 export interface SearchOptions {
@@ -81,7 +83,7 @@ const SAVED_MAX = 20;
 
 const EMPTY: SearchResult = {
   status: 'ready', place: null, nearMe: false, also: [], suggestions: [],
-  yours: [], best: null, known: [], more: [], named: [], notes: [],
+  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {},
 };
 
 // --- Calls ------------------------------------------------------------------
@@ -381,6 +383,7 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
       status: offline ? 'offline' : 'needs-location',
       nearMe: true,
       notes: unsupportedNotes(hits.length > 0 ? [] : parsed.unsupported),
+      asked: parsed.request?.filters ?? {},
     };
   }
 
@@ -401,6 +404,7 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
     status,
     nearMe: true,
     notes: area.note ? [...notes, area.note] : notes,
+    asked: parsed.request?.filters ?? {},
   };
 }
 
@@ -436,6 +440,7 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   return {
     ...sections(yoursIn(parsed, trails), byName, area, radiusM),
     status, place, nearMe: false, also, suggestions, notes,
+    asked: request?.filters ?? {},
   };
 }
 
