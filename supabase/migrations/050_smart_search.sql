@@ -46,6 +46,15 @@ create table if not exists apex_private.graded_lines (
   line geography(LineString, 4326) not null check (st_npoints(line::geometry) > 1)
 );
 
+-- Trails that are never called well known, whatever they score: they need ropes,
+-- climbing or a canyoneering permit, and no rule below can tell. Still found by
+-- name and in nearby lists. A trail's id is the same in every database. No
+-- foreign key, so this file also runs where the trails aren't loaded.
+create table if not exists apex_private.not_well_known (
+  trail_id uuid primary key,
+  reason text not null
+);
+
 -- One row per catalog trail, written by rebuild_trail_search.
 create table if not exists apex_private.trail_search (
   trail_id uuid primary key references public.trails (id) on delete cascade,
@@ -63,11 +72,23 @@ create table if not exists apex_private.trail_search (
 alter table apex_private.notable_places enable row level security;
 alter table apex_private.feature_points enable row level security;
 alter table apex_private.graded_lines enable row level security;
+alter table apex_private.not_well_known enable row level security;
 alter table apex_private.trail_search enable row level security;
 revoke all on apex_private.notable_places from public, anon, authenticated;
 revoke all on apex_private.feature_points from public, anon, authenticated;
 revoke all on apex_private.graded_lines from public, anon, authenticated;
+revoke all on apex_private.not_well_known from public, anon, authenticated;
 revoke all on apex_private.trail_search from public, anon, authenticated;
+
+insert into apex_private.not_well_known (trail_id, reason) values
+  ('0c83fac8-265e-5864-a777-9b4ac76a741d', 'The Brothers Trail #821, WA: the way to an alpine climb with snow and rock'),
+  ('d56b8b12-b751-5959-98dc-f77198fcc56c', 'Sloan Peak Trail, WA: the way to a glacier and rock climb'),
+  ('12475b9c-6f91-5256-b9a9-34d7bf55aa47', 'Mt. Daniel, WA: the summit is reached over snow or glacier and rock'),
+  ('5da087d0-f991-58bf-8985-1801ce80f178', 'The Subway, UT: canyon that needs a permit, with ropes and swims from the top'),
+  ('fa90f542-f92d-5544-a8b7-0284d1bcc12d', 'The Subway Bottom-Up Approach, UT: needs the same permit'),
+  ('33972518-7f08-5eca-983d-89943371c58c', 'The Subway Top-Down Approach, UT: needs a permit, ropes and swims'),
+  ('e65b2d45-678b-5bbd-bb46-a43754f5ee8f', 'Zion Narrows Top-Down Hiking Route, UT: needs a permit; a long day or a night in a canyon that floods')
+on conflict (trail_id) do nothing;
 
 create index if not exists notable_places_point_gix on apex_private.notable_places using gist (point);
 create index if not exists notable_places_name_trgm on apex_private.notable_places using gin (lower(name) gin_trgm_ops);
@@ -162,7 +183,8 @@ begin
     t.id, t.in_state, b.base_score,
     -- The curated trails were picked by hand. Any other needs a real link to a
     -- place: climb, or something famous nearby, is never enough.
-    case when t.curated then true
+    case when exists (select 1 from apex_private.not_well_known n where n.trail_id = t.id) then false
+      when t.curated then true
       when t.clutter or best.linked is not true or b.base_score < 2.5 then false
       else not apex_private.looks_like_climb(t.name, t.elevation_gain_m, t.distance_km, t.path, t.elevation_profile) end,
     t.clutter, flags.is_summit, flags.is_waterfall, flags.is_lake,

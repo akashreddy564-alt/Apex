@@ -69,7 +69,7 @@ from (values
   (23, 'anon and signed-in hikers cannot read the tables', not exists (
                                                       select 1
                                                       from unnest(array['anon', 'authenticated']) r,
-                                                        unnest(array['apex_private.notable_places', 'apex_private.feature_points', 'apex_private.graded_lines', 'apex_private.trail_search']) t
+                                                        unnest(array['apex_private.notable_places', 'apex_private.feature_points', 'apex_private.graded_lines', 'apex_private.not_well_known', 'apex_private.trail_search']) t
                                                       where has_schema_privilege(r, 'apex_private', 'usage')
                                                         or has_table_privilege(r, t, 'select, insert, update, delete'))),
   (24, 'a misspelled name still finds it first',    coalesce((select t.name = 'Bierstadt Lake Trail' from public.search_trails('biestadt lake trail', lim => 1) t), false)),
@@ -78,6 +78,15 @@ from (values
                                                       where name like 'Mount Constance Route%')),
   (26, 'Boulder: its own trails come early',        exists (select 1 from known where place = 'Boulder' and region = 'Boulder, CO' and rank <= 3)),
   (27, 'Longs Peak is graded a climb: not well known', coalesce((select bool_and(not t.well_known)
-                                                      from public.search_trails('longs peak trail', st => 'CO') t where t.name = 'Longs Peak Trail'), false))
+                                                      from public.search_trails('longs peak trail', st => 'CO') t where t.name = 'Longs Peak Trail'), false)),
+  (28, 'The Subway: all three found, none well known', (select count(*) = 3 and not bool_or(well_known)
+                                                      from public.search_trails('the subway', st => 'UT') where name like 'The Subway%')),
+  (29, 'Zion: the Narrows from the top is not well known, from the bottom it is', not exists (select 1 from known where name like 'Zion Narrows Top-Down%' or name like 'The Subway%')
+                                                      and exists (select 1 from known where place = 'Zion' and name like 'Zion Narrows Bottom-Up%')),
+  (30, 'The Brothers, Sloan Peak and Mt. Daniel: found, not well known', (select count(*) = 3 and not bool_or(well_known) from (values
+                                                      ('The Brothers Trail #821'), ('Sloan Peak Trail'), ('Mt. Daniel')) w (name)
+                                                      cross join lateral (select t.well_known from public.search_trails(w.name, st => 'WA') t where t.name = w.name) x)),
+  (31, 'every trail on that list is in the catalog', (select count(*) >= 7 and bool_and(t.id is not null)
+                                                      from apex_private.not_well_known n left join public.trails t on t.id = n.trail_id and t.source = 'catalog'))
 ) as checks (n, step, ok)
 order by n;

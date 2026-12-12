@@ -193,6 +193,22 @@ insert into results (step, ok) values
   ('the place behind the fame picks the tag', (select array_agg(tag order by name) = '{waterfall,summit,waterfall}' from public.trails_by_place(st => 'VV', lim => 50) where name ~ '^(Aa|Bb|Cc) ')),
   ('a feature filter still wins', (select bool_and(tag = 'lake') and count(*) = 2 from public.trails_by_place(st => 'VV', feature => 'lake')));
 
+-- Trails on the list of those never called well known, picked by hand or not.
+insert into apex_private.notable_places (qid, name, kind, state, point, languages)
+select 'n' || n, 'Bilby', 'park', 'TT', st_point(-30, n, 4326), 39 from generate_series(-12, -10) n;
+select pg_temp.trail(70, 'Listed Canyon', -10, 5, 400, 'TT') \g /dev/null
+select pg_temp.trail(71, 'Listed By Hand', -11, 5, 400, null, 'Seaville, TT') \g /dev/null
+select pg_temp.trail(72, 'Unlisted Canyon', -12, 5, 400, 'TT') \g /dev/null
+insert into apex_private.not_well_known (trail_id, reason) values
+  ('00000000-0000-4000-8000-000000000070', 'Test'), ('00000000-0000-4000-8000-000000000071', 'Test');
+select apex_private.rebuild_trail_search('TT') \g /dev/null
+insert into results (step, ok) values
+  ('a listed trail is never well known, picked by hand or not', (select array_agg(t.name) = '{Unlisted Canyon}' from apex_private.trail_search s join public.trails t on t.id = s.trail_id where s.state = 'TT' and s.well_known)),
+  ('its score stays', (select min(base_score) > 4 from apex_private.trail_search where state = 'TT')),
+  ('a listed trail is still found by name', exists (select 1 from public.search_trails('listed canyon') where name = 'Listed Canyon' and not well_known)),
+  ('a listed trail is still in nearby and state lists', exists (select 1 from public.trails_by_place(-30, -10, 1000) where name = 'Listed Canyon')
+    and (select count(*) = 3 from public.trails_by_place(st => 'TT')));
+
 -- Known trails: 1 point per 10 miles. Quoll Far scores 1 more and is 22 km further.
 insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
   ('q1', 'Quoll', 'park', 'UU', st_point(-30, -40, 4326), 30), ('q2', 'Quoll', 'park', 'UU', st_point(-30, -40.2, 4326), 30);
@@ -258,7 +274,7 @@ declare
 begin
   foreach stmt in array array[
     'select 1 from apex_private.notable_places', 'select 1 from apex_private.feature_points',
-    'select 1 from apex_private.trail_search', 'select 1 from apex_private.graded_lines', 'select apex_private.rebuild_trail_search(''GA'')',
+    'select 1 from apex_private.trail_search', 'select 1 from apex_private.graded_lines', 'select 1 from apex_private.not_well_known', 'select apex_private.rebuild_trail_search(''GA'')',
     'select apex_private.looks_like_climb(null, null, null, null, null)', 'select apex_private.state_from_region(null, null)',
     'select apex_private.trails_around(null, null, null, null, null, null, null, null)'
   ] loop
@@ -272,11 +288,11 @@ begin
 end $$;
 reset role;
 insert into results (step, ok) values ('row security is on; no rights on tables or private functions',
-  (select bool_and(relrowsecurity) and count(*) = 4 from pg_class where oid in ('apex_private.graded_lines'::regclass, 'apex_private.notable_places'::regclass, 'apex_private.feature_points'::regclass, 'apex_private.trail_search'::regclass))
+  (select bool_and(relrowsecurity) and count(*) = 5 from pg_class where oid in ('apex_private.not_well_known'::regclass, 'apex_private.graded_lines'::regclass, 'apex_private.notable_places'::regclass, 'apex_private.feature_points'::regclass, 'apex_private.trail_search'::regclass))
   and (select not bool_or(has_function_privilege(r, f.oid, 'execute')) and count(distinct f.proname) = 4
     from pg_proc f, unnest(array['anon', 'authenticated']) r where f.pronamespace = 'apex_private'::regnamespace
       and f.proname in ('rebuild_trail_search', 'looks_like_climb', 'state_from_region', 'trails_around'))
-  and not exists (select 1 from unnest(array['anon', 'authenticated']) r, unnest(array['notable_places', 'feature_points', 'graded_lines', 'trail_search']) t
+  and not exists (select 1 from unnest(array['anon', 'authenticated']) r, unnest(array['notable_places', 'feature_points', 'graded_lines', 'not_well_known', 'trail_search']) t
     where has_table_privilege(r, 'apex_private.' || t, 'select, insert, update, delete')));
 
 select step, ok from results order by n;
