@@ -156,6 +156,7 @@ function show(text: string, result: SearchResult) {
   view.notes.forEach((note) => say(`  note: ${note}`));
   section('Best match', result.best ? [result.best] : []);
   if (!result.place) result.suggestions.forEach((place) => say(`  tap: ${place.label} (${place.kind})`));
+  section(view.namedFirstTitle, view.namedFirst);
   if (view.heading) {
     say(`  # ${view.heading}${result.place ? ` (${result.place.kind})` : ''}`);
     if (result.also.length > 0) say(`    Also: ${result.also.map((place) => `${place.label} (${place.kind})`).join(' · ')}`);
@@ -167,7 +168,7 @@ function show(text: string, result: SearchResult) {
   }
   if (result.status === 'needs-location') say('  [asks for location] (Near me)');
   if (view.failure) say(`  FAILURE: ${view.failure}`);
-  section(view.namedTitle, result.named);
+  section(view.namedTitle, view.named);
   if (view.nothing) say(`  nothing: ${view.nothing}`);
 }
 

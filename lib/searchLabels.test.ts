@@ -56,6 +56,20 @@ describe('describeResult', () => {
   };
   const view = (over: Partial<SearchResult>, text = 'Denver') => describeResult(text, { ...base, ...over });
 
+  it('a state typed as a trail: trails whose name starts with it go above the state', () => {
+    const colorado = { ...denver, id: 's', name: 'Colorado', label: 'Colorado', kind: 'state' } as const;
+    const trail = (name: string) => ({ ...hit, id: name, name });
+    const one = trail('Colorado Trail (Segment 1)');
+    const river = trail('Colorado River Trail');
+    const old = trail('Old Colorado Trail');
+    const state = { place: colorado, known: [hit], named: [river, one, old] };
+    const first = view(state, 'Colorado  trail');
+    assert.deepEqual([first.namedFirst, first.namedFirstTitle, first.named], [[one], 'Trails named “Colorado trail”', [river, old]]);
+    assert.equal(first.namedTitle, 'Trails named “Colorado”');
+    for (const text of ['Colorado trails', 'Colorado', 'trails in Colorado']) assert.deepEqual([view(state, text).namedFirst, view(state, text).named], [[], state.named], text);
+    assert.deepEqual(view({ ...state, place: denver }, 'Colorado Trail').namedFirst, []);
+  });
+
   it('heads a place by its name, or by what the list is', () => {
     assert.equal(view({ place: denver, known: [hit] }).heading, 'Denver, CO');
     assert.equal(view({ place: denver, more: [hit] }).heading, 'Trails near Denver, CO');

@@ -5,7 +5,7 @@
 import { cutText } from './cutText.ts';
 import { isNamed, type SearchPlace } from './searchPlaces.ts';
 import { parseSearch } from './searchText.ts';
-import { containing, FOREIGN_NOTE, isGeneralNote, type TrailHit } from './trailSearchRules.ts';
+import { containing, FOREIGN_NOTE, isGeneralNote, startingWith, type TrailHit } from './trailSearchRules.ts';
 import type { SearchResult } from './trailSearch.ts';
 
 export const QUERY_MAX = 60;
@@ -54,6 +54,11 @@ export interface ResultView {
   heading: string | null;
   knownTitle: string;
   moreTitle: string | null;
+  /** "Colorado Trail" is the state and a trail: the trails whose name starts with it, shown above the state's. */
+  namedFirst: TrailHit[];
+  namedFirstTitle: string;
+  /** The other trails found by name, last. */
+  named: TrailHit[];
   namedTitle: string | null;
   /** The area's trails, or the lack of them, are known, so chips make sense. */
   answered: boolean;
@@ -73,9 +78,11 @@ function failureOf({ status, place, nearMe, areaDown }: SearchResult): string | 
 
 /** The headings and sentences for a result. `kept`: the place's heading before a chip changed the list. */
 export function describeResult(text: string, result: SearchResult, kept: string | null = null): ResultView {
-  const { status, place, nearMe, best, yours, known, more, named, suggestions } = result;
+  const { status, place, nearMe, best, yours, known, more, suggestions } = result;
+  const namedFirst = place?.kind === 'state' ? startingWith(text, result.named) : [];
+  const named = result.named.filter((hit) => !namedFirst.includes(hit));
   const { general, empty: emptyNotes } = splitNotes(result.notes);
-  const trails = yours.length + (best ? 1 : 0) + known.length + more.length + named.length;
+  const trails = yours.length + (best ? 1 : 0) + known.length + more.length + result.named.length;
   const offline = status === 'offline';
   const answered = known.length + more.length + emptyNotes.length > 0;
   const state = place?.kind === 'state';
@@ -99,6 +106,9 @@ export function describeResult(text: string, result: SearchResult, kept: string 
     heading,
     knownTitle: state ? 'Well known' : 'Well known nearby',
     moreTitle: known.length === 0 ? null : state ? 'More trails' : 'More trails nearby',
+    namedFirst,
+    namedFirstTitle: `Trails named “${text.replace(/\s+/g, ' ').trim()}”`,
+    named,
     // Offline, the saved trails can be nearby ones rather than matches.
     namedTitle: offline ? null : namedHeading(text, nearMe, named, place),
     answered,

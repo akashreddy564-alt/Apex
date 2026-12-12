@@ -12,7 +12,6 @@ import {
   emptyNote,
   exactHits,
   FOREIGN_NOTE,
-  fromPlace,
   isFarFetched,
   MAX_RADIUS_M,
   measured,
@@ -444,11 +443,13 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   if (!place && !misread && lookup.foreign) notes.push(FOREIGN_NOTE);
   if (area?.note) notes.push(area.note);
 
-  const best = names.best && (fromPlace([names.best], place)[0] ?? null);
+  // Name matches keep their distance from the hiker, or none. How far-fetched one is counts from the place.
+  const { best } = names;
+  const fromPlace = best && place ? measured([best], place.point)[0]! : best;
   const farFetched =
-    best !== null && area !== null && area.known.length + area.rest.length > 0 && isFarFetched(best) && !saysTrail(parsed.name, best);
-  const others = fromPlace(status === 'offline' ? savedIn(parsed, trails) : hits, place);
-  const byName = { best: farFetched ? null : best, hits: farFetched ? [best, ...others] : others };
+    fromPlace !== null && area !== null && area.known.length + area.rest.length > 0 && isFarFetched(fromPlace) && !saysTrail(parsed.name, fromPlace);
+  const others = status === 'offline' ? savedIn(parsed, trails) : hits;
+  const byName = { best: farFetched ? null : best, hits: farFetched && best ? [best, ...others] : others };
   return {
     ...sections(yoursIn(parsed, trails), byName, area, radiusM),
     status, place, nearMe: false, also, suggestions, notes,

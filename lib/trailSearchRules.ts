@@ -15,7 +15,7 @@ export interface TrailHit {
   tag: Feature | null;
   wellKnown: boolean;
   point: [number, number] | null; // [lon, lat]
-  /** Metres in a straight line from the place searched, else from the hiker. */
+  /** Metres in a straight line: for an area's trails from the place searched, for name matches from the hiker. */
   awayM: number | null;
 }
 
@@ -100,6 +100,12 @@ function sameName(name: string, hits: TrailHit[]): TrailHit[] {
 export function containing(texts: string[], hits: TrailHit[]): TrailHit[] {
   const wanted = texts.map(trailKey).filter(Boolean);
   return hits.filter((hit) => wanted.some((key) => ` ${nameKey(hit.name)}`.includes(` ${key}`)));
+}
+
+/** "Colorado Trail": trails whose name starts with the whole text. None unless the text ends in "trail". */
+export function startingWith(text: string, hits: TrailHit[]): TrailHit[] {
+  const wanted = nameKey(text);
+  return / trail$/.test(wanted) ? hits.filter((hit) => `${nameKey(hit.name)} `.startsWith(`${wanted} `)) : [];
 }
 
 /** What a trail of the searched name holds, beside a place: all the text when it is the place's own name ("Mount Washington"), else not its state. */
@@ -286,11 +292,6 @@ export function arrange(found: Found, radiusM: number | null) {
     more: claim(found.rest, (fresh) => fresh.slice(0, MORE_MAX)),
     named: claim(found.named),
   };
-}
-
-/** Name matches come with the distance from the hiker; beside a place, show it from there. A state has none. */
-export function fromPlace(hits: TrailHit[], place: SearchPlace | null): TrailHit[] {
-  return place ? measured(hits, place.point) : hits;
 }
 
 // --- Words ------------------------------------------------------------------

@@ -77,6 +77,7 @@ export function ResultSections({ result, view, chips, shownChips, locationNote, 
       )}
       {place ? null : result.suggestions.map((p) => <LinkRow key={p.id} icon="place" label={p.label} onPress={() => onPick(p)} />)}
 
+      {section(view.namedFirstTitle, view.namedFirst)}
       {view.heading ? <PlaceHeading title={view.heading} also={result.also} onPick={onPick} /> : null}
       {showChips ? (
         <ChipRow>
@@ -98,7 +99,7 @@ export function ResultSections({ result, view, chips, shownChips, locationNote, 
       {view.failure ? <Note>{view.failure}</Note> : null}
       {view.failure || status === 'offline' ? <PillButton label="Try again" busy={retrying} onPress={onRetry} /> : null}
 
-      {section(view.namedTitle, named)}
+      {section(view.namedTitle, view.named)}
       {noteFirst ? null : emptyNotes}
       {view.nothing ? (
         <>

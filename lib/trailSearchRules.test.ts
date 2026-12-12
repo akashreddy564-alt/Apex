@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import type { SearchPlace } from './searchPlaces.ts';
 import { parseSearch } from './searchText.ts';
 import {
-  arrange, awayLabel, bestHit, containing, dedupeHits, emptyNote, exactHits, fromPlace, meansNearMe, nearestHits, pickKnown, resolveSearch, statusOf, trailHits,
+  arrange, awayLabel, bestHit, containing, dedupeHits, emptyNote, exactHits, meansNearMe, nearestHits, pickKnown, resolveSearch, statusOf, trailHits,
   type TrailHit,
 } from './trailSearchRules.ts';
 
@@ -219,16 +219,6 @@ describe('arrange', () => {
     const r = arrange({ yours: [], best: null, known, rest: [...known, ...away(30, 20, 'm')], named: [] }, null);
     assert.equal(r.known.length, 10);
     assert.deepEqual([r.more.length, r.more[0]?.id, r.more[1]?.id], [20, 'k10', 'k11']);
-  });
-});
-
-describe('fromPlace', () => {
-  it('measures from the place searched; no distance for a state', () => {
-    const far = hit('a', { point: north(10), awayM: 5 });
-    const [measured] = fromPlace([far], place('Denver', 'CO'));
-    assert.equal(awayLabel(measured!.awayM), '10 mi away');
-    assert.equal(fromPlace([far], place('Colorado', 'CO', { point: null }))[0]!.awayM, null);
-    assert.equal(fromPlace([far], null)[0]!.awayM, 5);
   });
 });
 

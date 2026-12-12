@@ -314,6 +314,35 @@ describe('nothing typed', () => {
   });
 });
 
+describe('name matches beside a place', () => {
+  it('say how far only when that is known from the hiker, on screen and aloud', async () => {
+    mockRun.mockResolvedValue(result({
+      ...denver,
+      best: hit('b', { name: 'Denver Trail', region: 'Moab, UT', awayM: null }),
+      named: [hit('n1', { name: 'Denver Fork', awayM: null }), hit('n2', { name: 'Denver Loop', awayM: 1609 * 300 })],
+    }));
+    await open();
+    await search('Denver');
+    for (const label of ['Denver Trail, Moab, UT', 'Denver Fork, Morrison, CO', 'Denver Loop, Morrison, CO, 300 mi away', 'Trail m1, Morrison, CO, 14 mi away']) {
+      expect([label, Boolean(button(label))]).toEqual([label, true]);
+    }
+  });
+
+  it('Colorado Trail: the trails of that name come before the state’s', async () => {
+    const colorado = place('Colorado', 'CO', { kind: 'state', label: 'Colorado', point: null });
+    const named = [hit('r', { name: 'Colorado River Trail' }), hit('s1', { name: 'Colorado Trail (Segment 1)' })];
+    mockRun.mockResolvedValue(result({ ...denver, place: colorado, also: [], named }));
+    await open();
+    await search('Colorado Trail');
+    const order = ['Trails named “Colorado Trail”', 'Colorado Trail (Segment 1)', 'Colorado', 'Well known', 'Trails named “Colorado”', 'Colorado River Trail'].map(at);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order).not.toContain(-1);
+    await search('Colorado trails');
+    expect(headers()).not.toContain('Trails named “Colorado Trail”');
+    expect(at('Colorado Trail (Segment 1)')).toBeGreaterThan(at('Well known'));
+  });
+});
+
 describe('recent searches', () => {
   beforeEach(() => useRecentSearches.setState({ items: ['Boulder, CO', 'Denver'] }));
 

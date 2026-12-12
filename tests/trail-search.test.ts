@@ -461,6 +461,32 @@ describe('request words alone, which may be a name', () => {
   });
 });
 
+describe('distances outside the place’s block', () => {
+  const boulder = town('Boulder', 'CO', [-105.27, 40.01]);
+  const peak = (over: Args = {}) => row('b', { name: 'Boulder', lon: -105.3, lat: 40, away_m: null, ...over });
+  const canyon = (over: Args = {}) => row('n', { name: 'Boulder Canyon', lon: -105.4, lat: 40, away_m: null, ...over });
+  it('none without the hiker’s position: it would be from the place', async () => {
+    mapbox(boulder);
+    server({ rest: ok([row('m', { away_m: 1500 })]), names: ok([peak(), canyon()]) });
+    const r = await search('Boulder');
+    expect([r.best?.id, r.best?.awayM, r.named.map((t) => t.awayM), r.more[0]?.awayM]).toEqual(['b', null, [null], 1500]);
+  });
+  it('from the hiker when known, for a town and for a state', async () => {
+    mapbox(boulder);
+    server({ rest: ok([row('m')]), names: ok([peak({ away_m: 40_000 }), canyon({ away_m: 41_000 })]) });
+    const r = await search('Boulder', { near: DENVER });
+    expect([r.best?.awayM, r.named[0]?.awayM]).toEqual([40_000, 41_000]);
+    server({ rest: ok([row('m', { away_m: null })]), names: ok([row('c', { name: 'Colorado Trail', away_m: 9000 })]) });
+    expect((await search('Colorado Trail', { near: DENVER })).best?.awayM).toBe(9000);
+  });
+  it('a little-known trail far from the place is still not the best match, however near the hiker', async () => {
+    mapbox(boulder);
+    server({ rest: ok([row('m')]), names: ok([peak({ lon: -80, away_m: 10 })]) });
+    const r = await search('Boulder', { near: [-80, 40] });
+    expect([r.best, ids(r.named), r.named[0]?.awayM]).toEqual([null, ['b'], 10]);
+  });
+});
+
 describe('a town whose name holds a request word', () => {
   it('Twin Lakes: asks Mapbox for both, and the whole name wins', async () => {
     mockFetch.mockImplementation(async (url: string) => {
@@ -549,7 +575,7 @@ describe('when something fails', () => {
     expect(r.status).toBe('ready');
     expect(r.place?.label).toBe('Denver, CO');
     expect([r.known, r.more, r.notes]).toEqual([[], [], []]);
-    expect(r.named).toEqual([{ id: 'c', name: 'Old', region: 'Golden, CO', tag: null, wellKnown: false, point: null, awayM: null }]);
+    expect(r.named).toEqual([{ id: 'c', name: 'Old', region: 'Golden, CO', tag: null, wellKnown: false, point: null, awayM: 12 }]);
     expect(calls('search_catalog')).toEqual([{ q: 'denver', near_lon: null, near_lat: null, lim: 30 }]);
   });
 
