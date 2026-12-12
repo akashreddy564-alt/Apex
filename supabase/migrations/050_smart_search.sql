@@ -269,6 +269,7 @@ create or replace function apex_private.not_open(name text)
 returns boolean
 language sql
 immutable
+set search_path = ''
 as $$
   select $1 ~* '([(\[]\s*|\s[-–—]\s*)((currently|temporarily|permanently) )?(planned|proposed|future|under construction|closed|abandoned|decommissioned|not (yet )?(open|built))( (trail|path|route|segment|section|extension|connection|connector))?\s*([)\]]|$)';
 $$;
@@ -295,6 +296,7 @@ create or replace function apex_private.spell_mount(words text)
 returns text
 language sql
 immutable
+set search_path = ''
 as $$
   select regexp_replace(regexp_replace(lower($1), '\ymtn\y\.?', 'mountain', 'g'), '\ymt\y\.?\s*(?=[[:alnum:]])', 'mount ', 'g');
 $$;
@@ -305,6 +307,7 @@ create or replace function apex_private.spellings(spelled text)
 returns text[]
 language sql
 immutable
+set search_path = ''
 as $$
   select array_agg(distinct '%' || regexp_replace(regexp_replace($1, '\ymount\y(?=\s*[[:alnum:]])', mount, 'g'), '\ymountain\y', mountain, 'g') || '%')
   from unnest(array['mount', 'mt', 'mt.']) mount, unnest(array['mountain', 'mtn', 'mtn.']) mountain;
@@ -487,6 +490,8 @@ declare
     select '%' || w || '%' from unnest(regexp_split_to_array(full_pattern, '[\s,]+')) w
     where w <> '' order by length(w) desc
   );
+  -- Spelling out every name takes time, and only these words need it.
+  mounts boolean := full_pattern ~ '\y(mount|mountain)\y';
   -- The longest word, however a name writes it. "mt" alone has too few letters
   -- for the index, so what follows it is added.
   longest text[] := case full_words[1]
@@ -509,7 +514,7 @@ begin
       coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
       st_distance(coalesce(t.trailhead, t.path), here) as away,
       coalesce(s.base_score, 0) as score,
-      apex_private.spell_mount(t.name) as full_name
+      case when mounts then apex_private.spell_mount(t.name) else lower(t.name) end as full_name
     from public.trails t
     left join apex_private.trail_search s on s.trail_id = t.id
     where t.source = 'catalog'
@@ -522,7 +527,7 @@ begin
           cardinality(words) > 1
           and (lower(t.name) like any (longest) or lower(t.region) like full_words[1])
           and (lower(t.name || ' ' || t.region) like all (words)
-            or apex_private.spell_mount(t.name) || ' ' || lower(t.region) like all (full_words))
+            or mounts and apex_private.spell_mount(t.name) || ' ' || lower(t.region) like all (full_words))
         )
         or (length(term) >= 4 and lower(t.name) % term)
         or (length(term) >= 4 and full_term <> term and lower(t.name) % full_term)
@@ -535,7 +540,7 @@ begin
       and ($7 is null or t.shape = $7)
   ) t
   cross join lateral (
-    select t.*, lower(t.name || ' ' || t.region) like all (words) or t.full_name || ' ' || lower(t.region) like all (full_words) as every_word
+    select t.*, lower(t.name || ' ' || t.region) like all (words) or mounts and t.full_name || ' ' || lower(t.region) like all (full_words) as every_word
   ) x
   order by
     (x.full_name = full_term) desc,
