@@ -84,11 +84,18 @@ function nameKey(name: string): string {
     .trim();
 }
 
-/** Trails with exactly this name; "Mist" and "Mist Trail" are the same. */
+/** What names are compared by: "Mist" and "Mist Trail" are the same. */
+const trailKey = (name: string) => nameKey(name).replace(/ trail$/, '');
+
 function sameName(name: string, hits: TrailHit[]): TrailHit[] {
-  const key = (text: string) => nameKey(text).replace(/ trail$/, '');
-  const wanted = key(name);
-  return wanted === '' ? [] : hits.filter((hit) => key(hit.name) === wanted);
+  const wanted = trailKey(name);
+  return wanted === '' ? [] : hits.filter((hit) => trailKey(hit.name) === wanted);
+}
+
+/** Trails whose name holds one of the texts, so not those that only look alike. */
+export function containing(texts: string[], hits: TrailHit[]): TrailHit[] {
+  const wanted = texts.map(trailKey).filter(Boolean);
+  return hits.filter((hit) => wanted.some((key) => nameKey(hit.name).includes(key)));
 }
 
 /** The first trail with exactly this name. */
@@ -104,13 +111,19 @@ export function exactHits(name: string, hits: TrailHit[]): TrailHit[] {
   return sameName(name, hits).sort(byDistance);
 }
 
+/** The same hits with their distance from a point; none when either point is unknown. */
+export function measured(hits: TrailHit[], from: [number, number] | null): TrailHit[] {
+  return hits.map((hit) => ({ ...hit, awayM: from && hit.point ? distanceM(from, hit.point) : null }));
+}
+
+/** Hits no further than the radius. One without a distance (a whole state) stays. */
+export function withinRadius(hits: TrailHit[], radiusM: number): TrailHit[] {
+  return hits.filter((hit) => hit.awayM === null || hit.awayM <= radiusM);
+}
+
 /** Hits within a radius of a point, nearest first. One without a point is left out. */
 export function nearestHits(hits: TrailHit[], from: [number, number], radiusM: number, max: number): TrailHit[] {
-  return hits
-    .flatMap((hit) => (hit.point ? [{ ...hit, awayM: distanceM(from, hit.point) }] : []))
-    .filter((hit) => hit.awayM <= radiusM)
-    .sort(byDistance)
-    .slice(0, max);
+  return withinRadius(measured(hits.filter((hit) => hit.point), from), radiusM).sort(byDistance).slice(0, max);
 }
 
 // --- What the text means ----------------------------------------------------
@@ -130,40 +143,86 @@ export interface ResolvedSearch {
   unsupported: Unsupported[];
 }
 
+/** How a trail's exact name matched: everything typed, or what is left without the state ("Stone Mountain, GA"). */
+export type NameMatch = 'name' | 'typed' | null;
+
+/** One way to read the text as a place, and what is asked of that place. */
+interface Reading {
+  text: string;
+  state: string | null;
+  request: SearchRequest | null;
+}
+
+/** The readings in the order they are tried. Names come before requests. */
+function readings({ full, typed, state, stated }: ParsedSearch, request: SearchRequest | null): Reading[] {
+  const list: Reading[] = [{ text: full, state: null, request: null }];
+  // Not for "waterfalls in Colorado", where the state is the area.
+  const stateIsArea = request?.explicit === true && !stated;
+  if (state && !stateIsArea) list.push({ text: typed, state, request: null });
+  if (request && stated) {
+    const asked = { ...request, place: stated.place, filters: stated.filters };
+    if (state) list.push({ text: stated.full, state: null, request: asked });
+    list.push({ text: stated.place, state, request: asked });
+  }
+  if (request?.place) list.push({ text: request.place, state, request });
+  return list;
+}
+
+/** Every text `resolveSearch` compares with outdoor places. */
+export function placeTexts(parsed: ParsedSearch): string[] {
+  return [...new Set(readings(parsed, parsed.request).map((reading) => reading.text))];
+}
+
+/** What to ask Mapbox: as few calls as the readings allow. */
+export function townTexts({ full, request, stated }: ParsedSearch): string[] {
+  const part = request?.place ?? full;
+  // "Twin Lakes" may be a town rather than lakes at Twin.
+  if (request && !request.explicit) return [...new Set([full, part])];
+  if (!stated) return [part];
+  return request?.place && request.place !== stated.place ? [stated.full, request.place] : [stated.full];
+}
+
+function readPlace(
+  parsed: ParsedSearch, request: SearchRequest | null, places: SearchPlace[], near: [number, number] | null,
+): Omit<ResolvedSearch, 'unsupported'> {
+  const tried = readings(parsed, request).map((reading) => ({
+    ...choosePlace(reading.text, reading.state, places, near),
+    request: reading.request,
+  }));
+  const suggestions = tried.find((choice) => choice.suggestions.length > 0)?.suggestions ?? [];
+  const match = tried.find((choice) => choice.place);
+  if (match) return { ...match, suggestions: suggestions.filter((p) => p.id !== match.place?.id) };
+  const area = request && !request.place && parsed.state ? statePlace(parsed.state) : null;
+  return { place: area, also: [], suggestions, request };
+}
+
 /**
  * The place and request a search means. The whole text is tried as a place
- * first, so "Hard Labor Creek" isn't a hard hike near Labor Creek. `hasBest`:
- * a trail has exactly the typed name, so its words aren't a request either.
+ * first, so "Hard Labor Creek" isn't a hard hike near Labor Creek. When a
+ * trail has exactly the typed name, its words aren't a request either.
  */
 export function resolveSearch(
   parsed: ParsedSearch,
   places: SearchPlace[],
   near: [number, number] | null,
-  hasBest: boolean,
+  match: NameMatch,
   picked?: SearchPlace,
 ): ResolvedSearch {
-  const { full, typed, state } = parsed;
-  const request = hasBest ? null : parsed.request;
-  const unsupported = hasBest ? [] : parsed.unsupported;
+  // Without a place of its own ("waterfalls Colorado"), a request still asks about the state.
+  const request = match && parsed.request?.place ? null : parsed.request;
+  const unsupported = match === 'name' ? [] : parsed.unsupported;
   if (picked) {
-    const named = choosePlace(full, null, [picked], near).place !== null;
-    return { place: picked, also: [], suggestions: [], request: named ? null : request, unsupported };
+    const read = readPlace(parsed, request, [picked], near);
+    return { place: picked, also: [], suggestions: [], request: read.place?.id === picked.id ? read.request : request, unsupported };
   }
   // "Dog Mountain" is a trail; the places were looked up without "dog".
-  if (hasBest && parsed.unsupported.length > 0) return { place: null, also: [], suggestions: [], request, unsupported };
-
-  const whole = choosePlace(full, null, places, near);
-  if (parsed.wholeState && state) {
+  if (match === 'name' && parsed.unsupported.length > 0) return { place: null, also: [], suggestions: [], request: null, unsupported };
+  if (parsed.wholeState && parsed.state) {
+    const whole = choosePlace(parsed.full, null, places, near);
     const towns = [whole.place, ...whole.also].filter((p): p is SearchPlace => p?.kind === 'town');
-    return { place: statePlace(state), also: towns.slice(0, ALSO_MAX), suggestions: whole.suggestions, request, unsupported };
+    return { place: statePlace(parsed.state), also: towns.slice(0, ALSO_MAX), suggestions: whole.suggestions, request, unsupported };
   }
-  if (whole.place) return { ...whole, request: null, unsupported };
-  if (request && !request.place) {
-    return { place: state ? statePlace(state) : null, also: [], suggestions: [], request, unsupported };
-  }
-  const part = choosePlace(request?.place ?? typed, state, places, near);
-  const suggestions = whole.suggestions.length > 0 ? whole.suggestions : part.suggestions;
-  return { ...part, suggestions, request, unsupported };
+  return { ...readPlace(parsed, request, places, near), unsupported };
 }
 
 // --- Sections ---------------------------------------------------------------
@@ -185,10 +244,8 @@ export function dedupeHits(hits: TrailHit[]): TrailHit[] {
 
 /** Up to 10 well-known trails: within 40 miles, or 60 when fewer than 6 are that near. A set radius wins. */
 export function pickKnown(hits: TrailHit[], radiusM: number | null): TrailHit[] {
-  // No distance means a whole state: nothing to leave out.
-  const within = (metres: number) => hits.filter((hit) => hit.awayM === null || hit.awayM <= metres);
-  const close = within(radiusM ?? KNOWN_NEAR_M);
-  const chosen = radiusM === null && close.length < KNOWN_ENOUGH ? within(MAX_RADIUS_M) : close;
+  const close = withinRadius(hits, radiusM ?? KNOWN_NEAR_M);
+  const chosen = radiusM === null && close.length < KNOWN_ENOUGH ? withinRadius(hits, MAX_RADIUS_M) : close;
   return chosen.slice(0, KNOWN_MAX);
 }
 
@@ -219,16 +276,15 @@ export function arrange(found: Found, radiusM: number | null) {
 
 /** Name matches come with the distance from the hiker; beside a place, show it from there. A state has none. */
 export function fromPlace(hits: TrailHit[], place: SearchPlace | null): TrailHit[] {
-  if (!place) return hits;
-  return hits.map((hit) => ({ ...hit, awayM: place.point && hit.point ? distanceM(place.point, hit.point) : null }));
+  return place ? measured(hits, place.point) : hits;
 }
 
 // --- Words ------------------------------------------------------------------
 
-/** "0.4 mi away", "14 mi away". Null when the distance isn't known. */
+/** "0.4 mi away", "14 mi away", never "0.0". Null when the distance isn't known. */
 export function awayLabel(awayM: number | null): string | null {
   if (awayM === null) return null;
-  const miles = awayM / METRES_PER_MILE;
+  const miles = Math.max(awayM / METRES_PER_MILE, 0.1);
   const tenths = miles.toFixed(1);
   return `${Number(tenths) < 10 ? tenths : Math.round(miles)} mi away`;
 }

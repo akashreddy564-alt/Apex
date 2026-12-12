@@ -4,7 +4,7 @@ import { describe, it } from 'node:test';
 import type { SearchPlace } from './searchPlaces.ts';
 import { parseSearch } from './searchText.ts';
 import {
-  arrange, awayLabel, bestHit, dedupeHits, emptyNote, exactHits, fromPlace, meansNearMe, nearestHits, pickKnown, resolveSearch, statusOf, trailHits,
+  arrange, awayLabel, bestHit, containing, dedupeHits, emptyNote, exactHits, fromPlace, meansNearMe, nearestHits, pickKnown, resolveSearch, statusOf, trailHits,
   type TrailHit,
 } from './trailSearchRules.ts';
 
@@ -54,7 +54,7 @@ describe('dedupeHits', () => {
 
 describe('awayLabel', () => {
   it('one decimal under 10 miles, whole from 10', () => {
-    for (const [miles, label] of [[0.4, '0.4 mi away'], [9.94, '9.9 mi away'], [9.96, '10 mi away'], [10.4, '10 mi away'], [14.2, '14 mi away']] as const) {
+    for (const [miles, label] of [[0.4, '0.4 mi away'], [9.94, '9.9 mi away'], [9.96, '10 mi away'], [0, '0.1 mi away'], [0.04, '0.1 mi away'], [10.4, '10 mi away'], [14.2, '14 mi away']] as const) {
       assert.equal(awayLabel(miles * MILE), label);
     }
     assert.equal(awayLabel(null), null);
@@ -82,6 +82,14 @@ describe('bestHit', () => {
     assert.equal(bestHit('Devils-Lake trail', hits)?.id, '2');
     assert.equal(bestHit('Devils', hits), null);
     assert.equal(bestHit('🏔', [hit('x', { name: '⛰' })]), null);
+  });
+});
+
+describe('containing', () => {
+  it('keeps names holding the typed text, folded', () => {
+    const hits = ['Dog Canyon National Recreation Trail', 'Dogwood Canyon', 'Old Dog-Canyon'].map((name) => hit(name));
+    assert.deepEqual(ids(containing(['dog canyon trail'], hits)), ['Dog Canyon National Recreation Trail', 'Old Dog-Canyon']);
+    assert.deepEqual(containing(['🏔', ''], hits), []);
   });
 });
 
@@ -115,8 +123,8 @@ describe('meansNearMe', () => {
 });
 
 describe('resolveSearch', () => {
-  const resolve = (text: string, places: SearchPlace[], over: { best?: boolean; picked?: SearchPlace } = {}) =>
-    resolveSearch(parseSearch(text), places, null, over.best ?? false, over.picked);
+  const resolve = (text: string, places: SearchPlace[], over: { match?: 'name' | 'typed'; picked?: SearchPlace } = {}) =>
+    resolveSearch(parseSearch(text), places, null, over.match ?? null, over.picked);
 
   it('the whole text as a place wins over the request in it', () => {
     const park = place('Hard Labor Creek', 'GA', { kind: 'outdoors' });
@@ -148,12 +156,36 @@ describe('resolveSearch', () => {
     assert.equal(r.place?.id, 'state:CO');
     assert.equal(r.request?.filters.feature, 'waterfall');
   });
+  it('a town holding request words, with its state', () => {
+    for (const [text, name, state] of [['Mammoth Lakes, CA', 'Mammoth Lakes', 'CA'], ['Short Hills, NJ', 'Short Hills', 'NJ'], ['Summit, NJ', 'Summit', 'NJ']] as const) {
+      const r = resolve(text, [place('Hills', state), place(name, 'ZZ'), place(name, state)]);
+      assert.deepEqual([r.place?.name, r.place?.state, r.request], [name, state, null], text);
+    }
+    // A stated state stays the area, even if a town had that name.
+    assert.equal(resolve('waterfalls in Colorado', [place('Waterfalls', 'CO')]).place?.id, 'state:CO');
+    assert.equal(resolve('summits Colorado', []).place?.id, 'state:CO');
+  });
+  it('words after a connecting word are the place first, then filters', () => {
+    const lakes = resolve('easy hikes near Mammoth Lakes', [place('Mammoth', 'WY'), place('Mammoth Lakes', 'CA')]);
+    assert.deepEqual([lakes.place?.name, lakes.request?.filters], ['Mammoth Lakes', { effort: 'easier' }]);
+    const falls = resolve('hikes near Denver waterfalls', [place('Denver', 'CO')]);
+    assert.deepEqual([falls.place?.name, falls.request?.filters], ['Denver', { feature: 'waterfall' }]);
+    assert.equal(resolve('easy hikes near Mount Washington', [place('Mount Washington', 'NH')]).place?.state, 'NH');
+    const picked = resolve('easy hikes near Mammoth Lakes', [], { picked: place('Mammoth Lakes', 'CA') });
+    assert.deepEqual(picked.request?.filters, { effort: 'easier' });
+  });
+  it('a trail matching without the state keeps the notes and a stateful search', () => {
+    const dogs = resolve('dog friendly Stone Mountain, GA', [place('Stone Mountain', 'GA')], { match: 'typed' });
+    assert.deepEqual([dogs.place?.state, dogs.unsupported], ['GA', ['dogs']]);
+    const falls = resolve('waterfalls Colorado', [], { match: 'typed' });
+    assert.deepEqual([falls.place?.id, falls.request?.filters.feature], ['state:CO', 'waterfall']);
+  });
   it('a trail of that exact name drops the request and the notes', () => {
-    const ravine = resolve('Steep Ravine', [place('Ravine', 'PA')], { best: true });
+    const ravine = resolve('Steep Ravine', [place('Ravine', 'PA')], { match: 'name' });
     assert.deepEqual([ravine.place, ravine.request, ravine.unsupported], [null, null, []]);
-    const dog = resolve('Dog Mountain', [place('Mountain', 'WI')], { best: true });
+    const dog = resolve('Dog Mountain', [place('Mountain', 'WI')], { match: 'name' });
     assert.deepEqual([dog.place, dog.request, dog.unsupported], [null, null, []]);
-    assert.equal(resolve('Stone Mountain', [place('Stone Mountain', 'GA')], { best: true }).place?.state, 'GA');
+    assert.equal(resolve('Stone Mountain', [place('Stone Mountain', 'GA')], { match: 'name' }).place?.state, 'GA');
   });
   it('a picked place wins; the request stays unless the text names that place', () => {
     const denver = place('Denver', 'CO');

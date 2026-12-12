@@ -1,5 +1,5 @@
 import { isOffline } from '@/lib/apiError';
-import { searchCatalog } from '@/lib/catalogRemote';
+import { askCatalog } from '@/lib/catalogRemote';
 import { foreignMatch, mapboxPlaces, outdoorPlaces, type SearchPlace } from '@/lib/searchPlaces';
 import { parseSearch, type Filters, type ParsedSearch } from '@/lib/searchText';
 import { supabase } from '@/lib/supabase';
@@ -7,20 +7,26 @@ import { searchTrails } from '@/lib/trailMatch';
 import {
   arrange,
   bestHit,
+  containing,
   dedupeHits,
   emptyNote,
   exactHits,
   FOREIGN_NOTE,
   fromPlace,
   MAX_RADIUS_M,
+  measured,
   meansNearMe,
   nearestHits,
   pickKnown,
+  placeTexts,
   resolveSearch,
   statusOf,
+  townTexts,
   trailHits,
   unsupportedNotes,
+  withinRadius,
   type CallState,
+  type NameMatch,
   type TrailHit,
 } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
@@ -69,6 +75,7 @@ export interface SearchOptions {
 const IN_TOWN_M = 8_047;
 const MIN_LETTERS = 3;
 const MAPBOX_MIN_LETTERS = 2;
+const MAPBOX_WAIT_MS = 3000;
 const AREA_LIMIT = 50;
 const YOURS_MAX = 8;
 const SAVED_MAX = 20;
@@ -111,6 +118,26 @@ async function callServer(fn: string, args: Record<string, unknown>, signal?: Ab
   return answer;
 }
 
+/** Runs a request that stops, and rejects, when the time is up or `signal` is aborted. */
+async function withinTime<T>(ms: number, signal: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let stop = () => {};
+  const stopped = new Promise<never>((_, reject) => {
+    stop = () => {
+      controller.abort();
+      reject(new Error('Request stopped'));
+    };
+  });
+  const timer = setTimeout(stop, ms);
+  signal?.addEventListener('abort', stop);
+  try {
+    return await Promise.race([run(controller.signal), stopped]);
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', stop);
+  }
+}
+
 /** Towns matching the text, anywhere in the world. Mapbox gets a rough location only. */
 async function askMapbox(text: string, near: [number, number] | null, signal?: AbortSignal): Promise<Answer> {
   const token = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
@@ -125,8 +152,10 @@ async function askMapbox(text: string, near: [number, number] | null, signal?: A
   if (near) params.set('proximity', near.map((degrees) => degrees.toFixed(2)).join(','));
   let answer: Answer;
   try {
-    const res = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?${params}`, { signal });
-    answer = res.ok ? { data: await res.json(), state: 'ok' } : { data: null, state: 'failed' };
+    answer = await withinTime(MAPBOX_WAIT_MS, signal, async (stop): Promise<Answer> => {
+      const res = await fetch(`https://api.mapbox.com/search/geocode/v6/forward?${params}`, { signal: stop });
+      return res.ok ? { data: await res.json(), state: 'ok' } : { data: null, state: 'failed' };
+    });
   } catch (error) {
     answer = { data: null, state: troubleOf(error) };
   }
@@ -140,6 +169,22 @@ async function findPlaces(text: string, options: SearchOptions): Promise<Answer>
   return callServer('find_places', { q: text, near_lon: lon, near_lat: lat, lim: 10 }, options.signal);
 }
 
+/** Trails by name from the search that came before migration 050: no tags, nothing well known. */
+async function findNamesOld(text: string, near: [number, number] | null): Promise<HitAnswer> {
+  try {
+    const { hits, error } = await askCatalog(text, near);
+    if (error) return { hits: [], state: troubleOf(error) };
+    return {
+      hits: hits.map(({ id, name, region, away_m }) => ({
+        id, name, region, tag: null, wellKnown: false, point: null, awayM: away_m,
+      })),
+      state: 'missing',
+    };
+  } catch (error) {
+    return { hits: [], state: troubleOf(error) };
+  }
+}
+
 /** Trails by name. Before migration 050 is on the server, the older search answers. */
 async function findNames(text: string, state: string | null, options: SearchOptions): Promise<HitAnswer> {
   if (text.length < MIN_LETTERS) return { hits: [], state: 'skipped' };
@@ -147,12 +192,9 @@ async function findNames(text: string, state: string | null, options: SearchOpti
   const [lon, lat] = near ?? [null, null];
   const answer = await callServer('search_trails', { q: text, st: state, near_lon: lon, near_lat: lat, lim: 30 }, signal);
   if (answer.state !== 'missing') return { hits: trailHits(answer.data), state: answer.state };
-  const old = await searchCatalog(state ? `${text} ${state}` : text, near);
+  const old = await findNamesOld(state ? `${text} ${state}` : text, near);
   throwIfAborted(signal);
-  const hits = old.map(({ id, name, region, away_m }) => ({
-    id, name, region, tag: null, wellKnown: false, point: null, awayM: away_m,
-  }));
-  return { hits, state: 'missing' };
+  return old;
 }
 
 /** A point with a radius, or a whole state. */
@@ -188,16 +230,11 @@ interface Lookup {
 }
 
 async function lookUpPlaces(parsed: ParsedSearch, options: SearchOptions): Promise<Lookup> {
-  const { full, typed, request } = parsed;
   if (options.picked) return { places: [], foreign: false, states: [] };
-  const part = request?.place ?? full;
-  // "Twin Lakes" may be a town rather than lakes at Twin, so both are asked.
-  const asked = request && !request.explicit ? [...new Set([full, part])] : [part];
-  // What resolveSearch compares: the whole text, then the part that names a place.
-  const texts = [...new Set([full, request ? part : typed])];
+  const asked = townTexts(parsed);
   const [towns, outdoors] = await Promise.all([
     Promise.all(asked.map((text) => askMapbox(text, options.near, options.signal))),
-    Promise.all(texts.map((text) => findPlaces(text, options))),
+    Promise.all(placeTexts(parsed).map((text) => findPlaces(text, options))),
   ]);
   const places = [...towns.flatMap((answer) => mapboxPlaces(answer.data)), ...outdoors.flatMap((answer) => outdoorPlaces(answer.data))];
   return {
@@ -209,12 +246,13 @@ async function lookUpPlaces(parsed: ParsedSearch, options: SearchOptions): Promi
 
 interface Names {
   best: TrailHit | null;
+  match: NameMatch;
   hits: TrailHit[];
   states: CallState[];
 }
 
 async function lookUpNames(parsed: ParsedSearch, options: SearchOptions): Promise<Names> {
-  const { name, full, typed, state, wholeState, unsupported } = parsed;
+  const { name, full, typed, state, wholeState, request, unsupported } = parsed;
   const none: HitAnswer = { hits: [], state: 'skipped' };
   const [whole, inState, asTyped] = await Promise.all([
     findNames(full, null, options),
@@ -222,11 +260,14 @@ async function lookUpNames(parsed: ParsedSearch, options: SearchOptions): Promis
     // `full` has lost words such as "dog", which "Dog Mountain" needs.
     unsupported.length > 0 ? findNames(name, null, options) : none,
   ]);
-  const hits = [...whole.hits, ...inState.hits];
-  const best = bestHit(name, [...hits, ...asTyped.hits]);
+  const hits = [...containing([name], asTyped.hits), ...whole.hits, ...inState.hits];
+  const byName = bestHit(name, hits);
+  // In "waterfalls in Colorado" the words left aren't a name.
+  const byTyped = request?.explicit ? null : bestHit(typed, inState.hits);
   return {
-    best,
-    hits: best && unsupported.length > 0 ? asTyped.hits : hits,
+    best: byName ?? byTyped,
+    match: byName ? 'name' : byTyped ? 'typed' : null,
+    hits,
     states: [whole.state, inState.state, asTyped.state],
   };
 }
@@ -243,20 +284,22 @@ interface AreaTrails {
 async function lookUpArea(
   place: SearchPlace | null, area: Area, radiusM: number | null, filters: Filters, options: SearchOptions,
 ): Promise<AreaTrails> {
-  const knownRadiusM = options.inTown ? IN_TOWN_M : MAX_RADIUS_M;
-  const restRadiusM = radiusM ?? MAX_RADIUS_M;
-  const [known, rest] = await Promise.all([
-    trailsIn(area, knownRadiusM, true, filters, AREA_LIMIT, options.signal),
+  const reachM = Math.min(radiusM ?? MAX_RADIUS_M, MAX_RADIUS_M);
+  const [knownAnswer, restAnswer] = await Promise.all([
+    trailsIn(area, reachM, true, filters, AREA_LIMIT, options.signal),
     // Well-known trails too, so one that doesn't fit the first list isn't lost.
-    trailsIn(area, restRadiusM, null, filters, AREA_LIMIT, options.signal),
+    trailsIn(area, reachM, null, filters, AREA_LIMIT, options.signal),
   ]);
-  const found = known.hits.length + rest.hits.length > 0;
+  const known = withinRadius(knownAnswer.hits, reachM);
+  const rest = withinRadius(restAnswer.hits, reachM);
+  const found = known.length + rest.length > 0;
+  const complete = restAnswer.state === 'ok';
   return {
-    known: known.hits,
-    rest: rest.hits,
-    states: rest.state === 'ok' ? ['ok'] : [known.state, rest.state],
-    down: !found && rest.state !== 'ok',
-    note: !found && rest.state === 'ok' ? emptyNote(filters, place, restRadiusM) : null,
+    known,
+    rest,
+    states: complete ? ['ok'] : [knownAnswer.state, restAnswer.state],
+    down: !found && !complete,
+    note: !found && complete ? emptyNote(filters, place, reachM) : null,
   };
 }
 
@@ -305,22 +348,34 @@ async function lookUpExact(parsed: ParsedSearch, options: SearchOptions): Promis
   return { hits: exactHits(parsed.name, hits), state };
 }
 
-/** Offline, near the hiker. A saved trail doesn't say if it fits a filter, so then there are none. */
-function savedNear(trails: Trail[], near: [number, number], radiusM: number | null, filters: Filters): TrailHit[] {
-  if (filters.feature || filters.effort || filters.shape) return [];
+/**
+ * Offline, near the hiker: saved trails of exactly the typed name when it may
+ * be one ("Lake Trail"), then those nearby. A saved trail doesn't say if it
+ * fits a filter, so a stated filter ("lakes near me") or a chip leaves none nearby.
+ */
+function savedNear(parsed: ParsedSearch, options: SearchOptions): TrailHit[] {
+  const { near, trails } = options;
+  const { name, request } = parsed;
+  const maybeName = request !== null && !request.explicit;
+  const filters = { ...(maybeName ? {} : request?.filters), ...options.filters };
+  const radiusM = radiusOf(request?.radiusM, options) ?? MAX_RADIUS_M;
   const saved = trails.filter((trail) => trail.source !== 'user').map(savedHit);
-  return nearestHits(saved, near, radiusM ?? MAX_RADIUS_M, SAVED_MAX);
+  const named = maybeName ? exactHits(name, measured(saved, near)) : [];
+  const filtered = filters.feature || filters.effort || filters.shape;
+  const nearby = near && !filtered ? nearestHits(saved, near, radiusM, SAVED_MAX) : [];
+  return dedupeHits([...named, ...nearby]).slice(0, SAVED_MAX);
 }
 
 async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promise<SearchResult> {
   const { near, trails } = options;
   const yours = yoursIn(parsed, trails);
   if (!near) {
-    const { hits } = await lookUpExact(parsed, options);
+    const { hits, state } = await lookUpExact(parsed, options);
+    const offline = state === 'offline';
     return {
       ...EMPTY,
-      ...sections(yours, { best: hits[0] ?? null, hits }, null, null),
-      status: 'needs-location',
+      ...sections(yours, { best: hits[0] ?? null, hits: offline ? savedNear(parsed, options) : hits }, null, null),
+      status: offline ? 'offline' : 'needs-location',
       nearMe: true,
       notes: unsupportedNotes(hits.length > 0 ? [] : parsed.unsupported),
     };
@@ -335,7 +390,7 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
   // Nothing else can answer "near me", so a server without the function is a failure.
   const areaStates = area.states.map((state): CallState => (state === 'missing' ? 'failed' : state));
   const status = statusOf([...areaStates, names.state], !area.down || names.hits.length > 0);
-  const hits = status === 'offline' ? savedNear(trails, near, radiusM, filters) : names.hits;
+  const hits = status === 'offline' ? savedNear(parsed, options) : names.hits;
   const notes = unsupportedNotes(names.hits.length > 0 ? [] : parsed.unsupported);
   return {
     ...EMPTY,
@@ -349,7 +404,7 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
 async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions): Promise<SearchResult> {
   const { near, picked, trails } = options;
   const [lookup, names] = await Promise.all([lookUpPlaces(parsed, options), lookUpNames(parsed, options)]);
-  const { place, also, suggestions, request, unsupported } = resolveSearch(parsed, lookup.places, near, names.best !== null, picked);
+  const { place, also, suggestions, request, unsupported } = resolveSearch(parsed, lookup.places, near, names.match, picked);
 
   const radiusM = place?.kind === 'state' ? null : radiusOf(request?.radiusM, options);
   const filters = { ...request?.filters, ...options.filters };
@@ -358,13 +413,15 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   const area = where ? await lookUpArea(place, where, radiusM, filters, options) : null;
 
   // "waterfalls near Denver" was answered by the place; trail names are no help there.
+  // "Chicago Lakes" only may have been, so trails holding those words stay.
   const answered = request !== null && area !== null && !area.down;
-  const hits = answered ? [] : names.hits;
+  const settled = answered && request.explicit;
+  const hits = settled ? [] : answered ? containing([parsed.name, parsed.typed], names.hits) : names.hits;
   const found = names.best !== null || hits.length > 0 || (area !== null && area.known.length + area.rest.length > 0);
-  const states = [...(place ? [] : lookup.states), ...(answered ? [] : names.states), ...(area?.states ?? [])];
+  const states = [...(area ? [] : lookup.states), ...(settled ? [] : names.states), ...(area?.states ?? [])];
   const status = statusOf(states, found);
 
-  const misread = names.best !== null && (parsed.request !== null || parsed.unsupported.length > 0);
+  const misread = names.match !== null && (parsed.request !== null || parsed.unsupported.length > 0);
   const notes = unsupportedNotes(unsupported);
   if (!place && !misread && lookup.foreign) notes.push(FOREIGN_NOTE);
   if (area?.note) notes.push(area.note);

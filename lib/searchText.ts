@@ -22,6 +22,16 @@ export interface SearchRequest {
   filters: Filters;
 }
 
+/** What follows the connecting word, read as a place name: "hikes near Mammoth Lakes" isn't about lakes. */
+export interface StatedPlace {
+  /** "mammoth lakes", without the state. */
+  place: string;
+  /** With the state words kept: "mount washington". */
+  full: string;
+  /** The filters typed before the connecting word. */
+  filters: Filters;
+}
+
 export interface ParsedSearch {
   /** The trimmed text as typed, for matching trail names. */
   name: string;
@@ -39,6 +49,8 @@ export interface ParsedSearch {
   full: string;
   /** Null when there are no request words. With a state and no place, the state is the area. */
   request: SearchRequest | null;
+  /** Set with a request whose connecting word is followed by a possible place name. Try it before `request.place`. */
+  stated?: StatedPlace;
   unsupported: Unsupported[];
 }
 
@@ -223,7 +235,7 @@ function firstOf<K extends keyof Item>(items: Item[], kind: Kind, key: K): Item[
   return items.find((item) => item.kind === kind)?.[key];
 }
 
-function buildRequest(items: Item[], state: string | null): SearchRequest | null {
+function readFilters(items: Item[]): Filters {
   const filters: Filters = {};
   const feature = firstOf(items, 'feature', 'feature');
   const effort = firstOf(items, 'effort', 'effort');
@@ -231,13 +243,20 @@ function buildRequest(items: Item[], state: string | null): SearchRequest | null
   if (feature) filters.feature = feature;
   if (effort) filters.effort = effort;
   if (shape) filters.shape = shape;
+  return filters;
+}
+
+const isConnector = (item: Item) => item.kind === 'distance' || (item.kind === 'filler' && CONNECTORS.has(item.text));
+
+function buildRequest(items: Item[], state: string | null): SearchRequest | null {
+  const filters = readFilters(items);
   const here = items.some((item) => item.kind === 'here');
   const radiusM = firstOf(items, 'distance', 'metres') ?? null;
-  if (!feature && !effort && !shape && !here && radiusM === null) return null;
+  if (Object.keys(filters).length === 0 && !here && radiusM === null) return null;
 
   const words = items.filter((item) => item.kind === 'word').map((item) => item.text);
   const place = here || words.length === 0 ? null : words.join(' ');
-  const explicit = here || radiusM !== null || items.some((item) => item.kind === 'filler' && CONNECTORS.has(item.text));
+  const explicit = here || items.some(isConnector);
   return { place, nearMe: here || (place === null && state === null), radiusM, explicit, filters };
 }
 
@@ -252,6 +271,20 @@ function buildTyped(items: Item[], keepState: boolean): string {
   return kept.slice(start, end).map((item) => item.text).join(' ');
 }
 
+/** The place after the last connecting word that has one. Request words alone ("near lakes") need a state to be a place. */
+function buildStated(items: Item[]): StatedPlace | undefined {
+  if (items.some((item) => item.kind === 'here')) return undefined;
+  for (let i = items.length - 1; i >= 0; i--) {
+    if (!isConnector(items[i])) continue;
+    const after = items.slice(i + 1).filter((item) => item.kind !== 'distance');
+    const place = buildTyped(after, false);
+    if (place && after.some((item) => item.kind === 'word' || item.kind === 'state')) {
+      return { place, full: buildTyped(after, true), filters: readFilters(items.slice(0, i)) };
+    }
+  }
+  return undefined;
+}
+
 function buildName(text: string): string {
   const name = text.replace(/\s+/g, ' ').trim().slice(0, NAME_MAX);
   return name.replace(/[\ud800-\udbff]$/, '').trim(); // not half of an emoji
@@ -264,6 +297,7 @@ export function parseSearch(text: string): ParsedSearch {
   settleSingularFeatures(items);
 
   const request = buildRequest(items, state);
+  const stated = request ? buildStated(items) : undefined;
   const wholeState = state !== null && request === null && !items.some((item) => item.kind === 'word');
   return {
     name: buildName(text),
@@ -272,6 +306,7 @@ export function parseSearch(text: string): ParsedSearch {
     state,
     wholeState,
     request,
+    ...(stated && { stated }),
     unsupported,
   };
 }

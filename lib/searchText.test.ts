@@ -180,6 +180,34 @@ describe('explicit: the area was stated', () => {
   });
 });
 
+describe('stated: the place as typed after the connecting word', () => {
+  it('keeps request words in the place, and their filters out', () => {
+    for (const [text, stated] of [
+      ['hikes near Mammoth Lakes', { place: 'mammoth lakes', full: 'mammoth lakes', filters: {} }],
+      ['easy hikes near Twin Falls', { place: 'twin falls', full: 'twin falls', filters: { effort: 'easier' } }],
+      ['waterfalls within 5 miles of Short Hills', { place: 'short hills', full: 'short hills', filters: { feature: 'waterfall' } }],
+      ['loop trails near Twin Lakes within 5 miles', { place: 'twin lakes', full: 'twin lakes', filters: { shape: 'loop' } }],
+      ['hikes near Denver waterfalls', { place: 'denver waterfalls', full: 'denver waterfalls', filters: {} }],
+    ] as const) {
+      assert.deepEqual(parseSearch(text).stated, stated, text);
+    }
+  });
+  it('gives the place with and without its state', () => {
+    assert.deepEqual(parseSearch('easy hikes near Mount Washington').stated, { place: 'mount', full: 'mount washington', filters: { effort: 'easier' } });
+    assert.deepEqual(parseSearch('easy hikes near Summit, NJ').stated, { place: 'summit', full: 'summit nj', filters: { effort: 'easier' } });
+  });
+  it('is absent when no place is named there', () => {
+    for (const text of ['hikes near lakes', 'waterfalls in Colorado', 'waterfalls near me', 'Twin Lakes', 'Denver', 'easy hikes near', 'waterfalls near Denver near me']) {
+      assert.equal(parseSearch(text).stated, undefined, text);
+    }
+  });
+  it('leaves the plain reading as it was', () => {
+    assert.deepEqual(parseSearch('hikes near Denver waterfalls').request, {
+      place: 'denver', nearMe: false, radiusM: null, explicit: true, filters: { feature: 'waterfall' },
+    });
+  });
+});
+
 describe('singular feature words', () => {
   it('count as request words before a connector or near me', () => {
     assert.deepEqual(parseSearch('falls near Denver').request, {

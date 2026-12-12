@@ -45,16 +45,24 @@ export async function knownPosition(): Promise<[number, number] | null> {
 }
 
 export async function searchCatalog(query: string, near: [number, number] | null): Promise<CatalogHit[]> {
+  return (await askCatalog(query, near)).hits;
+}
+
+/** `searchCatalog`, for a caller that tells a failure from no matches. */
+export async function askCatalog(
+  query: string,
+  near: [number, number] | null,
+): Promise<{ hits: CatalogHit[]; error: unknown }> {
   const q = query.trim();
-  if (!supabase || q.length < 2) return [];
+  if (!supabase || q.length < 2) return { hits: [], error: null };
   const { data, error } = await supabase.rpc('search_catalog', {
     q,
     near_lon: near?.[0] ?? null,
     near_lat: near?.[1] ?? null,
     lim: 30,
   });
-  if (error || !Array.isArray(data)) return [];
-  return data.flatMap((row: Record<string, unknown>) =>
+  if (error || !Array.isArray(data)) return { hits: [], error };
+  const hits = data.flatMap((row: Record<string, unknown>) =>
     typeof row.id === 'string' && typeof row.name === 'string'
       ? [
           {
@@ -68,6 +76,7 @@ export async function searchCatalog(query: string, near: [number, number] | null
         ]
       : [],
   );
+  return { hits, error: null };
 }
 
 function rows(data: unknown): Trail[] {
