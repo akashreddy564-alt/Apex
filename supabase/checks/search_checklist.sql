@@ -11,14 +11,16 @@ with places (place, lon, lat) as (values
   ('Atlanta',    -84.3880, 33.7490),
   ('Seattle',   -122.3321, 47.6062),
   ('Dahlonega',  -83.9849, 34.5326),
+  ('Boulder',   -105.2705, 40.0150),
   ('Anchorage', -149.9003, 61.2181),
   ('Ames',       -93.6199, 42.0308),
   ('Zion',      -112.9800, 37.2500)
 ),
 known as materialized (
-  select p.place, t.name
+  select p.place, t.name, t.region, t.rank
   from places p
-  cross join lateral public.trails_by_place(p.lon, p.lat, 96561, known => true, lim => 50) t
+  cross join lateral public.trails_by_place(p.lon, p.lat, 96561, known => true, lim => 50)
+    with ordinality t (id, name, region, tag, well_known, lon, lat, away_m, rank)
 ),
 falls as materialized (
   select t.tag from public.trails_by_place(-83.9849, 34.5326, 96561, feature => 'waterfall', lim => 50) t
@@ -70,6 +72,10 @@ from (values
                                                         unnest(array['apex_private.notable_places', 'apex_private.feature_points', 'apex_private.trail_search']) t
                                                       where has_schema_privilege(r, 'apex_private', 'usage')
                                                         or has_table_privilege(r, t, 'select, insert, update, delete'))),
-  (24, 'a misspelled name still finds it first',    coalesce((select t.name = 'Bierstadt Lake Trail' from public.search_trails('biestadt lake trail', lim => 1) t), false))
+  (24, 'a misspelled name still finds it first',    coalesce((select t.name = 'Bierstadt Lake Trail' from public.search_trails('biestadt lake trail', lim => 1) t), false)),
+  (25, 'Seattle: a climbing route is not well known', (select count(*) > 0 and not bool_or(well_known)
+                                                      from public.search_trails('mount constance route', near_lon => -122.3321, near_lat => 47.6062)
+                                                      where name like 'Mount Constance Route%')),
+  (26, 'Boulder: its own trails come early',        exists (select 1 from known where place = 'Boulder' and region = 'Boulder, CO' and rank <= 3))
 ) as checks (n, step, ok)
 order by n;

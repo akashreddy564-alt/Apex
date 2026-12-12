@@ -146,19 +146,27 @@ All of it has row security on and no direct access. Only the functions below rea
 
 ### Score
 
-Starting point, adapted from the test runs:
-
 - Fame of the best nearby place: `ln(languages + 1)`, times 2 if the trail's name matches, 1.5 if the trail passes within 150 m, 0.7 within 800 m, 0.25 within 3 km.
 - Plus climb in metres, capped at 600, divided by 400.
-- Minus 1 for greenways, bike paths, "route", "connector", "unofficial", "academy" and horse trails.
+- Minus 1 for greenways, bike paths, "connector", "unofficial", "academy", "boulevard" and horse trails, and for names ending in "route" unless they end in "hiking route".
 - Minus 1 if under 1 km.
-- The 23 curated trails always count as well known.
 
-"Well known" also needs a real link to a place: a name match, or passing within 150 m. Climb alone is never enough. The cut-off is set against the check list below, not guessed.
+A trail is well known when all of these hold:
 
-The test used place lists trimmed by hand, so the automatic exclusions are unproven. Results looked sensible for Atlanta, Denver, Seattle and Dahlonega, and weak for Athens GA and Ames IA. Three of Seattle's top 15 and one of Denver's came from the curated set.
+- It scores 2.5 or more.
+- A notable place is within 3 km. Climb alone is never enough.
+- It has none of the name penalties above.
+- It doesn't look like a climbing route.
 
-When results are ordered for a place, distance lowers the score slightly, by 1 point per 60 miles. Repeats of a name within 2 miles collapse into one row.
+The 23 curated trails were picked by hand and always count as well known, even when steep.
+
+**Climbing routes.** A trail looks like one when its name says so (climb, climber, climbing, couloir, scramble, mountaineering, boot path, winter route, glacier route, "route #", or ending in "approach" or "traverse"), when it gains 300 m or more per km of its line, or when it rises or falls 400 m or more within any one km. It can still be found by name and in plain nearby lists. Some steep hikes are left out too (Fern Canyon near Boulder, Echo Canyon in Phoenix, Mount Olympus near Salt Lake City). Some scrambles on long, gentler trails still pass: The Brothers, Sloan Peak, Mt. Daniel, Longs Peak, Pfeifferhorn and Brown's Peak among them. The catalog holds no difficulty grade that would separate them.
+
+**Order.** Well-known trails for a place are ordered by score minus 1 point per 10 miles. In a name search, distance only separates equal matches, by 1 point per 60 miles. A list for a whole state puts well-known trails first, then goes by score. The app collapses repeats of a name within 2 miles into one row.
+
+**Tag.** If the place behind the fame is a peak, waterfall or lake and the trail has that feature, that is its tag. Otherwise the first it has of waterfall, summit, lake. A filtered list always shows the feature asked for.
+
+The rules were set on nine places, then tried unchanged on four new ones. Asheville came out good, Salt Lake City and Phoenix fair, and Portland poor: city paths take half its top ten.
 
 The name and length penalties also apply to "More trails nearby", so campus paths and bike connectors sink there too.
 
@@ -166,7 +174,7 @@ The name and length penalties also apply to "More trails nearby", so campus path
 
 All new. `search_catalog`, `catalog_near` and `popular_near` stay as they are for installed versions.
 
-- `find_places(text, location)`: matches in `notable_places`.
+- `find_places(text, location)`: matches in `notable_places`: an exact name first, then names with a word that starts with the text, most Wikipedia languages first.
 - `trails_by_place(point or state, radius, filters, limit)`: ranked trails with distance away and tags.
 - `search_trails(text, state, location, filters, limit)`: name matches, better known first among equal matches. Names that only resemble the text (a typo) come last, closest spelling first.
 

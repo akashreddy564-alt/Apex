@@ -48,7 +48,8 @@ create table if not exists apex_private.trail_search (
   is_summit boolean not null,
   is_waterfall boolean not null,
   is_lake boolean not null,
-  effort text check (effort in ('easier', 'harder'))
+  effort text check (effort in ('easier', 'harder')),
+  tag text check (tag in ('waterfall', 'summit', 'lake'))
 );
 
 alter table apex_private.notable_places enable row level security;
@@ -87,6 +88,33 @@ as $$
   );
 $$;
 
+-- Whether a trail looks like a climbing route, which is never called well known:
+-- by its name, or because it is too steep to be an ordinary hike. Steep is 300 m
+-- up for each km of the line, or 400 m up or down within any one km of it.
+-- elevation_gain_m is one way, as the line is; distance_km is there and back on
+-- most curated trails, so the line is measured instead.
+create or replace function apex_private.looks_like_climb(name text, gain_m integer, line geography, profile jsonb)
+returns boolean
+language sql
+stable
+set search_path = public, extensions
+as $$
+  select $1 ~* '\y(climb(ing|er|ers)?|couloir|scramble|mountaineer(ing|s)?|boot ?(path|track|trail)|(winter|glacier) route)\y|route #|\yapproach$|\ytraverse( trail)?$'
+    or coalesce($2 / nullif(st_length($3) / 1000, 0) >= 300, false)
+    or coalesce((
+      select max(abs(z - first_z) / (d - first_d)) >= 0.4
+      from (
+        select d, z, first_value(d) over km as first_d, first_value(z) over km as first_z
+        from (
+          select (e ->> 'distance_m')::double precision as d, (e ->> 'elevation_m')::double precision as z
+          from jsonb_array_elements(case when jsonb_typeof($4) = 'array' then $4 end) e
+        ) points
+        window km as (order by d range between 1000 preceding and current row)
+      ) spans
+      where d - first_d >= 800
+    ), false);
+$$;
+
 -- Scores every catalog trail, or those of one state. Returns how many it scored.
 create or replace function apex_private.rebuild_trail_search(only_state text default null)
 returns integer
@@ -106,34 +134,32 @@ begin
     );
 
   insert into apex_private.trail_search as s
-    (trail_id, state, base_score, well_known, clutter, is_summit, is_waterfall, is_lake, effort)
+    (trail_id, state, base_score, well_known, clutter, is_summit, is_waterfall, is_lake, effort, tag)
   select
     t.id, t.in_state, b.base_score,
-    t.curated or (not t.clutter and b.base_score >= 3.0 and coalesce(best.alike >= 0.5 or best.metres <= 150, false)),
-    t.clutter,
-    t.name ~* '\y(peak|summit)\y' or exists (
-      select 1 from apex_private.feature_points f
-      where f.kind = 'summit' and st_dwithin(f.point, t.line, 150)
-    ),
-    -- Many unnamed waterfalls are minor, so those have to be closer.
-    t.name ~* '\y(falls|waterfall)\y' or exists (
-      select 1 from apex_private.feature_points f
-      where f.kind = 'waterfall' and st_dwithin(f.point, t.line, 300)
-        and (f.name <> '' or st_dwithin(f.point, t.line, 100))
-    ),
-    t.name ~* '\ylake\y' or exists (
-      select 1 from apex_private.feature_points f
-      where f.kind = 'lake' and st_dwithin(f.point, t.line, 300)
-    ),
+    -- The curated trails were picked by hand. Any other needs a place within
+    -- 3 km: climb alone is never enough.
+    case when t.curated then true
+      when t.clutter or best.qid is null or b.base_score < 2.5 then false
+      else not apex_private.looks_like_climb(t.name, t.elevation_gain_m, t.path, t.elevation_profile) end,
+    t.clutter, flags.is_summit, flags.is_waterfall, flags.is_lake,
     -- The bands of lib/trailDifficulty.ts.
-    case when t.effort < 50 then 'easier' when t.effort >= 150 then 'harder' end
+    case when t.effort < 50 then 'easier' when t.effort >= 150 then 'harder' end,
+    -- What the place behind the score is, if the trail has that; else the first it has.
+    case
+      when best.kind = 'peak' and flags.is_summit then 'summit'
+      when best.kind = 'lake' and flags.is_lake then 'lake'
+      when flags.is_waterfall then 'waterfall'
+      when flags.is_summit then 'summit'
+      when flags.is_lake then 'lake'
+    end
   from (
     select
-      c.id, c.name, c.distance_km, c.elevation_gain_m,
+      c.id, c.name, c.distance_km, c.elevation_gain_m, c.path, c.elevation_profile,
       c.state is null as curated,
       coalesce(c.state, apex_private.state_from_region(c.region, coalesce(c.trailhead, c.path))) as in_state,
       coalesce(c.path, c.trailhead) as line,
-      c.name ~* '\y(greenway|bike|beltline|connector|unofficial|academy|horse|boulevard)\y|route$' as clutter,
+      c.name ~* '\y(greenway|bike|beltline|connector|unofficial|academy|horse|boulevard)\y|(?<!hiking )route$' as clutter,
       sqrt(c.elevation_gain_m * 3.28084 * 2 * (c.distance_km / 1.609344)) as effort
     from public.trails c
     where c.source = 'catalog'
@@ -141,14 +167,14 @@ begin
   ) t
   -- The place within 3 km that adds the most.
   left join lateral (
-    select near.alike, near.metres,
+    select near.qid, near.kind,
       ln(near.languages + 1) * case
         when near.alike >= 0.5 then 2
         when near.metres <= 150 then 1.5
         when near.metres <= 800 then 0.7
         else 0.25 end as fame
     from (
-      select p.qid, p.languages,
+      select p.qid, p.kind, p.languages,
         similarity(lower(t.name), lower(p.name)) as alike,
         st_distance(p.point, t.line) as metres
       from apex_private.notable_places p
@@ -163,17 +189,35 @@ begin
       - (case when t.clutter then 1 else 0 end) - (case when t.distance_km < 1 then 1 else 0 end)
     )::real as base_score
   ) b
+  cross join lateral (
+    select
+      t.name ~* '\y(peak|summit)\y' or exists (
+        select 1 from apex_private.feature_points f
+        where f.kind = 'summit' and st_dwithin(f.point, t.line, 150)
+      ) as is_summit,
+      -- Many unnamed waterfalls are minor, so those have to be closer.
+      t.name ~* '\y(falls|waterfall)\y' or exists (
+        select 1 from apex_private.feature_points f
+        where f.kind = 'waterfall' and st_dwithin(f.point, t.line, 300)
+          and (f.name <> '' or st_dwithin(f.point, t.line, 100))
+      ) as is_waterfall,
+      t.name ~* '\ylake\y' or exists (
+        select 1 from apex_private.feature_points f
+        where f.kind = 'lake' and st_dwithin(f.point, t.line, 300)
+      ) as is_lake
+  ) flags
   where only_state is null or t.in_state = only_state
   on conflict (trail_id) do update set
     state = excluded.state, base_score = excluded.base_score, well_known = excluded.well_known,
     clutter = excluded.clutter, is_summit = excluded.is_summit, is_waterfall = excluded.is_waterfall,
-    is_lake = excluded.is_lake, effort = excluded.effort;
+    is_lake = excluded.is_lake, effort = excluded.effort, tag = excluded.tag;
   get diagnostics scored = row_count;
   return scored;
 end;
 $$;
 
 revoke all on function apex_private.state_from_region(text, geography) from public, anon, authenticated;
+revoke all on function apex_private.looks_like_climb(text, integer, geography, jsonb) from public, anon, authenticated;
 revoke all on function apex_private.rebuild_trail_search(text) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -217,8 +261,9 @@ begin
   from apex_private.notable_places p
   where lower(p.name) like '%' || pattern || '%'
   order by
-    (term in (lower(p.name), regexp_replace(lower(p.name), ' (national|state) park$', ''))) desc,
-    (lower(p.name) like pattern || '%') desc,
+    (term in (lower(p.name), regexp_replace(lower(p.name), ' (national|state) park( (and|&) preserve)?$', ''))) desc,
+    -- Where a word of the name starts with it, the best known first; then the rest.
+    (' ' || translate(lower(p.name), '-–/(', '    ') like '% ' || translate(pattern, '-–/(', '    ') || '%') desc,
     p.languages desc,
     st_distance(p.point, here),
     p.qid
@@ -247,6 +292,8 @@ declare
   radius integer := least(greatest(coalesce($2, 64374), 1), 96561);
   -- Well known, or a whole state: best first. Anything else: nearest first.
   by_score boolean := $4 is true or $1 is null;
+  -- Among those, 10 miles further away costs 1 point.
+  point_m constant double precision := 16093.44;
 begin
   if $1 is null and want_state is null then return; end if;
   return query
@@ -254,7 +301,7 @@ begin
   from (
     select t.id, t.name, t.region,
       -- The feature asked for, when one was.
-      coalesce($5, case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end) as tag,
+      coalesce($5, s.tag) as tag,
       coalesce(s.well_known, false) as well_known,
       coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
       st_distance(coalesce(t.trailhead, t.path), $1) as away,
@@ -277,7 +324,9 @@ begin
   order by
     case when not by_score then x.minor end,
     case when not by_score then x.away end,
-    x.score - coalesce(x.away, 0) / 96561 desc,
+    -- A climbing route can score high, so a whole state needs this too.
+    x.well_known desc,
+    x.score - coalesce(x.away, 0) / point_m desc,
     x.name, x.id
   limit least(greatest(coalesce($8, 30), 1), 50);
 end;
@@ -354,7 +403,7 @@ begin
   from (
     select t.id, t.name, t.region,
       -- The feature asked for, when one was.
-      coalesce($5, case when s.is_waterfall then 'waterfall' when s.is_summit then 'summit' when s.is_lake then 'lake' end) as tag,
+      coalesce($5, s.tag) as tag,
       coalesce(s.well_known, false) as well_known,
       coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
       st_distance(coalesce(t.trailhead, t.path), here) as away,

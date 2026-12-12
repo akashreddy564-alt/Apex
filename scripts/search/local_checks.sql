@@ -40,7 +40,7 @@ create function pg_temp.trail(n integer, name text, lat float8, km numeric, gain
 returns void language sql as $$
   insert into public.trails (id, name, region, state, distance_km, elevation_gain_m, path, trailhead)
   values (('00000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, name, region, st, km, gain,
-    st_setsrid(st_makeline(st_point(-30, lat), st_point(-30.001, lat)), 4326)::geography,
+    st_setsrid(st_makeline(st_point(-30, lat), st_point(-30 - km::float8 / 111.32 / cos(radians(lat)), lat)), 4326)::geography,
     st_point(-30, lat, 4326)::geography);
 $$;
 select pg_temp.trail(1, 'Testy Peak Trail', 0, 2.2, 300) \g /dev/null
@@ -51,7 +51,7 @@ select pg_temp.trail(3, 'Bbb Path', 0.2, 2, 10) \g /dev/null
 select pg_temp.trail(4, 'Ccc Path', 0.3, 2, 10) \g /dev/null
 select pg_temp.trail(5, 'Ddd Path', 0.4, 2, 10) \g /dev/null
 -- 11 m from Quokka
-select pg_temp.trail(6, 'Eee Path', 0.5, 2, 900) \g /dev/null
+select pg_temp.trail(6, 'Eee Path', 0.5, 4, 700) \g /dev/null
 -- 553 m from Wombat
 select pg_temp.trail(7, 'Fff Path', 0.6, 2, 0) \g /dev/null
 -- 2.2 km from Numbat
@@ -97,7 +97,7 @@ insert into results (step, ok) values
   ('known => false leaves them out', (select bool_and(not well_known) and count(*) = 9 from public.trails_by_place(st => 'ZZ', known => false))),
   ('clutter sinks under farther trails', (select array_agg(name) = '{Eee Path,Quokka Bike Route}' from public.trails_by_place(-30, 0.5, 2000)) and (select (array_agg(name))[count(*)] = 'Quokka Bike Route' and count(*) = 6 from public.trails_by_place(-30, 0.5, 23000))),
   ('a hiker''s own trail never shows', not exists (select 1 from public.search_trails('testy peak secret') where name like '%Secret') and not exists (select 1 from public.trails_by_place(-30, 0, 1000) where name like '%Secret')),
-  ('place order: exact, prefix, then languages', (select array_agg(id) = '{z5,z6,z7,z8,z9}' from public.find_places('zzyzx', lim => 50))),
+  ('place order: exact, then languages', (select array_agg(id) = '{z5,z6,z8,z7,z9}' from public.find_places('zzyzx', lim => 50))),
   ('place away_m', (select away_m between 110000 and 111000 from public.find_places('zzyzx', -30, -0.1, 1))),
   ('place wildcards are plain text', (select array_agg(id) = '{z9}' from public.find_places('0% zzyzx_odd\')) and not exists (select 1 from public.find_places('%%%')) and not exists (select 1 from public.find_places('zzyzx%'))),
   ('bad points give nothing', not exists (select 1 from public.trails_by_place('NaN', 'NaN')) and not exists (select 1 from public.trails_by_place(200, 95)) and not exists (select 1 from public.trails_by_place()) and not exists (select 1 from public.trails_by_place(-30, null)) and not exists (select 1 from public.trails_by_place('Infinity', 0))),
@@ -105,6 +105,69 @@ insert into results (step, ok) values
   ('null and odd limits', (select count(*) = 1 from public.trails_by_place(st => 'ZZ', lim => -5)) and (select count(*) > 1 from public.trails_by_place(st => 'ZZ', lim => null)) and (select count(*) >= 1 from public.trails_by_place(-30, 0, null))),
   ('null and short text', not exists (select 1 from public.search_trails(null)) and not exists (select 1 from public.search_trails('ab')) and not exists (select 1 from public.find_places(null)) and not exists (select 1 from public.find_places(''))),
   ('search narrows by state', (select count(*) >= 1 and bool_and(region like '%ZZ' or region = 'Seaville') from public.search_trails('path', st => 'ZZ', lim => 50)));
+
+-- What may be called well known. A place with 39 languages sits beside each trail,
+-- so only the rule under test can keep one out.
+insert into apex_private.notable_places (qid, name, kind, state, point, languages)
+select 'w' || n, 'Bilby', 'park', 'VV', st_point(-30, 30 + n, 4326), 39 from generate_series(20, 49) n;
+select pg_temp.trail(n, name, 30 + n, 5, gain, 'VV') from (values (20, 'North Climbing Trail', 400), (21, 'Bunyip climber''s trail', 400),
+  (22, 'Bunyip Ridge Traverse', 400), (23, 'East Couloir', 400), (24, 'Bunyip Scramble', 400), (25, 'Bunyip Route #1', 400), (26, 'Bunyip Bootpath', 400),
+  (27, 'Canyon Top-Down Approach', 400), (28, 'Bunyip Winter Route Trail', 400), (29, 'Bunyip Glacier Route', 400),
+  (30, 'Appalachian Approach Trail', 400), (31, 'Glacier Gorge Trail', 400), (32, 'Traverse City Trail', 400), (33, 'Narrows Day-Hiking Route', 400),
+  (34, 'Winter Park Trail', 400), (35, 'Steep All Over', 1600), (36, 'Steep In One Place', 700), (37, 'Steep Enough', 700)) v(n, name, gain) \g /dev/null
+-- 450 m up in one kilometre, then 250 m over four; and 350 m up in the first.
+update public.trails set elevation_profile = (select jsonb_agg(jsonb_build_object('distance_m', d, 'elevation_m', case when d <= 1000 then d * .45 else 450 + (d - 1000) * .0625 end)) from generate_series(0, 5000, 100) d) where name = 'Steep In One Place';
+update public.trails set elevation_profile = (select jsonb_agg(jsonb_build_object('distance_m', d, 'elevation_m', case when d <= 1000 then d * .35 else 350 + (d - 1000) * .0875 end)) from generate_series(0, 5000, 100) d) where name = 'Steep Enough';
+-- A famous peak 553 m off that isn't linked, and a small park on the line that is.
+insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
+  ('w50', 'Bilby Peak', 'peak', 'VV', st_point(-30, 80.005, 4326), 120),
+  ('w51', 'Numbat Yard', 'park', 'VV', st_point(-30, 80, 4326), 1),
+  ('w52', 'Potoroo Falls', 'waterfall', 'VV', st_point(-30, 81, 4326), 20),
+  ('w53', 'Potoroo Peak', 'peak', 'VV', st_point(-30, 82, 4326), 20);
+-- Beside a place with 2 languages: 2.65 with 400 m of climb, 2.4 with 300.
+insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
+  ('w55', 'Numbat Yard', 'park', 'VV', st_point(-30, 10, 4326), 2);
+select pg_temp.trail(55, 'Just Over The Line', 10, 5, 400, 'VV') \g /dev/null
+select pg_temp.trail(56, 'Just Under The Line', 10, 5, 300, 'VV') \g /dev/null
+select pg_temp.trail(50, 'Linked Elsewhere', 80, 5, 400, 'VV') \g /dev/null
+-- Each has all three flags by name; the place beside it decides the tag.
+select pg_temp.trail(52, 'Aa Falls Peak Lake', 81, 5, 400, 'VV') \g /dev/null
+select pg_temp.trail(53, 'Bb Falls Peak Lake', 82, 5, 400, 'VV') \g /dev/null
+select pg_temp.trail(54, 'Cc Falls Path', 82, 5, 400, 'VV') \g /dev/null
+select apex_private.rebuild_trail_search('VV') \g /dev/null
+create temp view v as select t.name, s.well_known, s.base_score from public.trails t join apex_private.trail_search s on s.trail_id = t.id where s.state = 'VV';
+insert into results (step, ok) select 'never well known: ' || name, not well_known and base_score > 3 from v
+  where name ~ '(Climbing|climber|Ridge Traverse|Couloir|Scramble|Route #1|Bootpath|Top-Down|Winter Route|Glacier Route|Steep All|Steep In)';
+insert into results (step, ok) select 'still well known: ' || name, well_known from v
+  where name ~ '(Appalachian|Gorge|Traverse City|Hiking Route|Winter Park|Steep Enough|Linked Elsewhere)';
+insert into results (step, ok) values
+  ('the cut-off is 2.5', (select array_agg(well_known order by name) = '{t,f}' from v where name like 'Just %'));
+insert into results (step, ok) values
+  ('12 climbs and 10 hikes were judged', (select count(*) filter (where not well_known) = 12 and count(*) filter (where well_known) = 10 from v where name not like 'Just %')),
+  ('a whole state lists climbs after the well known', (select max(r) filter (where well_known) < min(r) filter (where not well_known)
+    from public.trails_by_place(st => 'VV', lim => 50) with ordinality x (id, name, region, tag, well_known, lon, lat, away_m, r))),
+  ('a climb is still found by name and nearby', exists (select 1 from public.search_trails('steep in one place') where name = 'Steep In One Place')
+    and exists (select 1 from public.trails_by_place(-30, 66, 1000) where name = 'Steep In One Place')),
+  ('the place behind the fame picks the tag', (select array_agg(tag order by name) = '{waterfall,summit,waterfall}' from public.trails_by_place(st => 'VV', lim => 50) where name ~ '^(Aa|Bb|Cc) ')),
+  ('a feature filter still wins', (select bool_and(tag = 'lake') and count(*) = 2 from public.trails_by_place(st => 'VV', feature => 'lake')));
+
+-- Known trails: 1 point per 10 miles. Quoll Far scores 1 more and is 22 km further.
+insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
+  ('q1', 'Quoll', 'park', 'UU', st_point(-30, -40, 4326), 30), ('q2', 'Quoll', 'park', 'UU', st_point(-30, -40.2, 4326), 30);
+select pg_temp.trail(60, 'Aaa Quoll Near', -40, 10, 0, 'UU') \g /dev/null
+select pg_temp.trail(61, 'Bbb Quoll Far', -40.2, 10, 400, 'UU') \g /dev/null
+select apex_private.rebuild_trail_search('UU') \g /dev/null
+insert into results (step, ok) values
+  ('a point of score is worth 10 miles', (select array_agg(name) = '{Aaa Quoll Near,Bbb Quoll Far}' from public.trails_by_place(-30, -40, 96561, known => true))),
+  ('by state the score alone counts', (select array_agg(name) = '{Bbb Quoll Far,Aaa Quoll Near}' from public.trails_by_place(st => 'UU', known => true)));
+
+insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
+  ('y1', 'Yabbie', 'peak', 'ZZ', st_point(-30, 0.9, 4326), 50), ('y2', 'Yabbie National Park and Preserve', 'park', 'ZZ', st_point(-30, 0.9, 4326), 40),
+  ('y3', 'Great Yabbie Hills', 'park', 'ZZ', st_point(-30, 0.9, 4326), 30), ('y4', 'Yabbie Coaster', 'park', 'ZZ', st_point(-30, 0.9, 4326), 5),
+  ('y5', 'Microyabbie', 'park', 'ZZ', st_point(-30, 0.9, 4326), 99);
+insert into results (step, ok) values
+  ('places: exact, whole words by languages, then the rest', (select array_agg(id) = '{y1,y2,y3,y4,y5}' from public.find_places('yabbie'))),
+  ('places: a half-typed word', (select (array_agg(id))[3] = 'y3' from public.find_places('yabb')));
 
 -- The radius stops at 60 miles, whatever is asked for. A lonely spot, with one
 -- trail 11 km away and one about 100 m past the limit.
