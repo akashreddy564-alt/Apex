@@ -29,6 +29,14 @@ class Gnis(unittest.TestCase):
         self.assertIsNone(feature({**base, "feature_class": "Falls", "prim_lat_dec": "0", "prim_long_dec": "0"}))
         self.assertIsNone(feature({**base, "feature_class": "Church", "prim_lat_dec": "34", "prim_long_dec": "-83"}))
 
+    def test_gnis_wraps_longitudes_past_the_date_line_and_skips_nonsense(self):
+        base = {"feature_id": "7", "feature_name": "Kidney Hill", "feature_class": "Summit",
+                "state_name": "Alaska"}
+        self.assertEqual(feature({**base, "prim_lat_dec": "51.94777", "prim_long_dec": "-182.63438"})["lon"], 177.36562)
+        self.assertEqual(feature({**base, "prim_lat_dec": "51.9", "prim_long_dec": "183"})["lon"], -177.0)
+        self.assertIsNone(feature({**base, "prim_lat_dec": "51.9", "prim_long_dec": "-600"}))
+        self.assertIsNone(feature({**base, "prim_lat_dec": "95", "prim_long_dec": "-150"}))
+
     def test_gnis_keeps_states_and_dc_only(self):
         base = {"feature_id": "1", "feature_name": "X", "feature_class": "Summit",
                 "prim_lat_dec": "38.9", "prim_long_dec": "-77"}

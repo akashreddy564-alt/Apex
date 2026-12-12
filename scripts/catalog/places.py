@@ -105,6 +105,13 @@ def feature(row):
         return None
     if lat == 0 and lon == 0:
         return None
+    # GNIS writes some Aleutian longitudes past the date line (-182.6): wrap them.
+    if lon < -180:
+        lon = round(lon + 360, 7)
+    elif lon > 180:
+        lon = round(lon - 360, 7)
+    if not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        return None
     return {"id": "gnis/" + row["feature_id"], "name": row["feature_name"], "kind": k,
             "state": state, "lon": lon, "lat": lat}
 
