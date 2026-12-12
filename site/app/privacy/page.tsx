@@ -13,19 +13,27 @@ export default function PrivacyPage() {
     <LegalPage
       intro="Apex records your hikes so you can rank them and share them with friends. This page says what we keep, who can see it, and how to take it back."
       title="Privacy Policy"
+      updated="December 12, 2026"
     >
       <Section title="What Apex keeps">
         <ul>
           <li>
-            <b>Your account:</b> your email address (to sign in), and the name and username you pick.
+            <b>Your account:</b> your email address (to sign in), and the name, username and profile photo
+            you pick.
           </li>
           <li>
-            <b>Your hikes:</b> the route, distance, climb and time of hikes you record, plus any notes and
-            photos you add, and how you rank them.
+            <b>Your hikes:</b> the route, distance, climb and time of hikes you record, plus the notes,
+            photos, gear, trail conditions and hiking companions you add, and how you rank them. Photos are
+            saved without the location hidden inside the file.
           </li>
           <li>
-            <b>Social activity:</b> friends, friend requests, groups you create or join, likes, comments,
-            reports and blocks.
+            <b>Social activity:</b> who you follow, friends, invites, groups and challenges you join, likes,
+            comments, reports and blocks.
+          </li>
+          <li>
+            <b>Switchback times:</b> how long each daily puzzle took you, used for that day’s average. The
+            average never shows names, but on a day with very few players someone could work out a time from
+            it. Your name appears with your time only if you share it.
           </li>
           <li>
             <b>School or work:</b> if you verify a school or work email, we keep only the part after the @
@@ -33,44 +41,80 @@ export default function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Without an account, everything stays on your phone. Apex has no ads, sells nothing about you,
-          and uses no third-party tracking or advertising SDKs.
+          Your birth year, asked once to check you’re old enough, stays on your phone. Without an account,
+          your hikes stay on your phone too. Apex has no ads, sells nothing about you, and uses no
+          third-party tracking or advertising SDKs.
         </p>
       </Section>
 
       <Section title="Location">
+        <p>If you allow it, Apex uses your location for two things:</p>
+        <ul>
+          <li>
+            <b>Recording a hike:</b> to draw your route and measure your climb, including with the screen
+            off, until you end the hike.
+          </li>
+          <li>
+            <b>Finding trails near you:</b> while the app is open, to show nearby trails and put closer ones
+            first when you search. For this, your location is sent to our server, with or without an
+            account. It isn’t saved to your account.
+          </li>
+        </ul>
         <p>
-          Apex uses your location only while you’re recording a hike, including with the screen off, so it
-          can draw your route and measure your climb. It doesn’t track you at any other time. You can
-          change location access in iOS Settings at any time.
+          Apex doesn’t use your location in the background unless you’re recording. You can say no and still
+          log hikes by hand, and change location access in iOS Settings at any time.
         </p>
       </Section>
 
       <Section title="Who sees what">
         <ul>
           <li>
-            <b>Friends</b> (people you both agreed to add) see your ranked hikes, routes, photos and notes.
-            The first and last 300 m of every recorded route are cut off, so where you parked or live
-            isn’t shown.
+            <b>People who follow you</b> see the hikes you post, with their routes, photos, notes and other
+            details, and your rankings, climb totals and any Switchback times you share. Anyone with an
+            account can follow you without asking first. Hiding a hike from the feed takes its post down.
           </li>
           <li>
-            <b>Group and school or company members</b> see your name, your climb totals and your place on
-            the board. They don’t see your hikes, routes or photos unless they’re also your friend.
+            <b>Friends</b> (people you’re connected with through an invite or an accepted friend request)
+            also see your verified school or company and your place in monthly challenges.
           </li>
           <li>
-            <b>Anyone signed in</b> can find you by username and see your name.
+            <b>Routes:</b> posts leave out the first and last 300 m of a recorded route, so where you parked
+            or live isn’t shown. The exception is a new trail you add from a recording: friends can see that
+            trail’s full line, including where it starts.
           </li>
-          <li>Blocking someone hides you from each other.</li>
+          <li>
+            <b>Group and school or company members</b> see your name, your climb, distance and hike totals,
+            and your place on the board. They don’t see your hikes, routes or photos unless they also follow
+            you or are your friend.
+          </li>
+          <li>
+            <b>Anyone signed in</b> can find you by username and see your name, profile photo, and who you
+            follow and who follows you. Profile photos can be opened by anyone who has the link.
+          </li>
+          <li>
+            <b>Combined numbers:</b> your hikes and rankings count toward totals and averages, such as how
+            many hikers have done a trail. These don’t show names.
+          </li>
+          <li>Blocking someone hides your hikes and rankings from each other.</li>
         </ul>
       </Section>
 
       <Section title="Services we use">
-        <p>Apex relies on a few providers, who process data only to run the app:</p>
+        <p>Apex relies on a few providers to run the app:</p>
         <ul>
           <li>Supabase: account sign-in, database and photo storage.</li>
+          <li>Apple and Google: sign-in, if you choose to use them.</li>
           <li>Resend: sending sign-in and verification emails.</li>
-          <li>Mapbox: map tiles for the 3D flyover.</li>
-          <li>Open-Meteo and OpenTopoData: weather and elevation for trails (no personal data sent).</li>
+          <li>
+            Mapbox: maps, the 3D flyover and place search. To draw a map of a route, Apex sends Mapbox the
+            route’s line, without your name. For your own hikes, that’s the full route.
+          </li>
+          <li>
+            Open-Meteo: weather. Apex sends the rough area of a trail or of your last hike, to about a
+            kilometer, never your phone’s location.
+          </li>
+          <li>Google Fonts and jsDelivr: files the 3D flyover needs.</li>
+          <li>Expo: delivering app updates.</li>
           <li>Vercel: hosting this website.</li>
         </ul>
       </Section>
@@ -80,7 +124,8 @@ export default function PrivacyPage() {
           <li>Download your hikes as GPX and CSV from Settings → Delete account, before or without deleting.</li>
           <li>
             Delete your account from Settings → Delete account. Your profile, hikes, photos, rankings, posts,
-            comments and memberships are removed from our servers.
+            comments and memberships are removed from our servers. A trail you added stays if someone else has
+            hiked or ranked it, and passes to them.
           </li>
           <li>Leave a group or a school or company board whenever you like.</li>
         </ul>
