@@ -356,6 +356,11 @@ class Locate(unittest.TestCase):
         self.assertEqual(self.at(-120, 48.0898, gnis), "WA")  # 9,985 m
         self.assertIsNone(self.at(-120, 48.0901, gnis))  # 10,019 m
 
+    def test_the_limit_in_use_is_20_km(self):
+        gnis = ["1|Town|Populated Place|Washington|48|-120"]
+        self.assertEqual(self.at(-120, 48.17, gnis, places.LIMIT_M), "WA")  # 18.9 km
+        self.assertIsNone(self.at(-120, 48.19, gnis, places.LIMIT_M))  # 21.1 km
+
     def test_degrees_of_longitude_shrink_in_the_north(self):
         # At 70 N, 0.25 degrees of longitude is 9.5 km: several grid cells away, still inside.
         gnis = ["1|Camp|Locale|Alaska|70|-150"]

@@ -71,12 +71,27 @@ def files(args):
             yield arg
 
 
+def connect(url):
+    """psycopg's errors can quote the connection string, password and all, so none is shown."""
+    try:
+        return psycopg.connect(url, autocommit=False)
+    except psycopg.Error:
+        raise SystemExit(
+            "Could not connect with APEX_DB_URL. Check that it is the whole connection string "
+            "(postgresql://...), that special characters in the password are percent-encoded, "
+            "and that the database can be reached."
+        ) from None
+
+
 def rescore(conn, states):
     """New trails have no search score until this runs."""
-    if not conn.execute("select to_regprocedure('apex_private.rebuild_trail_search(text)') is not null").fetchone()[0]:
+    ready = conn.execute("select to_regprocedure('apex_private.rebuild_trail_search(text)') is not null").fetchone()[0]
+    conn.commit()
+    if not ready:
         return
-    conn.execute("set statement_timeout = 0")
     for state in states:
+        # Inside each transaction, because a pooler may give the next one another session.
+        conn.execute("set local statement_timeout = 0")
         n = conn.execute("select apex_private.rebuild_trail_search(%s)", (state,)).fetchone()[0]
         conn.commit()
         print(f"scored {state}: {n}", flush=True)
@@ -88,7 +103,7 @@ def main():
         sys.exit("Set APEX_DB_URL in your shell first (Supabase dashboard -> Connect).")
     total = 0
     states = set()
-    with psycopg.connect(url, autocommit=False) as conn:
+    with connect(url) as conn:
         for path in files(sys.argv[1:]):
             rows = [line for line in open(path) if line.strip()]
             for i in range(0, len(rows), BATCH):

@@ -1,4 +1,5 @@
-"""Tests for scripts/catalog/load_places.py against a throwaway copy of the local database.
+"""Tests for the loaders in scripts/catalog, mostly load_places.py against a throwaway
+copy of the local database.
 
 Usage: PGHOST=<socket dir> PGPORT=54329 PGUSER=postgres python scripts/search/test_load_places.py
 
@@ -16,7 +17,7 @@ import unittest
 
 import psycopg
 
-LOADER = os.path.join(os.path.dirname(__file__), "..", "catalog", "load_places.py")
+CATALOG = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "catalog")
 DB = "load_places_test"
 
 
@@ -34,9 +35,67 @@ FALLS = [point("osm/1", 0.1, kind="waterfall"), point("osm/2", 9.9, "YY", "water
          point("osm/3", 0.8, kind="waterfall")]
 
 
+def run(script, url, *args):
+    return subprocess.run([sys.executable, "-I", os.path.join(CATALOG, script), *args],
+                          env={**os.environ, "APEX_DB_URL": url}, capture_output=True, text=True)
+
+
+class ConnectionString(unittest.TestCase):
+    """psycopg quotes a connection string it can't read, password and all."""
+
+    def test_a_bad_one_is_never_printed(self):
+        with tempfile.TemporaryDirectory() as d:
+            files = []
+            for name, row in (("n", NOTABLE[0]), ("f", FEATURES[0]), ("w", FALLS[0])):
+                files.append(os.path.join(d, name))
+                with open(files[-1], "w", encoding="utf-8") as f:
+                    f.write(json.dumps(row) + "\n")
+            for url in ("postgresq://postgres:hunter2secret@db.invalid/postgres",
+                        "postgresql://postgres:hunter2secret%zz@db.invalid/postgres",
+                        "postgresql://postgres:100%hunter2secret@db.invalid/postgres",
+                        "postgresql://postgres:hunter2secret@db.invalid:port/postgres",
+                        "postgresql://postgres:a/hunter2secret@db.invalid/postgres",
+                        "postgresql://postgres:hunter2secret@127.0.0.1:1/postgres",
+                        "host=127.0.0.1 password='hunter2secret",
+                        "hunter2secret"):
+                for script, args in (("load_places.py", files), ("load_catalog.py", files[:1])):
+                    with self.subTest(script=script, url=url):
+                        r = run(script, url, *args)
+                        self.assertNotEqual(r.returncode, 0)
+                        self.assertNotIn("hunter2secret", r.stdout + r.stderr)
+                        self.assertNotIn("Traceback", r.stderr)
+                        self.assertIn("APEX_DB_URL", r.stderr)
+
+
+class Rescore(unittest.TestCase):
+    def test_each_state_lifts_the_time_limit_in_its_own_transaction(self):
+        """A setting made in an earlier transaction can be lost on the way through a pooler."""
+        sys.path.insert(0, CATALOG)
+        import load_catalog
+        sent = []
+
+        class Conn:
+            def execute(self, sql, args=None):
+                sent.append(sql.split(" = ")[0] if "timeout" in sql else "score" if args else "look")
+                return self
+
+            def fetchone(self):
+                return (1,)
+
+            def commit(self):
+                sent.append("commit")
+
+        load_catalog.rescore(Conn(), ["GA", "IA"])
+        each = ["set local statement_timeout", "score", "commit"]
+        self.assertEqual(sent, ["look", "commit", *each, *each])
+
+
 class LoadPlaces(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        # Databases are dropped and made here, so only ever on this machine.
+        if not os.environ.get("PGHOST", "").startswith("/"):
+            raise RuntimeError("Set PGHOST to the local database's socket folder.")
         cls.admin = psycopg.connect("dbname=postgres", autocommit=True)
         cls.admin.execute(f"drop database if exists {DB}")
         cls.admin.execute(f"create database {DB} template apex")
@@ -65,8 +124,7 @@ class LoadPlaces(unittest.TestCase):
                 with open(path, "w", encoding="utf-8") as f:
                     f.writelines(json.dumps(r) + "\n" for r in rows)
             paths.append(path)
-        env = {**os.environ, "APEX_DB_URL": f"dbname={DB}"}
-        return subprocess.run([sys.executable, "-I", LOADER, *paths], env=env, capture_output=True, text=True)
+        return run("load_places.py", f"dbname={DB}", *paths)
 
     def ok(self, **files):
         r = self.load(**files)
@@ -139,6 +197,4 @@ class LoadPlaces(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if not os.environ.get("PGHOST", "").startswith("/"):
-        sys.exit("Set PGHOST to the local database's socket folder.")
     unittest.main()

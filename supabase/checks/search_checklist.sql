@@ -25,6 +25,11 @@ falls as materialized (
 ),
 wide as materialized (
   select t.away_m from public.trails_by_place(-104.9903, 39.7392, 9999999, lim => 9999) t
+),
+-- Last Chance, CO: 16 trails within 60 miles on 2026-12-12 and hundreds just
+-- beyond, so a limit that didn't work would fill all 50 rows.
+lonely as materialized (
+  select t.away_m from public.trails_by_place(-103.59, 39.74, 9999999, lim => 50) t
 )
 select step, ok
 from (values
@@ -38,10 +43,12 @@ from (values
   (8,  'Dahlonega: Yonah Mountain is well known',   exists (select 1 from known where place = 'Dahlonega' and name = 'Yonah Mountain Trail')),
   (9,  'Anchorage: at least 3 well known',          (select count(*) >= 3 from known where place = 'Anchorage')),
   (10, 'Ames: campus paths are not well known',     not exists (select 1 from known where place = 'Ames'
-                                                      and name in ('Vet Med Trail', 'University Boulevard Trail'))),
+                                                      and name in ('Vet Med Trail', 'University Boulevard Trail'))
+                                                      and exists (select 1 from public.trails where source = 'catalog' and name = 'Vet Med Trail')),
   (11, 'zion finds the national park first',        coalesce((select p.name = 'Zion National Park' from public.find_places('zion', lim => 1) p), false)),
   (12, 'Zion: Angels Landing is well known',        exists (select 1 from known where place = 'Zion' and name = 'Angels Landing')),
-  (13, 'denver zoo finds no zoo',                   not exists (select 1 from public.find_places('denver zoo', lim => 50) p where p.name ilike '%zoo%')),
+  (13, 'denver zoo finds no zoo',                   not exists (select 1 from public.find_places('denver zoo', lim => 50) p where p.name ilike '%zoo%')
+                                                      and exists (select 1 from public.find_places('mount morrison'))),
   (14, 'stone mountain finds one first',            coalesce((select t.name like 'Stone Mountain%' from public.search_trails('stone mountain', lim => 1) t), false)),
   (15, 'twin falls finds one first',                coalesce((select t.name like 'Twin Falls%' from public.search_trails('twin falls', lim => 1) t), false)),
   (16, 'crystal lake juneau finds it',              exists (select 1 from public.search_trails('crystal lake juneau') t
@@ -53,7 +60,7 @@ from (values
   (19, 'Dahlonega: waterfall filter',               (select count(*) >= 1 and bool_and(coalesce(tag = 'waterfall', false)) from falls)),
   (20, 'at most 50 rows',                           (select count(*) between 1 and 50 from wide)
                                                       and (select count(*) <= 50 from public.search_trails('trail', lim => 9999))),
-  (21, 'nothing over 60 miles away',                (select bool_and(away_m <= 96561) from wide)),
+  (21, 'nothing over 60 miles away',                (select count(*) between 1 and 49 and bool_and(away_m <= 96561) from lonely)),
   (22, 'anon can run the three functions',          has_function_privilege('anon', 'public.find_places(text, double precision, double precision, integer)', 'execute')
                                                       and has_function_privilege('anon', 'public.trails_by_place(double precision, double precision, integer, text, boolean, text, text, text, integer)', 'execute')
                                                       and has_function_privilege('anon', 'public.search_trails(text, text, double precision, double precision, text, text, text, integer)', 'execute')),

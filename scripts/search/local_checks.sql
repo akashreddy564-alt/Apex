@@ -106,6 +106,14 @@ insert into results (step, ok) values
   ('null and short text', not exists (select 1 from public.search_trails(null)) and not exists (select 1 from public.search_trails('ab')) and not exists (select 1 from public.find_places(null)) and not exists (select 1 from public.find_places(''))),
   ('search narrows by state', (select count(*) >= 1 and bool_and(region like '%ZZ' or region = 'Seaville') from public.search_trails('path', st => 'ZZ', lim => 50)));
 
+-- The radius stops at 60 miles, whatever is asked for. A lonely spot, with one
+-- trail 11 km away and one about 100 m past the limit.
+select pg_temp.trail(16, 'Lonely Near', -20.1, 2, 0, 'WW') \g /dev/null
+select pg_temp.trail(17, 'Lonely Far', -20.8731, 2, 0, 'WW') \g /dev/null
+insert into results (step, ok) values
+  ('the far trail is just past 60 miles', (select st_distance(trailhead, st_point(-30, -20, 4326)::geography) between 96562 and 96800 from public.trails where name = 'Lonely Far')),
+  ('a huge radius stops at 60 miles', (select array_agg(name) = '{Lonely Near}' from public.trails_by_place(-30, -20, 9999999, lim => 50)));
+
 -- 2. Rescoring: the same twice, drops what no longer qualifies, edits no trail.
 create temp table once as select * from apex_private.trail_search;
 select apex_private.rebuild_trail_search('ZZ') \g /dev/null
@@ -117,7 +125,18 @@ select apex_private.rebuild_trail_search('ZZ') \g /dev/null
 insert into results (step, ok) values ('rebuild drops trails that left', not exists (select 1 from s where n in (2, 3)) and (select count(*) = 11 from s));
 select apex_private.rebuild_trail_search('YY') \g /dev/null
 insert into results (step, ok) values ('a moved trail scores in its new state', exists (select 1 from apex_private.trail_search where state = 'YY'));
+-- A curated trail with no town and no trailhead takes its state from its line;
+-- with neither there is nothing to go by.
+insert into public.trails (id, name, region, path) values ('00000000-0000-4000-8000-000000000014', 'Curated Line', 'Seaville',
+  st_setsrid(st_makeline(st_point(-30, 0.002), st_point(-30.001, 0.002)), 4326)::geography);
+insert into public.trails (id, name, region) values ('00000000-0000-4000-8000-000000000015', 'Curated Nowhere', 'Seaville');
+insert into results (step, ok) values
+  ('no trailhead: found in the state of its line', exists (select 1 from public.trails_by_place(st => 'ZZ', lim => 50) where name = 'Curated Line')),
+  ('no point at all: no state', apex_private.state_from_region('Seaville', null) is null);
 create temp table all_rows as select apex_private.rebuild_trail_search() as n;
+insert into results (step, ok) values ('rebuild: state from the line, or none',
+  (select state = 'ZZ' from apex_private.trail_search where trail_id = '00000000-0000-4000-8000-000000000014')
+  and (select state is null from apex_private.trail_search where trail_id = '00000000-0000-4000-8000-000000000015'));
 insert into results (step, ok) values ('rebuild of everything covers every catalog trail',
   (select n from all_rows) = (select count(*) from public.trails where source = 'catalog') and (select n from all_rows) = (select count(*) from apex_private.trail_search));
 delete from public.trails where id::text like '00000000-0000-4000-8000-%';

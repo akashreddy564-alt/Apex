@@ -149,9 +149,10 @@ def run_features(src, out):
 
 CELL = 0.1  # degrees
 EARTH_M = 6_371_000
-# Set by Channel Islands National Park, whose point is in open water 33.5 km from the
-# nearest GNIS one. On land 20 km is enough. Some places just over a border still get in.
-LIMIT_M = 35_000
+# Every US place on land is nearer than this to a GNIS point. Channel Islands National
+# Park isn't (its point is in open water, 33.5 km out), but a limit that kept it would
+# let in Mount Logan and Vancouver. Some places just over a border still get in.
+LIMIT_M = 20_000
 
 
 def _cell(lon, lat):

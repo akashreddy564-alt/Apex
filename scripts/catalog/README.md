@@ -74,7 +74,7 @@ Then run `supabase/checks/search_checklist.sql` (read-only). To try changes away
 
 Tests: `python3 -I -m unittest discover -s scripts/catalog -p 'test_places.py'` (the Wikidata tests run against a local HTTP server).
 
-`locate` gives each row the state of the nearest GNIS point of any class (towns, islands, capes and streams too, about a million) and drops a row more than 35 km from one, because Apex covers US trails only. Places just over a border stay, with the US state next door. `features.ndjson` already has states, so it skips this step.
+`locate` gives each row the state of the nearest GNIS point of any class (towns, islands, capes and streams too, about a million) and drops a row more than 20 km from one, because Apex covers US trails only. That loses Channel Islands National Park, whose point is in open water; a limit that kept it would let in much of Vancouver. Places just over a border stay, with the US state next door. `features.ndjson` already has states, so it skips this step.
 
 `waterfalls.ndjson` rows use the features shape (`id` `osm/<node id>`, `name` possibly empty, `state` null). Golf, water wheel and fountain names and `man_made` or fountain-tagged nodes are skipped, and a file with an Overpass `remark` (a partial answer) is refused. The input files came from a single owner-approved Overpass request; the scripts themselves still never call an OpenStreetMap server.
 

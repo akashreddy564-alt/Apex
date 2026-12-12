@@ -13,6 +13,11 @@
 --
 -- Safe to run more than once.
 
+-- The foreign key and the index below hold up writes to public.trails while they
+-- are made. If something is already holding the table, give up after 5 seconds
+-- instead of making every hiker wait behind this; then run the file again.
+set lock_timeout = '5s';
+
 -- Well-known outdoor places (Wikidata, CC0). languages: how many Wikipedias cover it.
 create table if not exists apex_private.notable_places (
   qid text primary key,
@@ -66,7 +71,8 @@ create index if not exists trails_catalog_state_idx on public.trails (state) whe
 -- ---------------------------------------------------------------------------
 
 -- The state of a trail that doesn't carry one (the curated trails): from the
--- end of its region ("Blairsville, GA"), else from the nearest GNIS feature.
+-- end of its region ("Blairsville, GA"), else from the GNIS feature nearest its
+-- trailhead or line. With no point either, null.
 create or replace function apex_private.state_from_region(region text, start geography)
 returns text
 language sql
@@ -75,7 +81,9 @@ set search_path = public, extensions
 as $$
   select coalesce(
     substring($1 from ', ([A-Z]{2})$'),
-    (select f.state from apex_private.feature_points f where f.id like 'gnis/%' order by f.point <-> $2 limit 1)
+    case when $2 is not null then (
+      select f.state from apex_private.feature_points f where f.id like 'gnis/%' order by f.point <-> $2 limit 1
+    ) end
   );
 $$;
 
@@ -94,7 +102,7 @@ begin
     and not exists (
       select 1 from public.trails t
       where t.id = s.trail_id and t.source = 'catalog'
-        and coalesce(t.state, apex_private.state_from_region(t.region, t.trailhead)) is not distinct from s.state
+        and coalesce(t.state, apex_private.state_from_region(t.region, coalesce(t.trailhead, t.path))) is not distinct from s.state
     );
 
   insert into apex_private.trail_search as s
@@ -123,7 +131,7 @@ begin
     select
       c.id, c.name, c.distance_km, c.elevation_gain_m,
       c.state is null as curated,
-      coalesce(c.state, apex_private.state_from_region(c.region, c.trailhead)) as in_state,
+      coalesce(c.state, apex_private.state_from_region(c.region, coalesce(c.trailhead, c.path))) as in_state,
       coalesce(c.path, c.trailhead) as line,
       c.name ~* '\y(greenway|bike|beltline|connector|unofficial|academy|horse|boulevard)\y|route$' as clutter,
       sqrt(c.elevation_gain_m * 3.28084 * 2 * (c.distance_km / 1.609344)) as effort
@@ -260,7 +268,7 @@ begin
         or (t.trailhead is null and st_dwithin(t.path, $1, radius)))
       and (want_state is null
         or t.state = want_state
-        or (t.state is null and coalesce(s.state, apex_private.state_from_region(t.region, t.trailhead)) = want_state))
+        or (t.state is null and coalesce(s.state, apex_private.state_from_region(t.region, coalesce(t.trailhead, t.path))) = want_state))
       and ($4 is null or ($4 and s.well_known) or (not $4 and s.well_known is not true))
       and ($5 is null or ($5 = 'waterfall' and s.is_waterfall) or ($5 = 'summit' and s.is_summit) or ($5 = 'lake' and s.is_lake))
       and ($6 is null or s.effort = $6)
@@ -368,7 +376,7 @@ begin
       )
       and (want_state is null
         or t.state = want_state
-        or (t.state is null and coalesce(s.state, apex_private.state_from_region(t.region, t.trailhead)) = want_state))
+        or (t.state is null and coalesce(s.state, apex_private.state_from_region(t.region, coalesce(t.trailhead, t.path))) = want_state))
       and ($5 is null or ($5 = 'waterfall' and s.is_waterfall) or ($5 = 'summit' and s.is_summit) or ($5 = 'lake' and s.is_lake))
       and ($6 is null or s.effort = $6)
       and ($7 is null or t.shape = $7)
@@ -393,3 +401,5 @@ revoke all on function public.search_trails(text, text, double precision, double
 grant execute on function public.find_places(text, double precision, double precision, integer) to anon, authenticated;
 grant execute on function public.trails_by_place(double precision, double precision, integer, text, boolean, text, text, text, integer) to anon, authenticated;
 grant execute on function public.search_trails(text, text, double precision, double precision, text, text, text, integer) to anon, authenticated;
+
+reset lock_timeout;

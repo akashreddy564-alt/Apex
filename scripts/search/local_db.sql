@@ -11,7 +11,10 @@
 --
 -- Then load trails with scripts/catalog/load_catalog.py, run migration 050 the
 -- same way as this file, and load places with scripts/catalog/load_places.py.
--- Safe to run more than once.
+-- Safe to run more than once. It is one transaction that stops at the first
+-- error, so on the wrong database the check below leaves everything as it was.
+\set ON_ERROR_STOP 1
+begin;
 
 do $$
 begin
@@ -74,3 +77,5 @@ create table if not exists public.trail_rankings (trail_id uuid);
 
 \ir ../../supabase/migrations/023_catalog_search.sql
 \ir ../../supabase/migrations/047_search_words.sql
+
+commit;

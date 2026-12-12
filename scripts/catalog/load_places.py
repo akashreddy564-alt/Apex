@@ -43,7 +43,7 @@ on conflict (id) do update set
 """
 
 STATES = """
-select distinct coalesce(t.state, apex_private.state_from_region(t.region, t.trailhead))
+select distinct coalesce(t.state, apex_private.state_from_region(t.region, coalesce(t.trailhead, t.path)))
 from public.trails t where t.source = 'catalog' order by 1
 """
 
@@ -83,6 +83,18 @@ def upsert(conn, sql, rows):
         conn.execute(sql, ("[" + ",".join(rows[i: i + BATCH]) + "]",))
 
 
+def connect(url):
+    """psycopg's errors can quote the connection string, password and all, so none is shown."""
+    try:
+        return psycopg.connect(url, autocommit=False)
+    except psycopg.Error:
+        raise SystemExit(
+            "Could not connect with APEX_DB_URL. Check that it is the whole connection string "
+            "(postgresql://...), that special characters in the password are percent-encoded, "
+            "and that the database can be reached."
+        ) from None
+
+
 def main():
     url = os.environ.get("APEX_DB_URL")
     if not url:
@@ -93,7 +105,7 @@ def main():
     notable, qids = read(notable_path, "qid")
     features, gnis = read(features_path, "id")
     falls, osm = read(falls_path, "id")
-    with psycopg.connect(url, autocommit=False) as conn:
+    with connect(url) as conn:
         conn.execute("set statement_timeout = 0")
         conn.commit()
         # One transaction: nobody sees half of it, and a failure changes nothing.
