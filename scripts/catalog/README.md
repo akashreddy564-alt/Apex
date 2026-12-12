@@ -51,13 +51,18 @@ Standard library only. Run with `python3 -I`, and keep downloaded files in their
 python3 -I scripts/catalog/places.py features ~/Apex-data/gnis/Text/DomesticNames_National.txt ~/Apex-data/features.ndjson
 
 # Notable places with an English Wikipedia article, from Wikidata.
-python3 -I scripts/catalog/places.py notable ~/Apex-data/notable.ndjson --cache ~/Apex-data/wikidata
+python3 -I scripts/catalog/places.py notable ~/Apex-data/notable.ndjson --cache ~/Apex-data/wikidata --features ~/Apex-data/features.ndjson
+
+# Waterfall points from saved OpenStreetMap (Overpass) JSON files; reads files only.
+python3 -I scripts/catalog/places.py waterfalls ~/Apex-data/osm/conus.json ~/Apex-data/osm/ak.json ~/Apex-data/osm/hi.json ~/Apex-data/waterfalls.ndjson
 ```
 
 `features.ndjson` lines are `{id, name, kind, state, lon, lat}` with kind `summit`, `waterfall` or `lake`. `notable.ndjson` lines are `{qid, name, kind, lon, lat, languages}` with kind `peak`, `waterfall`, `lake`, `park`, `canyon`, `beach` or `trail`; `languages` is the number of Wikipedia editions (Wikidata sitelinks), and an item with several coordinates or types appears once.
 
-`notable` asks the Wikidata query service for 2° tiles, one at a time, 5 seconds apart, and caches each tile in `--cache`, so a rerun resumes. A tile that times out is split into four. Three HTTP 429s in a row stop the run with a non-zero exit; run the same command again later. `--only-tile "-106,38"` fetches one tile (south-west corner) for testing. It first checks that each type id still has the expected English label. Zoos, aquariums, amusement parks, botanical gardens, museums and squares are excluded, and an excluded type beats an included one.
+`notable` asks the Wikidata query service for the 2° tiles that hold at least one GNIS feature (so run `features` first; this skips ocean and foreign land and includes the Aleutians), one at a time, 5 seconds apart, and caches each tile in `--cache`, so a rerun resumes. A tile that times out, or whose reply is cut off, is split into four, down to 0.25°; a tile that still fails is listed at the end and the run exits non-zero. Retry-After is honoured up to 10 minutes. Three HTTP 429s in a row stop the run with a non-zero exit; run the same command again later. `--only-tile "-106,38"` fetches one tile (south-west corner) for testing. It first checks that each type id still has the expected English label. Zoos, aquariums, amusement parks, botanical gardens, museums and squares are excluded, and an excluded type beats an included one.
 
 Tests: `python3 -I -m unittest discover -s scripts/catalog -p 'test_places.py'` (the Wikidata tests run against a local HTTP server).
 
-Licences: Wikidata is CC0; GNIS is public domain (USGS).
+`waterfalls.ndjson` rows use the features shape (`id` `osm/<node id>`, `name` possibly empty, `state` null). Golf, water wheel and fountain names and `man_made` or fountain-tagged nodes are skipped, and a file with an Overpass `remark` (a partial answer) is refused. The input files came from a single owner-approved Overpass request; the scripts themselves still never call an OpenStreetMap server.
+
+Licences: Wikidata is CC0; GNIS is public domain (USGS); waterfall points are © OpenStreetMap contributors (ODbL).

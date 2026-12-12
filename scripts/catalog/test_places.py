@@ -5,6 +5,8 @@ import os
 import sys
 import tempfile
 import threading
+import re
+import time
 import unittest
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -76,17 +78,21 @@ class Server:
                 data = body.encode()
                 self.send_response(status)
                 for k, v in headers.items():
-                    self.send_header(k, v)
-                self.send_header("Content-Length", str(len(data)))
+                    if k != "X-Cut":
+                        self.send_header(k, v)
+                # X-Cut promises more bytes than are sent: a reply cut off mid-body.
+                self.send_header("Content-Length", str(len(data) + (50 if "X-Cut" in headers else 0)))
                 self.end_headers()
                 self.wfile.write(data)
+
+            do_GET = do_POST
 
             def log_message(self, *a):
                 pass
 
         self.httpd = HTTPServer(("127.0.0.1", 0), H)
         self.url = "http://127.0.0.1:%d/sparql" % self.httpd.server_port
-        threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
+        threading.Thread(target=self.httpd.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
 
     def close(self):
         self.httpd.shutdown()
@@ -96,11 +102,17 @@ class Server:
 class Notable(unittest.TestCase):
     def setUp(self):
         self.cache = tempfile.mkdtemp()
+        self.saved = (places.PAUSE, places.MAX_RETRY_AFTER, places.ENDPOINT, places.API)
         places.PAUSE = 0
         places.MAX_RETRY_AFTER = 0
+        self.log, places.log = places.log, lambda message: None
+        places._rate_limited = 0
+        places._last_request = 0.0
         self.servers = []
 
     def tearDown(self):
+        places.PAUSE, places.MAX_RETRY_AFTER, places.ENDPOINT, places.API = self.saved
+        places.log = self.log
         for s in self.servers:
             s.close()
 
@@ -108,6 +120,7 @@ class Notable(unittest.TestCase):
         s = Server(script)
         self.servers.append(s)
         places.ENDPOINT = s.url
+        places.API = s.url
         return s
 
     def test_one_item_with_two_coordinates_and_types_appears_once_and_exclusions_win(self):
@@ -123,19 +136,47 @@ class Notable(unittest.TestCase):
         self.assertEqual(items, [{"qid": "Q1", "name": "Twin Falls", "kind": "waterfall",
                                   "lon": -121.7, "lat": 47.4, "languages": 12}])
 
-    def test_a_timed_out_tile_is_split_in_four_and_resumes_from_cache(self):
+    def test_a_timed_out_tile_is_split_in_four_quadrants_and_resumes_from_cache(self):
         timeout = (500, {}, "java.util.concurrent.TimeoutException")
         s = self.serve([timeout, ok(binding("Q1", "A Lake", -121.5, 47.5, 3, "Q23397")),
                         ok(), ok(), ok()])
-        places.fetch_tile((-122, 47, 2), self.cache)
+        self.assertEqual(places.fetch_tile((-122, 47, 2), self.cache), [])
         self.assertEqual(len(s.queries), 5)
+        boxes = set()
+        for q in s.queries[1:]:
+            q = urllib.parse.unquote(q)
+            sw = re.search(r"SouthWest \"Point\(([-\d.]+) ([-\d.]+)\)", q).groups()
+            ne = re.search(r"NorthEast \"Point\(([-\d.]+) ([-\d.]+)\)", q).groups()
+            boxes.add(tuple(float(v) for v in sw + ne))
+        self.assertEqual(boxes, {(-122, 47, -121, 48), (-121, 47, -120, 48),
+                                 (-122, 48, -121, 49), (-121, 48, -120, 49)})
         self.assertEqual([i["qid"] for i in places.collect([(-122, 47, 2)], self.cache)], ["Q1"])
         places.fetch_tile((-122, 47, 2), self.cache)  # nothing left to fetch
         self.assertEqual(len(s.queries), 5)
 
-    def test_an_error_body_or_truncated_json_is_never_cached(self):
-        s = self.serve([(500, {}, "boom"), (200, {}, '{"results": {"bindings": [{"it'),
-                        (500, {}, "boom")])
+    def test_truncated_json_splits_the_tile_and_is_never_cached_as_empty(self):
+        s = self.serve([(200, {}, '{"results": {"bindings": [{"it')] + [ok()] * 4)
+        places.fetch_tile((-122, 47, 2), self.cache)
+        self.assertEqual(len(s.queries), 5)
+        self.assertEqual(places.collect([(-122, 47, 2)], self.cache), [])
+        self.assertEqual(_cached(self.cache, "tile_-122_47_2.json"), {"split": True})
+
+    def test_a_reply_cut_off_mid_body_splits_the_tile(self):
+        s = self.serve([(200, {"X-Cut": "1"}, json.dumps({"results": {"bindings": []}}))] + [ok()] * 4)
+        places.fetch_tile((-122, 47, 2), self.cache)
+        self.assertEqual(len(s.queries), 5)
+
+    def test_a_tile_that_times_out_at_the_floor_is_reported_not_cached(self):
+        timeout = (504, {}, "")
+        # 2 -> 1 -> 0.5 -> 0.25 degrees: every box times out, the 0.25 ones are failures.
+        s = self.serve([timeout] * (1 + 4 + 16 + 64))
+        failed = places.fetch_tile((-122, 47, 2), self.cache)
+        self.assertEqual(len(failed), 64)
+        self.assertTrue(all(z == 0.25 for _, _, z in failed))
+        self.assertFalse(any(os.path.exists(places._path(t, self.cache)) for t in failed))
+
+    def test_error_bodies_are_never_cached(self):
+        s = self.serve([(500, {}, "boom")] * 3)
         with self.assertRaises(SystemExit):
             places.fetch_tile((-122, 47, 2), self.cache)
         self.assertEqual(os.listdir(self.cache), [])
@@ -149,10 +190,21 @@ class Notable(unittest.TestCase):
         self.assertIn("resume", str(cm.exception.code).lower())
         self.assertEqual(os.listdir(self.cache), [])
 
-    def test_a_429_then_success_is_fine(self):
-        self.serve([(429, {"Retry-After": "0"}, ""), ok(binding("Q1", "A Lake", -121.5, 47.5, 3, "Q23397"))])
+    def test_a_429_then_success_is_fine_and_the_header_is_case_insensitive(self):
+        self.serve([(429, {"retry-after": "0"}, ""), ok(binding("Q1", "A Lake", -121.5, 47.5, 3, "Q23397"))])
         places.fetch_tile((-122, 47, 2), self.cache)
         self.assertEqual(len(places.collect([(-122, 47, 2)], self.cache)), 1)
+
+    def test_retry_after_that_is_not_a_number_falls_back_to_30_seconds(self):
+        self.assertEqual(places._retry_after({"retry-after": "Wed, 21 Oct 2026 07:28:00 GMT"}), 30)
+        self.assertEqual(places._retry_after({}), 30)
+        self.assertEqual(places._retry_after({"retry-after": "12"}), 12)
+
+    def test_a_retry_after_longer_than_the_limit_stops_with_a_resume_hint(self):
+        self.serve([(429, {"Retry-After": "5"}, "")])  # the limit is 0 in these tests
+        with self.assertRaises(SystemExit) as cm:
+            places.fetch_tile((-122, 47, 2), self.cache)
+        self.assertIn("resume", str(cm.exception.code).lower())
 
     def test_the_query_names_the_box_and_every_type(self):
         s = self.serve([ok()])
@@ -163,16 +215,95 @@ class Notable(unittest.TestCase):
         for qid in places.TYPES:
             self.assertIn(qid, q)
 
+    def test_pacing_counts_from_the_end_of_the_previous_request(self):
+        self.serve([ok(), ok()])
+        places.PAUSE = 0.3
+        places.fetch_tile((-122, 47, 2), self.cache)
+        start = time.monotonic()
+        places.fetch_tile((-120, 47, 2), self.cache)
+        self.assertGreaterEqual(time.monotonic() - start, 0.29)
+
+    def test_labels_pass_when_each_label_has_its_word(self):
+        entities = {q: {"labels": {"en": {"value": "A " + word + " thing"}}} for q, (_, word) in places.TYPES.items()}
+        self.serve([(200, {}, json.dumps({"entities": entities}))])
+        places.check_labels()
+
+    def test_a_label_mismatch_exits_naming_the_id(self):
+        entities = {q: {"labels": {"en": {"value": word}}} for q, (_, word) in places.TYPES.items()}
+        entities["Q34038"] = {"labels": {"en": {"value": "pond"}}}
+        self.serve([(200, {}, json.dumps({"entities": entities}))])
+        with self.assertRaises(SystemExit) as cm:
+            places.check_labels()
+        self.assertIn("Q34038", str(cm.exception.code))
+
+    def test_labels_retry_a_bad_reply_and_wait_out_a_429(self):
+        entities = {q: {"labels": {"en": {"value": word}}} for q, (_, word) in places.TYPES.items()}
+        s = self.serve([(500, {}, "oops"), (429, {"Retry-After": "0"}, ""),
+                        (200, {}, json.dumps({"entities": entities}))])
+        places.check_labels()
+        self.assertEqual(len(s.queries), 3)
+
+
+def _cached(cache, name):
+    with open(os.path.join(cache, name), encoding="utf-8") as f:
+        return json.load(f)
+
 
 class Tiles(unittest.TestCase):
-    def test_tiles_cover_denver_athens_anchorage_hawaii_and_skip_open_ocean(self):
-        tiles = places.tiles()
-        def covered(lon, lat):
-            return any(w <= lon < w + z and s <= lat < s + z for w, s, z in tiles)
-        for lon, lat in [(-104.99, 39.74), (-83.38, 33.96), (-149.9, 61.2), (-155.5, 19.6), (-84.0, 34.5)]:
-            self.assertTrue(covered(lon, lat), (lon, lat))
-        self.assertFalse(covered(-140, 30))
-        self.assertEqual(len(tiles), len(set(tiles)))
+    def test_tiles_come_from_where_the_features_are(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "features.ndjson")
+            with open(path, "w", encoding="utf-8") as f:
+                for lon, lat in [(-110.94, 31.34), (-112.8, 31.9), (173.0, 52.0), (-104.99, 39.74),
+                                 (-104.5, 39.1), (-106.0, 38.0)]:
+                    f.write(json.dumps({"id": "x", "name": "x", "kind": "lake", "state": "AZ",
+                                        "lon": lon, "lat": lat}) + "\n")
+            tiles = places.tiles_from_features(path)
+        # Organ Pipe, Nogales, Denver (the three Denver-area points share the cached tile), Aleutians.
+        self.assertEqual(tiles, [(-114, 30, 2), (-112, 30, 2), (-106, 38, 2), (172, 52, 2)])
+
+
+class Waterfalls(unittest.TestCase):
+    def node(self, id, name=None, **tags):
+        tags = {"waterway": "waterfall", **tags}
+        if name is not None:
+            tags["name"] = name
+        return {"type": "node", "id": id, "lat": 35.5, "lon": -83.25, "tags": tags}
+
+    def run_files(self, *docs):
+        with tempfile.TemporaryDirectory() as d:
+            paths = []
+            for i, doc in enumerate(docs):
+                p = os.path.join(d, "in%d.json" % i)
+                with open(p, "w", encoding="utf-8") as f:
+                    json.dump(doc, f)
+                paths.append(p)
+            out = os.path.join(d, "out.ndjson")
+            places.run_waterfalls(paths, out)
+            with open(out, encoding="utf-8") as f:
+                return [json.loads(line) for line in f]
+
+    def test_named_and_unnamed_nodes_become_feature_rows(self):
+        rows = self.run_files({"elements": [self.node(1, "Rainbow Falls"), self.node(2)]})
+        self.assertEqual(rows, [
+            {"id": "osm/1", "name": "Rainbow Falls", "kind": "waterfall", "state": None, "lon": -83.25, "lat": 35.5},
+            {"id": "osm/2", "name": "", "kind": "waterfall", "state": None, "lon": -83.25, "lat": 35.5}])
+
+    def test_a_node_in_two_files_appears_once(self):
+        doc = {"elements": [self.node(1, "Rainbow Falls")]}
+        self.assertEqual(len(self.run_files(doc, {"elements": [self.node(1, "Rainbow Falls"), self.node(3)]})), 2)
+
+    def test_man_made_lookalikes_are_skipped(self):
+        rows = self.run_files({"elements": [
+            self.node(1, "Pebble Beach Golf Course Falls"), self.node(2, "Old WATER WHEEL"),
+            self.node(3, "Town Fountain"), self.node(4, "Dam spillway", man_made="dyke"),
+            self.node(5, None, amenity="fountain"), self.node(6, "Real Falls")]})
+        self.assertEqual([r["id"] for r in rows], ["osm/6"])
+
+    def test_a_partial_answer_is_rejected(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.run_files({"remark": "runtime error: Query timed out", "elements": [self.node(1)]})
+        self.assertIn("remark", str(cm.exception.code))
 
 
 if __name__ == "__main__":
