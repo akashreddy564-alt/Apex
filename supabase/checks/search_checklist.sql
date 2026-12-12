@@ -87,6 +87,10 @@ from (values
                                                       ('The Brothers Trail #821'), ('Sloan Peak Trail'), ('Mt. Daniel')) w (name)
                                                       cross join lateral (select t.well_known from public.search_trails(w.name, st => 'WA') t where t.name = w.name) x)),
   (31, 'every trail on that list is in the catalog', (select count(*) >= 7 and bool_and(t.id is not null)
-                                                      from apex_private.not_well_known n left join public.trails t on t.id = n.trail_id and t.source = 'catalog'))
+                                                      from apex_private.not_well_known n left join public.trails t on t.id = n.trail_id and t.source = 'catalog')),
+  (32, 'Anchorage: a planned trail is not nearby, only found by name', not exists (select 1 from public.trails_by_place(-149.9003, 61.2181, 96561, lim => 50) t where t.name ilike '%(planned)')
+                                                      and exists (select 1 from public.search_trails('coastal to ship') t where t.name ilike '%(planned)')),
+  (33, 'Denver and Boulder: no city street leads the nearest', not exists (select 1 from places p cross join lateral public.trails_by_place(p.lon, p.lat, 96561, lim => 20) t
+                                                      where p.place in ('Denver', 'Boulder') and t.name in ('16th Street Mall', '28th Street Path', 'US 36 Bikeway')))
 ) as checks (n, step, ok)
 order by n;

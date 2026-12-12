@@ -204,7 +204,7 @@ begin
       c.state is null as curated,
       coalesce(c.state, apex_private.state_from_region(c.region, coalesce(c.trailhead, c.path))) as in_state,
       coalesce(c.path, c.trailhead) as line,
-      c.name ~* '\y(greenway|bike|beltline|connector|unofficial|academy|horse|boulevard)\y|(?<!hiking )route$' as clutter,
+      c.name ~* '\y(greenway|bike|bikeway|cycleway|cycle ?(track|path)|street path|mall|beltline|connector|unofficial|academy|horse|boulevard)\y|(?<!hiking )route$' as clutter,
       sqrt(c.elevation_gain_m * 3.28084 * 2 * (c.distance_km / 1.609344)) as effort
     from public.trails c
     where c.source = 'catalog'
@@ -262,6 +262,18 @@ begin
 end;
 $$;
 
+-- Whether a trail's name says it is not built or not open: in brackets, "(planned)",
+-- "(proposed segment)", or at the end after a dash, "- closed". Anywhere else the
+-- words are part of a name ("Closed Canyon").
+create or replace function apex_private.not_open(name text)
+returns boolean
+language sql
+immutable
+as $$
+  select $1 ~* '([(\[]\s*|\s[-–—]\s*)((currently|temporarily|permanently) )?(planned|proposed|future|under construction|closed|abandoned|decommissioned|not (yet )?(open|built))( (trail|path|route|segment|section|extension|connection|connector))?\s*([)\]]|$)';
+$$;
+
+revoke all on function apex_private.not_open(text) from public, anon, authenticated;
 revoke all on function apex_private.state_from_region(text, geography) from public, anon, authenticated;
 revoke all on function apex_private.looks_like_climb(text, integer, numeric, geography, jsonb) from public, anon, authenticated;
 revoke all on function apex_private.rebuild_trail_search(text) from public, anon, authenticated;
@@ -352,10 +364,12 @@ begin
       coalesce(t.trailhead::geometry, st_startpoint(t.path::geometry)) as start,
       st_distance(coalesce(t.trailhead, t.path), $1) as away,
       coalesce(s.base_score, 0) as score,
-      coalesce(s.clutter, false) or coalesce(t.distance_km < 1, false) as minor
+      coalesce(s.clutter, false) as clutter,
+      coalesce(t.distance_km < 1, false) as short
     from public.trails t
     left join apex_private.trail_search s on s.trail_id = t.id
     where t.source = 'catalog'
+      and not apex_private.not_open(t.name)
       and ($1 is null
         or (t.trailhead is not null and st_dwithin(t.trailhead, $1, radius))
         or (t.trailhead is null and st_dwithin(t.path, $1, radius)))
@@ -368,7 +382,9 @@ begin
       and ($7 is null or t.shape = $7)
   ) x
   order by
-    case when not by_score then x.minor end,
+    -- Nearest first, but short trails after the rest, and clutter after everything.
+    case when not by_score then x.clutter end,
+    case when not by_score then x.short end,
     case when not by_score then x.away end,
     -- A climbing route can score high, so a whole state needs this too.
     x.well_known desc,

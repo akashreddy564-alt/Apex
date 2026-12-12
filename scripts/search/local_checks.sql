@@ -209,6 +209,32 @@ insert into results (step, ok) values
   ('a listed trail is still in nearby and state lists', exists (select 1 from public.trails_by_place(-30, -10, 1000) where name = 'Listed Canyon')
     and (select count(*) = 3 from public.trails_by_place(st => 'TT')));
 
+-- Trails not built or not open stay out of nearby and state lists. Innocent names stay in.
+select pg_temp.trail(200 + n::integer, name, -50, 5, 10, 'SS') from unnest(array[
+  'Numbat Link (planned)', 'Numbat Path (Proposed Segment)', 'Numbat Way [under construction]', 'Numbat Road 9 (Closed)', 'Numbat Walk (temporarily closed) North',
+  'Numbat Cut (abandoned)', 'Numbat Run - Closed', 'Numbat Rise – under construction', 'Numbat Spur — not yet open',
+  'Closed Canyon', 'Planned Parenthood Path', 'Numbat Loop (Closed Canyon)', 'Enclosed (disclosed)', 'Numbat - Closed Gate Trail', 'Abandoned Railroad',
+  'Proposed Rock', 'Numbat Future Trail', 'Numbat (unmaintained)', 'Numbat-closed', 'Numbat (closed to bikes)']) with ordinality v(name, n) \g /dev/null
+select apex_private.rebuild_trail_search('SS') \g /dev/null
+insert into results (step, ok) values
+  ('nearby: not built or not open is left out', (select array_agg(name order by name collate "C") from public.trails_by_place(-30, -50, 1000, lim => 50))
+    = '{Abandoned Railroad,Closed Canyon,Enclosed (disclosed),Numbat (closed to bikes),Numbat (unmaintained),Numbat - Closed Gate Trail,Numbat Future Trail,Numbat Loop (Closed Canyon),Numbat-closed,Planned Parenthood Path,Proposed Rock}'),
+  ('a state list leaves them out too', (select count(*) = 11 from public.trails_by_place(st => 'SS', lim => 50))),
+  ('each is still found by name', (select count(*) = 9 from unnest(array['numbat link', 'numbat path', 'numbat way', 'numbat road 9', 'numbat walk', 'numbat cut', 'numbat run', 'numbat rise', 'numbat spur']) q
+    where exists (select 1 from public.search_trails(q) t where lower(t.name) like q || '%')));
+
+-- City streets are clutter, and clutter comes after everything else nearby, short trails too.
+select pg_temp.trail(230 + n::integer, name, -55, 5, 10, 'RR') from unnest(array[
+  '16th Bilby Mall', 'Bilby 36 Bikeway', 'Bilby Cycleway', 'Bilby Cycletrack', 'Bilby cycle track', 'Bilby Cycle Path', '28th Street Path',
+  'Mallard Loop', 'Small Falls', 'Motorcycle Maintenance', 'Rinse Cycle Trail', '21st Street Pond Trail', 'Street Trail']) with ordinality v(name, n) \g /dev/null
+select pg_temp.trail(250, 'Short Numbat Walk', -55.01, 0.5, 10, 'RR') \g /dev/null
+select apex_private.rebuild_trail_search('RR') \g /dev/null
+insert into results (step, ok) values
+  ('street words are clutter, whole words only', (select array_agg(t.name order by t.name collate "C") = '{16th Bilby Mall,28th Street Path,Bilby 36 Bikeway,Bilby Cycle Path,Bilby Cycletrack,Bilby Cycleway,Bilby cycle track}'
+    from apex_private.trail_search s join public.trails t on t.id = s.trail_id where s.state = 'RR' and s.clutter)),
+  ('nearby: the short trail, then the clutter', (select array_agg(r) filter (where name = 'Short Numbat Walk') = '{7}' and count(*) = 14
+    from public.trails_by_place(-30, -55, 5000) with ordinality x (id, name, region, tag, well_known, lon, lat, away_m, r)));
+
 -- Known trails: 1 point per 10 miles. Quoll Far scores 1 more and is 22 km further.
 insert into apex_private.notable_places (qid, name, kind, state, point, languages) values
   ('q1', 'Quoll', 'park', 'UU', st_point(-30, -40, 4326), 30), ('q2', 'Quoll', 'park', 'UU', st_point(-30, -40.2, 4326), 30);
@@ -275,7 +301,7 @@ begin
   foreach stmt in array array[
     'select 1 from apex_private.notable_places', 'select 1 from apex_private.feature_points',
     'select 1 from apex_private.trail_search', 'select 1 from apex_private.graded_lines', 'select 1 from apex_private.not_well_known', 'select apex_private.rebuild_trail_search(''GA'')',
-    'select apex_private.looks_like_climb(null, null, null, null, null)', 'select apex_private.state_from_region(null, null)',
+    'select apex_private.looks_like_climb(null, null, null, null, null)', 'select apex_private.state_from_region(null, null)', 'select apex_private.not_open(null)',
     'select apex_private.trails_around(null, null, null, null, null, null, null, null)'
   ] loop
     begin
@@ -289,9 +315,9 @@ end $$;
 reset role;
 insert into results (step, ok) values ('row security is on; no rights on tables or private functions',
   (select bool_and(relrowsecurity) and count(*) = 5 from pg_class where oid in ('apex_private.not_well_known'::regclass, 'apex_private.graded_lines'::regclass, 'apex_private.notable_places'::regclass, 'apex_private.feature_points'::regclass, 'apex_private.trail_search'::regclass))
-  and (select not bool_or(has_function_privilege(r, f.oid, 'execute')) and count(distinct f.proname) = 4
+  and (select not bool_or(has_function_privilege(r, f.oid, 'execute')) and count(distinct f.proname) = 5
     from pg_proc f, unnest(array['anon', 'authenticated']) r where f.pronamespace = 'apex_private'::regnamespace
-      and f.proname in ('rebuild_trail_search', 'looks_like_climb', 'state_from_region', 'trails_around'))
+      and f.proname in ('rebuild_trail_search', 'looks_like_climb', 'state_from_region', 'trails_around', 'not_open'))
   and not exists (select 1 from unnest(array['anon', 'authenticated']) r, unnest(array['notable_places', 'feature_points', 'graded_lines', 'not_well_known', 'trail_search']) t
     where has_table_privilege(r, 'apex_private.' || t, 'select, insert, update, delete')));
 
