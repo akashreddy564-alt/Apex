@@ -20,19 +20,18 @@ LOADER = os.path.join(os.path.dirname(__file__), "..", "catalog", "load_places.p
 DB = "load_places_test"
 
 
-def place(qid, lat, name="Place", languages=3):
-    return {"qid": qid, "name": name, "kind": "peak", "lon": -30, "lat": lat, "languages": languages}
+def place(qid, lat, name="Place", languages=3, state="ZZ"):
+    return {"qid": qid, "name": name, "kind": "peak", "lon": -30, "lat": lat, "languages": languages, "state": state}
 
 
 def point(pid, lat, state="ZZ", kind="lake"):
     return {"id": pid, "name": "", "kind": kind, "state": state, "lon": -30, "lat": lat}
 
 
-NOTABLE = [place("near", 0.0, "Near Place"), place("edge", 0.45), place("far", 0.6), place("other", 0.1)]
+NOTABLE = [place("a", 0.0, "Near Place"), place("b", 0.45), place("c", 9.9, state="YY"), place("d", 0.1)]
 FEATURES = [point("gnis/1", 0), point("gnis/2", -0.1), point("gnis/3", -0.2), point("gnis/4", -0.3)]
-# An OSM point with a state must not lend it to others: osm/3 is near osm/2 only.
-FALLS = [point("osm/1", 0.1, None, "waterfall"), point("osm/2", 0.49, None, "waterfall"),
-         point("osm/3", 0.8, None, "waterfall")]
+FALLS = [point("osm/1", 0.1, kind="waterfall"), point("osm/2", 9.9, "YY", "waterfall"),
+         point("osm/3", 0.8, kind="waterfall")]
 
 
 class LoadPlaces(unittest.TestCase):
@@ -83,12 +82,11 @@ class LoadPlaces(unittest.TestCase):
     def points(self):
         return self.rows("feature_points", "id")
 
-    def test_state_only_near_a_us_feature(self):
-        out = self.ok()
-        self.assertEqual(self.places(), {"near": "ZZ", "edge": "ZZ", "other": "ZZ"})
-        self.assertIn("1 place", out)
+    def test_states_come_from_the_files(self):
+        self.ok()
+        self.assertEqual(self.places(), {"a": "ZZ", "b": "ZZ", "c": "YY", "d": "ZZ"})
         got = self.points()
-        self.assertEqual((got["osm/1"], got["osm/2"], got["osm/3"]), ("ZZ", "ZZ", None))
+        self.assertEqual((got["osm/1"], got["osm/2"], got["osm/3"]), ("ZZ", "YY", "ZZ"))
 
     def test_twice_is_the_same(self):
         self.ok()
@@ -102,7 +100,7 @@ class LoadPlaces(unittest.TestCase):
     def test_rows_gone_from_the_files_go(self):
         self.ok()
         self.ok(notable=NOTABLE[:3], features=FEATURES[:3], falls=FALLS[:2])
-        self.assertEqual(set(self.places()), {"near", "edge"})
+        self.assertEqual(set(self.places()), {"a", "b", "c"})
         self.assertEqual(set(self.points()), {"gnis/1", "gnis/2", "gnis/3", "osm/1", "osm/2"})
 
     def refused(self, **files):
@@ -125,6 +123,12 @@ class LoadPlaces(unittest.TestCase):
     def test_refuses_a_short_waterfalls_file(self):
         # Waterfalls are a small part of their table, so they are counted on their own.
         self.refused(falls=FALLS[:1])
+
+    def test_refuses_rows_without_a_state_and_names_the_step(self):
+        no_key = [{k: v for k, v in r.items() if k != "state"} for r in NOTABLE]
+        self.refused(notable=no_key)
+        self.refused(falls=FALLS[:2] + [point("osm/3", 0.8, None, "waterfall")])
+        self.assertIn("places.py locate", self.load(notable=no_key).stderr)
 
     def test_refuses_an_empty_file_on_the_first_load(self):
         self.assertNotEqual(self.load(falls=[]).returncode, 0)

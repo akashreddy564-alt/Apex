@@ -314,5 +314,71 @@ class Waterfalls(unittest.TestCase):
         self.assertIn("remark", str(cm.exception.code))
 
 
+class Locate(unittest.TestCase):
+    HEAD = "feature_id|feature_name|feature_class|state_name|prim_lat_dec|prim_long_dec"
+
+    def run_locate(self, gnis, *inputs, limit_m=10_000):
+        """Runs locate over the inputs (lists of rows); returns the rows written for each."""
+        with tempfile.TemporaryDirectory() as d:
+            src, out = os.path.join(d, "gnis.txt"), os.path.join(d, "out")
+            with open(src, "w", encoding="utf-8-sig") as f:
+                f.write("\n".join([self.HEAD, *gnis]) + "\n")
+            paths = []
+            for i, rows in enumerate(inputs):
+                paths.append(os.path.join(d, f"in{i}.ndjson"))
+                with open(paths[-1], "w", encoding="utf-8") as f:
+                    f.writelines(json.dumps(r) + "\n" for r in rows)
+            places.run_locate(src, paths, out, limit_m)
+            got = []
+            for path in paths:
+                with open(os.path.join(out, os.path.basename(path)), encoding="utf-8") as f:
+                    got.append([json.loads(line) for line in f])
+            return got
+
+    def at(self, lon, lat, gnis, limit_m=10_000):
+        """The state a place at this point gets, or None when it is dropped."""
+        [[*rows]] = self.run_locate(gnis, [{"qid": "Q1", "lon": lon, "lat": lat}], limit_m=limit_m)
+        return rows[0]["state"] if rows else None
+
+    def test_a_row_takes_the_state_of_the_nearest_point_of_any_class(self):
+        gnis = ["1|Key West|Populated Place|Florida|24.55|-81.78", "2|Far Lake|Lake|Georgia|24.60|-81.78"]
+        self.assertEqual(self.at(-81.80, 24.56, gnis), "FL")
+
+    def test_the_rest_of_the_row_and_the_order_stay(self):
+        gnis = ["1|Town|Populated Place|Georgia|34|-84"]
+        a = {"id": "osm/1", "name": "Café Falls", "kind": "waterfall", "state": None, "lon": -84.01, "lat": 34}
+        b = {"id": "osm/2", "name": "", "kind": "waterfall", "state": "XX", "lon": -84, "lat": 34.01}
+        self.assertEqual(self.run_locate(gnis, [a, b], [b]),
+                         [[{**a, "state": "GA"}, {**b, "state": "GA"}], [{**b, "state": "GA"}]])
+
+    def test_a_row_past_the_limit_is_dropped(self):
+        gnis = ["1|Town|Populated Place|Washington|48|-120"]
+        self.assertEqual(self.at(-120, 48.0898, gnis), "WA")  # 9,985 m
+        self.assertIsNone(self.at(-120, 48.0901, gnis))  # 10,019 m
+
+    def test_degrees_of_longitude_shrink_in_the_north(self):
+        # At 70 N, 0.25 degrees of longitude is 9.5 km: several grid cells away, still inside.
+        gnis = ["1|Camp|Locale|Alaska|70|-150"]
+        self.assertEqual(self.at(-150.25, 70, gnis), "AK")
+        self.assertIsNone(self.at(-150.28, 70, gnis))
+
+    def test_it_looks_across_the_date_line(self):
+        gnis = ["1|Semisopochnoi|Island|Alaska|51.95|-180.02"]  # GNIS's way of writing 179.98
+        self.assertEqual(self.at(-179.98, 51.95, gnis), "AK")
+
+    def test_points_outside_the_states_and_unplaced_ones_do_not_count(self):
+        gnis = ["1|Peak|Summit|British Columbia|49.4|-123", "2|Town|Populated Place|Puerto Rico|49.4|-123",
+                "3|Nowhere|Populated Place|Washington|0|0", "4|Blank|Populated Place|Washington||"]
+        self.assertIsNone(self.at(-123, 49.4, gnis))
+
+    def test_it_will_not_overwrite_its_input(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "in.ndjson")
+            open(path, "w").close()
+            with self.assertRaises(SystemExit):
+                places.run_locate(path, [path], d)
+
+
+
 if __name__ == "__main__":
     unittest.main()

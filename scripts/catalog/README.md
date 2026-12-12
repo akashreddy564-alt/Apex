@@ -55,21 +55,26 @@ python3 -I scripts/catalog/places.py notable ~/Apex-data/notable.ndjson --cache 
 
 # Waterfall points from saved OpenStreetMap (Overpass) JSON files; reads files only.
 python3 -I scripts/catalog/places.py waterfalls ~/Apex-data/osm/conus.json ~/Apex-data/osm/ak.json ~/Apex-data/osm/hi.json ~/Apex-data/waterfalls.ndjson
+
+# The state of each notable place and waterfall, from the same GNIS file.
+python3 -I scripts/catalog/places.py locate ~/Apex-data/gnis/Text/DomesticNames_National.txt ~/Apex-data/notable.ndjson ~/Apex-data/waterfalls.ndjson --out-dir ~/Apex-data/located
 ```
 
 `features.ndjson` lines are `{id, name, kind, state, lon, lat}` with kind `summit`, `waterfall` or `lake`. `notable.ndjson` lines are `{qid, name, kind, lon, lat, languages}` with kind `peak`, `waterfall`, `lake`, `park`, `canyon`, `beach` or `trail`; `languages` is the number of Wikipedia editions (Wikidata sitelinks), and an item with several coordinates or types appears once.
 
 `notable` asks the Wikidata query service for the 2° tiles that hold at least one GNIS feature (so run `features` first; this skips ocean and foreign land and includes the Aleutians), one at a time, 5 seconds apart, and caches each tile in `--cache`, so a rerun resumes. A tile that times out, or whose reply is cut off, is split into four, down to 0.25°; a tile that still fails is listed at the end and the run exits non-zero. Retry-After is honoured up to 10 minutes. Three HTTP 429s in a row stop the run with a non-zero exit; run the same command again later. `--only-tile "-106,38"` fetches one tile (south-west corner) for testing. It first checks that each type id still has the expected English label. Zoos, aquariums, amusement parks, botanical gardens, museums and squares are excluded, and an excluded type beats an included one.
 
-Load the three files with the same `APEX_DB_URL` as the trails, after migration `050`. It makes the two place tables match the files (upserting, and removing rows no longer in them), scores every catalog trail one state at a time, and prints how many are well known per state. Each place takes the state of the nearest GNIS feature; one more than 55 km from any is left out as foreign. A missing file, or one with under half the rows already loaded, stops the run before anything changes. A rerun gives the same result. `load_catalog.py` rescores the states it loads.
+Load the three files with the same `APEX_DB_URL` as the trails, after migration `050`. It makes the two place tables match the files (upserting, and removing rows no longer in them), scores every catalog trail one state at a time, and prints how many are well known per state. A missing file, one with under half the rows already loaded, or one with rows that have no state, stops the run before anything changes. A rerun gives the same result. `load_catalog.py` rescores the states it loads.
 
 ```sh
-.venv/bin/python -I scripts/catalog/load_places.py ~/Apex-data/notable.ndjson ~/Apex-data/features.ndjson ~/Apex-data/waterfalls.ndjson
+.venv/bin/python -I scripts/catalog/load_places.py ~/Apex-data/located/notable.ndjson ~/Apex-data/features.ndjson ~/Apex-data/located/waterfalls.ndjson
 ```
 
 Then run `supabase/checks/search_checklist.sql` (read-only). To try changes away from the live project, see `scripts/search/local_db.sql`.
 
 Tests: `python3 -I -m unittest discover -s scripts/catalog -p 'test_places.py'` (the Wikidata tests run against a local HTTP server).
+
+`locate` gives each row the state of the nearest GNIS point of any class (towns, islands, capes and streams too, about a million) and drops a row more than 35 km from one, because Apex covers US trails only. Places just over a border stay, with the US state next door. `features.ndjson` already has states, so it skips this step.
 
 `waterfalls.ndjson` rows use the features shape (`id` `osm/<node id>`, `name` possibly empty, `state` null). Golf, water wheel and fountain names and `man_made` or fountain-tagged nodes are skipped, and a file with an Overpass `remark` (a partial answer) is refused. The input files came from a single owner-approved Overpass request; the scripts themselves still never call an OpenStreetMap server.
 

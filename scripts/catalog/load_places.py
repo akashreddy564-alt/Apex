@@ -2,6 +2,9 @@
 
 Usage: APEX_DB_URL=postgresql://... python -I load_places.py <notable.ndjson> <features.ndjson> <waterfalls.ndjson>
 
+The notable and waterfalls files are the ones places.py locate wrote: every row
+has its state.
+
 APEX_DB_URL is the project's direct or session pooler connection string
 (Supabase dashboard -> Connect). Set it in your own shell; this script never
 prints it. Migration 050 must be applied first. The two place tables end up
@@ -9,9 +12,6 @@ holding what the files hold: rows upsert by id and rows no longer in the files
 go, all in one transaction, so a rerun gives the same result. A file that is
 missing, or has under half the rows already loaded from it, stops the run before
 anything changes. Trails themselves are never edited.
-
-Apex covers US trails only, so a place further than MAX_M from the nearest US
-feature is left out.
 """
 
 import json
@@ -22,18 +22,14 @@ import psycopg
 
 BATCH = 400
 
-# 25 km would lose real places: Lake Clark and Channel Islands national parks,
-# and Simeonof Wilderness at 54 km. Some places just over a border still get in.
-MAX_M = 55_000
-
 NOTABLE = """
 insert into apex_private.notable_places (qid, name, kind, state, point, languages)
-select r->>'qid', r->>'name', r->>'kind', null,
+select r->>'qid', r->>'name', r->>'kind', r->>'state',
   st_setsrid(st_makepoint((r->>'lon')::float8, (r->>'lat')::float8), 4326)::geography,
   (r->>'languages')::integer
 from jsonb_array_elements(%s::jsonb) r
 on conflict (qid) do update set
-  name = excluded.name, kind = excluded.kind, state = null, point = excluded.point,
+  name = excluded.name, kind = excluded.kind, state = excluded.state, point = excluded.point,
   languages = excluded.languages
 """
 
@@ -44,19 +40,6 @@ select r->>'id', r->>'name', r->>'kind', r->>'state',
 from jsonb_array_elements(%s::jsonb) r
 on conflict (id) do update set
   name = excluded.name, kind = excluded.kind, state = excluded.state, point = excluded.point
-"""
-
-# Only GNIS rows come with a state, so every other point takes its nearest one's,
-# when that is close enough to say it is in the US.
-FILL_STATE = """
-update apex_private.{table} p set state = (
-  select g.state from (
-    select f.state, f.point from apex_private.feature_points f
-    where f.id like 'gnis/%%' order by f.point <-> p.point limit 1
-  ) g
-  where st_dwithin(g.point, p.point, %s)
-)
-where p.state is null
 """
 
 STATES = """
@@ -74,12 +57,18 @@ def read(path, key):
     """The file's lines and their ids."""
     try:
         with open(path, encoding="utf-8") as f:
-            rows = [line for line in f if line.strip()]
-        return rows, [json.loads(line)[key] for line in rows]
+            lines = [line for line in f if line.strip()]
+        rows = [json.loads(line) for line in lines]
+        ids = [r[key] for r in rows]
     except OSError as e:
         sys.exit(f"Can't read {path}: {e.strerror}. Nothing was changed.")
     except (ValueError, KeyError):
         sys.exit(f"{path} has a line without a {key}. Is it the right file, and whole? Nothing was changed.")
+    stateless = sum(1 for r in rows if not r.get("state"))
+    if stateless:
+        sys.exit(f"{path} has {stateless} rows without a state. Run places.py locate on it and load the file "
+                 "that writes (steps in scripts/catalog/README.md). Nothing was changed.")
+    return lines, ids
 
 
 def refuse_short(conn, path, ids, table, key, like):
@@ -115,14 +104,10 @@ def main():
         upsert(conn, FEATURES, features + falls)
         gone = conn.execute("delete from apex_private.notable_places where qid <> all(%s)", (qids,)).rowcount
         gone += conn.execute("delete from apex_private.feature_points where id <> all(%s)", (gnis + osm,)).rowcount
-        conn.execute("analyze apex_private.feature_points")
-        for table in ("feature_points", "notable_places"):
-            conn.execute(FILL_STATE.format(table=table), (MAX_M,))
-        abroad = conn.execute("delete from apex_private.notable_places where state is null").rowcount
         conn.execute("analyze apex_private.notable_places")
+        conn.execute("analyze apex_private.feature_points")
         conn.commit()
-        print(f"{len(qids) - abroad} places, {len(gnis) + len(osm)} features; removed {gone} no longer in the files; "
-              f"left out {abroad} {'place' if abroad == 1 else 'places'} too far from the US", flush=True)
+        print(f"{len(qids)} places, {len(gnis) + len(osm)} features; removed {gone} no longer in the files", flush=True)
         states = [s for (s,) in conn.execute(STATES).fetchall() if s]
         conn.commit()
         for state in states:

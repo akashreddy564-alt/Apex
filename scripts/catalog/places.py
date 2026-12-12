@@ -5,12 +5,15 @@ Usage:
   python3 -I places.py notable <notable.ndjson> --cache <dir> --features <features.ndjson>
                                [--only-tile "lon,lat"]
   python3 -I places.py waterfalls <overpass.json>... <waterfalls.ndjson>
+  python3 -I places.py locate <DomesticNames_National.txt> <in.ndjson>... --out-dir <dir>
 
 features: waterfalls, summits and lakes from the USGS GNIS file (50 states and DC).
 notable: places with an English Wikipedia article, from the Wikidata query service,
 fetched in 2 degree tiles (those holding a GNIS feature). Each tile is cached in --cache as it finishes, so a rerun
 resumes. waterfalls: waterfall points from saved OpenStreetMap (Overpass) JSON files;
-it reads files only. Standard library only.
+it reads files only. locate: gives each place or waterfall the state of the nearest
+GNIS point of any class and drops those too far from one (abroad, or out at sea); it
+writes a file of the same name in --out-dir. Standard library only.
 """
 
 import argparse
@@ -94,10 +97,10 @@ def kind(types):
 
 # ---- GNIS ------------------------------------------------------------------
 
-def feature(row):
-    k = GNIS_KINDS.get(row.get("feature_class"))
+def located(row):
+    """(state, lon, lat) of a GNIS row in the 50 states and DC, or None."""
     state = STATES.get(row.get("state_name"))
-    if not k or not state:
+    if not state:
         return None
     try:
         lat, lon = float(row["prim_lat_dec"]), float(row["prim_long_dec"])
@@ -112,20 +115,105 @@ def feature(row):
         lon = round(lon - 360, 7)
     if not (-180 <= lon <= 180 and -90 <= lat <= 90):
         return None
+    return state, lon, lat
+
+
+def feature(row):
+    k = GNIS_KINDS.get(row.get("feature_class"))
+    place = located(row)
+    if not k or not place:
+        return None
+    state, lon, lat = place
     return {"id": "gnis/" + row["feature_id"], "name": row["feature_name"], "kind": k,
             "state": state, "lon": lon, "lat": lat}
 
 
+def gnis_rows(src):
+    # utf-8-sig drops the byte order mark; QUOTE_NONE because names can hold quote marks.
+    with open(src, encoding="utf-8-sig", newline="") as f:
+        yield from csv.DictReader(f, delimiter="|", quoting=csv.QUOTE_NONE)
+
+
 def run_features(src, out):
     counts = {}
-    # utf-8-sig drops the byte order mark; QUOTE_NONE because names can hold quote marks.
-    with open(src, encoding="utf-8-sig", newline="") as f, open(out, "w", encoding="utf-8") as w:
-        for row in csv.DictReader(f, delimiter="|", quoting=csv.QUOTE_NONE):
+    with open(out, "w", encoding="utf-8") as w:
+        for row in gnis_rows(src):
             item = feature(row)
             if item:
                 w.write(json.dumps(item, ensure_ascii=False) + "\n")
                 counts[item["kind"]] = counts.get(item["kind"], 0) + 1
     print(counts)
+
+
+# ---- which state a point is in ----------------------------------------------
+
+CELL = 0.1  # degrees
+EARTH_M = 6_371_000
+# Set by Channel Islands National Park, whose point is in open water 33.5 km from the
+# nearest GNIS one. On land 20 km is enough. Some places just over a border still get in.
+LIMIT_M = 35_000
+
+
+def _cell(lon, lat):
+    return math.floor(lon / CELL), math.floor(lat / CELL)
+
+
+def _metres(lon1, lat1, lon2, lat2):
+    a, b = math.radians(lat1), math.radians(lat2)
+    h = (math.sin((b - a) / 2) ** 2
+         + math.cos(a) * math.cos(b) * math.sin(math.radians(lon2 - lon1) / 2) ** 2)
+    return 2 * EARTH_M * math.asin(math.sqrt(h))
+
+
+def state_grid(src):
+    """Every GNIS point in the states and DC, of any class, by grid cell."""
+    grid = {}
+    for row in gnis_rows(src):
+        place = located(row)
+        if place:
+            state, lon, lat = place
+            grid.setdefault(_cell(lon, lat), []).append((lon, lat, state))
+    return grid
+
+
+def nearest(grid, lon, lat, limit_m):
+    """(metres, state) of the nearest point within limit_m, or None."""
+    reach = math.degrees(limit_m / EARTH_M)
+    # A degree of longitude is shortest at the end of the reach nearest a pole.
+    wide = reach / max(math.cos(math.radians(min(abs(lat) + reach, 89))), 0.01)
+    x0, y0 = _cell(lon - wide, lat - reach)
+    x1, y1 = _cell(lon + wide, lat + reach)
+    around = round(360 / CELL)
+    best = None
+    for x in range(x0, x1 + 1):
+        x = (x + around // 2) % around - around // 2  # past the date line
+        for y in range(y0, y1 + 1):
+            for plon, plat, state in grid.get((x, y), ()):
+                m = _metres(lon, lat, plon, plat)
+                if m <= limit_m and (best is None or m < best[0]):
+                    best = (m, state)
+    return best
+
+
+def run_locate(src, paths, out_dir, limit_m=LIMIT_M):
+    outs = [os.path.join(out_dir, os.path.basename(p)) for p in paths]
+    if len(set(outs)) < len(outs) or {os.path.realpath(p) for p in paths} & {os.path.realpath(o) for o in outs}:
+        sys.exit("--out-dir would overwrite an input, or two inputs share a name.")
+    os.makedirs(out_dir, exist_ok=True)
+    grid = state_grid(src)
+    for path, out in zip(paths, outs):
+        kept = dropped = 0
+        with open(path, encoding="utf-8") as f, open(out + ".tmp", "w", encoding="utf-8") as w:
+            for line in f:
+                row = json.loads(line)
+                found = nearest(grid, row["lon"], row["lat"], limit_m)
+                if found:
+                    w.write(json.dumps({**row, "state": found[1]}, ensure_ascii=False) + "\n")
+                    kept += 1
+                else:
+                    dropped += 1
+        os.replace(out + ".tmp", out)
+        print(f"{kept} rows written to {out}, {dropped} dropped")
 
 
 # ---- Wikidata --------------------------------------------------------------
@@ -419,9 +507,15 @@ def main():
     n.add_argument("--only-tile", help='one 2 degree tile by its south-west corner, e.g. "-106,38"')
     w = sub.add_parser("waterfalls")
     w.add_argument("paths", nargs="+", help="saved Overpass JSON files, then the output file")
+    loc = sub.add_parser("locate")
+    loc.add_argument("src", help="the GNIS file")
+    loc.add_argument("paths", nargs="+", help="notable.ndjson, waterfalls.ndjson")
+    loc.add_argument("--out-dir", required=True)
     a = ap.parse_args()
     if a.cmd == "features":
         run_features(a.src, a.out)
+    elif a.cmd == "locate":
+        run_locate(a.src, a.paths, a.out_dir)
     elif a.cmd == "waterfalls":
         if len(a.paths) < 2:
             ap.error("waterfalls needs at least one input and an output")
