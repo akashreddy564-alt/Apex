@@ -24,7 +24,8 @@ const SUGGESTIONS_MAX = 5;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim().length > 0 ? v.trim() : null);
 const num = (v: unknown): number | null => {
-  const n = typeof v === 'string' && v.trim() === '' ? NaN : Number(v);
+  if (typeof v === 'string' ? v.trim() === '' : typeof v !== 'number') return null;
+  const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
 const pair = (lon: unknown, lat: unknown): [number, number] | null => {
@@ -37,7 +38,7 @@ const pair = (lon: unknown, lat: unknown): [number, number] | null => {
 function fold(text: string): string {
   return text
     .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[.'’‘`]/g, '')
     .replace(/\s+/g, ' ')
@@ -132,8 +133,9 @@ export function foreignMatch(typed: string, json: unknown): boolean {
   let abroad = false;
   for (const f of features(json)) {
     const name = str(f.properties?.name);
-    if (!name || exactKey(name) !== key) continue;
-    if (countryOf(f) === 'US') return false;
+    const country = countryOf(f);
+    if (!name || !country || exactKey(name) !== key) continue;
+    if (country === 'US') return false;
     abroad = true;
   }
   return abroad;
@@ -173,8 +175,9 @@ export function choosePlace(
   places: SearchPlace[],
   near: [number, number] | null,
 ): { place: SearchPlace | null; also: SearchPlace[]; suggestions: SearchPlace[] } {
-  const all = collapse(places);
   const key = exactKey(typed);
+  if (key === '') return { place: null, also: [], suggestions: [] };
+  const all = collapse(places);
   const prefix = fold(typed);
   const exact = all.filter((p) => exactKey(p.name) === key);
   const wanted = state ? state.toUpperCase() : null;

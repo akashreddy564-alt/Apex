@@ -42,6 +42,14 @@ describe('mapboxPlaces', () => {
   it('drops a Canadian result', () => {
     assert.deepEqual(mapboxPlaces({ features: [feature('Banff', 'AB', -115.57, 51.18, 'CA')] }), []);
   });
+  it('has no point for null, boolean, empty or blank coordinates', () => {
+    for (const bad of [null, true, [], '', '  ']) {
+      const f = feature('Boulder', 'CO', 0, 0) as { geometry?: unknown; properties: Record<string, unknown> };
+      f.geometry = { coordinates: [bad, bad] };
+      f.properties.coordinates = { longitude: bad, latitude: bad };
+      assert.equal(mapboxPlaces({ features: [f] })[0]?.point, null);
+    }
+  });
   it('gives [] for malformed JSON', () => {
     assert.deepEqual(mapboxPlaces(null), []);
     assert.deepEqual(mapboxPlaces('nope'), []);
@@ -64,6 +72,12 @@ describe('outdoorPlaces', () => {
     const [p] = outdoorPlaces([{ id: 'a', name: 'Lake Tahoe', kind: 'lake', state: null, lon: -120, lat: 39, languages: 3 }]);
     assert.equal(p?.label, 'Lake Tahoe');
     assert.equal(p?.state, null);
+  });
+  it('has no point for null, boolean, empty or blank coordinates', () => {
+    for (const bad of [null, true, [], '', '  ']) {
+      const [p] = outdoorPlaces([{ id: 1, name: 'Lake', kind: 'lake', state: null, lon: bad, lat: bad, languages: 0 }]);
+      assert.equal(p?.point, null);
+    }
   });
   it('gives [] for junk', () => {
     assert.deepEqual(outdoorPlaces(null), []);
@@ -93,6 +107,11 @@ describe('foreignMatch', () => {
     const both = { features: [...banff.features, feature('Banff', 'TX', -100, 30)] };
     assert.equal(foreignMatch('banff', both), false);
   });
+  it('ignores a feature with no country code', () => {
+    const f = feature('Banff', 'AB', -115.57, 51.18);
+    delete (f.properties.context.country as { country_code?: string }).country_code;
+    assert.equal(foreignMatch('banff', { features: [f] }), false);
+  });
   it('is false for a non-exact foreign name and for junk', () => {
     assert.equal(foreignMatch('ban', banff), false);
     assert.equal(foreignMatch('banff', null), false);
@@ -119,8 +138,8 @@ describe('choosePlace', () => {
     assert.equal(choosePlace('athens', null, [ohio, georgia], atlanta).place, georgia);
   });
   it('ignores places farther than 100 miles', () => {
-    const r = choosePlace('denver', null, [denverNC, denverCO], atlanta);
-    assert.equal(r.place, denverNC);
+    const r = choosePlace('denver', null, [denverCO, denverNC], atlanta);
+    assert.equal(r.place, denverCO);
   });
   it('picks a well-known park over a small town', () => {
     const zionIL = town('Zion', 'IL', -87.83, 42.44);
@@ -200,6 +219,11 @@ describe('choosePlace', () => {
     const peak = park('Mount Washington', 'NH', -71.3, 44.27, 15);
     assert.equal(choosePlace('mount washington', null, [t, peak], null).place, peak);
     assert.equal(choosePlace('mount washington', null, [t, peak], [-85.7, 38.25]).place, t);
+  });
+  it('returns nothing for empty or blank typed text', () => {
+    for (const t of ['', '   ']) {
+      assert.deepEqual(choosePlace(t, null, [denverCO], null), { place: null, also: [], suggestions: [] });
+    }
   });
   it('can choose a state place', () => {
     const nm = statePlace('NM');
