@@ -101,6 +101,8 @@ Name, then town, distance away and at most one tag: Summit, Waterfall or Lake. D
 ### When something goes wrong
 
 - No connection: matches from trails saved on the phone, with "You're offline. Showing saved trails."
+- A server call that takes more than 8 seconds is stopped and counts as a failure (3 seconds for Mapbox, which is only one of the sources). A failed search says "Couldn't search." or "Couldn't load trails near X.", with Try again, and lists matching saved trails under "Saved trails".
+- A filter search in an area whose trails have no scores yet counts as a failure too. It never says "No waterfall trails within 60 miles".
 - A failed request: "Couldn't search. Try again" with a button. Never "No trails match".
 - The place is found but its trails don't load: "Couldn't load trails near Denver, CO." with "Try again", above any trails of that name. For "near me": "Couldn't load trails near you."
 - Place lookup fails: name matches still show.
@@ -195,7 +197,7 @@ Nearby lists go nearest first in three groups: ordinary trails, those under 1 km
 
 All new. `search_catalog`, `catalog_near` and `popular_near` stay as they are for installed versions.
 
-- `find_places(text, location)`: matches in `notable_places`: an exact name first, then names with a word that starts with the text, then names that only contain it. Within each, most Wikipedia languages first.
+- `find_places(text, location)`: matches in `notable_places`: an exact name first, then names with a word that starts with the text, then names that only contain it. Within each, most Wikipedia languages first. It needs at least 3 letters or digits.
 - `trails_by_place(point or state, radius, filters, limit)`: ranked trails with distance away and tags.
 - `search_trails(text, state, location, filters, limit)`: name matches, better known first among equal matches. Names that only resemble the text (a typo) come last, closest spelling first.
 

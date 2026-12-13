@@ -109,8 +109,8 @@ export function describeResult(text: string, result: SearchResult, kept: string 
     namedFirst,
     namedFirstTitle: `Trails named “${text.replace(/\s+/g, ' ').trim()}”`,
     named,
-    // Offline, the saved trails can be nearby ones rather than matches.
-    namedTitle: offline ? null : namedHeading(text, nearMe, named, place),
+    // Without an answer these are saved trails, and can be nearby ones rather than matches. Offline, a note says so.
+    namedTitle: offline ? null : status === 'failed' ? 'Saved trails' : namedHeading(text, nearMe, named, place),
     answered,
     failure,
     nothing,

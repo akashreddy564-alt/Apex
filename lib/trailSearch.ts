@@ -81,6 +81,8 @@ const IN_TOWN_M = 8_047;
 const MIN_LETTERS = 3;
 const MAPBOX_MIN_LETTERS = 2;
 const MAPBOX_WAIT_MS = 3000;
+/** A hung connection would otherwise keep the search waiting for a minute. */
+const SERVER_WAIT_MS = 8000;
 const AREA_LIMIT = 50;
 const YOURS_MAX = 8;
 const SAVED_MAX = 20;
@@ -113,21 +115,6 @@ function troubleOf(error: unknown): CallState {
   return isOffline(error) ? 'offline' : 'failed';
 }
 
-async function callServer(fn: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Answer> {
-  if (!supabase) return { data: null, state: 'missing' };
-  let answer: Answer;
-  try {
-    const call = supabase.rpc(fn, args);
-    const { data, error } = await (signal ? call.abortSignal(signal) : call);
-    if (!error) answer = { data, state: 'ok' };
-    else answer = { data: null, state: error.code === 'PGRST202' ? 'missing' : troubleOf(error) };
-  } catch (error) {
-    answer = { data: null, state: troubleOf(error) };
-  }
-  throwIfAborted(signal);
-  return answer;
-}
-
 /** Runs a request that stops, and rejects, when the time is up or `signal` is aborted. */
 async function withinTime<T>(ms: number, signal: AbortSignal | undefined, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController();
@@ -146,6 +133,23 @@ async function withinTime<T>(ms: number, signal: AbortSignal | undefined, run: (
     clearTimeout(timer);
     signal?.removeEventListener('abort', stop);
   }
+}
+
+async function callServer(fn: string, args: Record<string, unknown>, signal?: AbortSignal): Promise<Answer> {
+  const server = supabase;
+  if (!server) return { data: null, state: 'missing' };
+  let answer: Answer;
+  try {
+    answer = await withinTime(SERVER_WAIT_MS, signal, async (stop): Promise<Answer> => {
+      const { data, error } = await server.rpc(fn, args).abortSignal(stop);
+      if (!error) return { data, state: 'ok' };
+      return { data: null, state: error.code === 'PGRST202' ? 'missing' : troubleOf(error) };
+    });
+  } catch (error) {
+    answer = { data: null, state: troubleOf(error) };
+  }
+  throwIfAborted(signal);
+  return answer;
 }
 
 /** Towns matching the text, anywhere in the world. Mapbox gets a rough location only. */
@@ -180,9 +184,9 @@ async function findPlaces(text: string, options: SearchOptions): Promise<Answer>
 }
 
 /** Trails by name from the search that came before migration 050: no tags, nothing well known. */
-async function findNamesOld(text: string, near: [number, number] | null): Promise<HitAnswer> {
+async function findNamesOld(text: string, near: [number, number] | null, signal?: AbortSignal): Promise<HitAnswer> {
   try {
-    const { hits, error } = await askCatalog(text, near);
+    const { hits, error } = await withinTime(SERVER_WAIT_MS, signal, (stop) => askCatalog(text, near, stop));
     if (error) return { hits: [], state: troubleOf(error) };
     return {
       hits: hits.map(({ id, name, region, away_m }) => ({
@@ -202,7 +206,7 @@ async function findNames(text: string, state: string | null, options: SearchOpti
   const [lon, lat] = near ?? [null, null];
   const answer = await callServer('search_trails', { q: text, st: state, near_lon: lon, near_lat: lat, lim: 30 }, signal);
   if (answer.state !== 'missing') return { hits: trailHits(answer.data), state: answer.state };
-  const old = await findNamesOld(state ? `${text} ${state}` : text, near);
+  const old = await findNamesOld(state ? `${text} ${state}` : text, near, signal);
   throwIfAborted(signal);
   return old;
 }
@@ -358,7 +362,7 @@ async function lookUpExact(parsed: ParsedSearch, options: SearchOptions): Promis
 }
 
 /**
- * Offline, near the hiker: saved trails of exactly the typed name when it may
+ * Without an answer, near the hiker: saved trails of exactly the typed name when it may
  * be one ("Lake Trail"), then those nearby. A saved trail doesn't say if it
  * fits a filter, so a stated filter ("lakes near me") or a chip leaves none nearby.
  */
@@ -381,9 +385,10 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
   if (!near) {
     const { hits, state } = await lookUpExact(parsed, options);
     const offline = state === 'offline';
+    const down = offline || state === 'stalled' || state === 'failed';
     return {
       ...EMPTY,
-      ...sections(yours, { best: hits[0] ?? null, hits: offline ? savedNear(parsed, options) : hits }, null, null),
+      ...sections(yours, { best: hits[0] ?? null, hits: down ? savedNear(parsed, options) : hits }, null, null),
       status: offline ? 'offline' : 'needs-location',
       nearMe: true,
       notes: unsupportedNotes(hits.length > 0 ? [] : parsed.unsupported),
@@ -400,7 +405,7 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
   // Nothing else can answer "near me", so a server without the function is a failure.
   const areaStates = area.states.map((state): CallState => (state === 'missing' ? 'failed' : state));
   const status = statusOf([...areaStates, names.state], !area.down || names.hits.length > 0);
-  const hits = status === 'offline' ? savedNear(parsed, options) : names.hits;
+  const hits = status !== 'ready' ? savedNear(parsed, options) : names.hits;
   const notes = unsupportedNotes(names.hits.length > 0 ? [] : parsed.unsupported);
   const nearest = names.hits[0] ?? null;
   const best = nearest && area.known.length + area.rest.length > 0 && isFarFetched(nearest) ? null : nearest;
@@ -448,7 +453,7 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   const fromPlace = best && place ? measured([best], place.point)[0]! : best;
   const farFetched =
     fromPlace !== null && area !== null && area.known.length + area.rest.length > 0 && isFarFetched(fromPlace) && !saysTrail(parsed.name, fromPlace);
-  const others = status === 'offline' ? savedIn(parsed, trails) : hits;
+  const others = status !== 'ready' ? savedIn(parsed, trails) : hits;
   const byName = { best: farFetched ? null : best, hits: farFetched && best ? [best, ...others] : others };
   return {
     ...sections(yoursIn(parsed, trails), byName, area, radiusM),

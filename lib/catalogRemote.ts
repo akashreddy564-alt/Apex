@@ -52,15 +52,17 @@ export async function searchCatalog(query: string, near: [number, number] | null
 export async function askCatalog(
   query: string,
   near: [number, number] | null,
+  signal?: AbortSignal,
 ): Promise<{ hits: CatalogHit[]; error: unknown }> {
   const q = query.trim();
   if (!supabase || q.length < 2) return { hits: [], error: null };
-  const { data, error } = await supabase.rpc('search_catalog', {
+  const call = supabase.rpc('search_catalog', {
     q,
     near_lon: near?.[0] ?? null,
     near_lat: near?.[1] ?? null,
     lim: 30,
   });
+  const { data, error } = await (signal ? call.abortSignal(signal) : call);
   if (error || !Array.isArray(data)) return { hits: [], error };
   const hits = data.flatMap((row: Record<string, unknown>) =>
     typeof row.id === 'string' && typeof row.name === 'string'

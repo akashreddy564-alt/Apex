@@ -106,6 +106,8 @@ describe('describeResult', () => {
     assert.equal(view({ place: denver, known: [hit], named: [hit] }).spoken, 'Denver, CO. 2 trails.');
     assert.equal(view({ suggestions: [denver] }).spoken, '1 place.');
     assert.equal(view({ status: 'failed' }).spoken, 'Couldn’t search.');
+    // What is left then comes from the phone, and near the hiker it isn't a match of the words.
+    assert.equal(view({ status: 'failed', named: [hit] }).namedTitle, 'Saved trails');
     assert.equal(view({ place: denver, notes: ['No lake trails within 60 miles.'] }).spoken, 'Trails near Denver, CO. No lake trails within 60 miles.');
   });
 });

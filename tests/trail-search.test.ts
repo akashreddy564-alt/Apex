@@ -42,8 +42,11 @@ const userTrail = (id: string, name: string, source: Trail['source'] = 'user'): 
   created_at: '', updated_at: '', source,
 });
 
+/** A call that never answers. */
+const HUNG = new Promise<Reply>(() => {});
+type Later = Reply | Promise<Reply>;
 interface World {
-  known?: Reply; rest?: Reply; names?: Reply | ((args: Args) => Reply); places?: Reply | ((args: Args) => Reply); old?: Reply;
+  known?: Later; rest?: Later; names?: Later | ((args: Args) => Reply); places?: Later | ((args: Args) => Reply); old?: Later;
 }
 function server({ known = ok([]), rest = ok([]), names = ok([]), places = ok([]), old = ok([]) }: World = {}) {
   mockRpc.mockImplementation(async (fn, args) => {
@@ -663,11 +666,9 @@ describe('when something fails', () => {
   });
 
   it('every database call gets the signal; aborting during one rejects', async () => {
-    const { signal } = new AbortController();
     mapbox(town('Denver', 'CO'));
-    await search('Denver', { signal });
+    await search('Denver', { signal: new AbortController().signal });
     expect(mockAbortSignal.mock.calls.map(([fn]) => fn).sort()).toEqual(['find_places', 'search_trails', 'trails_by_place', 'trails_by_place']);
-    expect(mockAbortSignal.mock.calls.every(([, given]) => given === signal)).toBe(true);
 
     const during = new AbortController();
     server({
@@ -677,6 +678,94 @@ describe('when something fails', () => {
       },
     });
     await expect(search('Denver', { signal: during.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  describe('a connection that hangs', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+    const saved = [userTrail('saved', 'Golden Loop', 'catalog'), { ...userTrail('other', 'Elk Trail', 'catalog'), region: 'Moab, UT' }];
+    const signalsOf = (fn: string) => mockAbortSignal.mock.calls.filter(([name]) => name === fn).map(([, given]) => given as AbortSignal);
+    const stopped = (fn: string) => signalsOf(fn).length > 0 && signalsOf(fn).every((signal) => signal.aborted);
+    const left = async (pending: Promise<SearchResult>) => {
+      expect(jest.getTimerCount()).toBe(0);
+      return pending;
+    };
+
+    it('search_trails: 8 seconds, then a failure with the saved trails that match', async () => {
+      server({ names: HUNG });
+      const pending = search('golden', { trails: saved });
+      await jest.advanceTimersByTimeAsync(7900);
+      expect(stopped('search_trails')).toBe(false);
+      await jest.advanceTimersByTimeAsync(200);
+      expect(stopped('search_trails')).toBe(true);
+      const r = await left(pending);
+      expect([r.status, r.areaDown, ids(r.named)]).toEqual(['failed', false, ['saved']]);
+    });
+
+    it('the search from before migration 050 too', async () => {
+      server({ names: MISSING, places: MISSING, old: HUNG });
+      const pending = search('golden', { trails: saved });
+      await jest.advanceTimersByTimeAsync(8100);
+      expect(stopped('search_catalog')).toBe(true);
+      const r = await left(pending);
+      expect([r.status, ids(r.named)]).toEqual(['failed', ['saved']]);
+    });
+
+    it('trails_by_place: the place is there, its trails are down, saved ones show', async () => {
+      mapbox(town('Golden', 'CO'));
+      server({ known: HUNG, rest: HUNG });
+      const pending = search('golden', { trails: saved });
+      await jest.advanceTimersByTimeAsync(8100);
+      expect(stopped('trails_by_place')).toBe(true);
+      const r = await left(pending);
+      expect([r.status, r.place?.label, r.areaDown, ids(r.named), r.notes]).toEqual(['failed', 'Golden, CO', true, ['saved'], []]);
+    });
+
+    it('near me: down, with the saved trails nearby', async () => {
+      server({ known: HUNG, rest: HUNG });
+      const near: Trail = { ...userTrail('close', 'Elk Trail', 'catalog'), path: { type: 'LineString', coordinates: [DENVER] } as Trail['path'] };
+      const pending = search('hikes near me', { near: DENVER, trails: [near] });
+      await jest.advanceTimersByTimeAsync(8100);
+      const r = await left(pending);
+      expect([r.status, r.nearMe, r.areaDown, ids(r.named)]).toEqual(['failed', true, true, ['close']]);
+    });
+
+    it('find_places: the rest of the search still shows', async () => {
+      mapbox(town('Denver', 'CO'));
+      server({ places: HUNG, known: ok([row('k', { well_known: true })]), names: ok([row('n', { name: 'Denver Fork' })]) });
+      const pending = search('Denver');
+      await jest.advanceTimersByTimeAsync(8100);
+      const r = await left(pending);
+      expect([r.status, r.place?.label, ids(r.known), ids(r.named)]).toEqual(['ready', 'Denver, CO', ['k'], ['n']]);
+    });
+
+    it('a search the hiker leaves is stopped, not failed', async () => {
+      mapbox(town('Golden', 'CO'));
+      server({ names: HUNG });
+      const leave = new AbortController();
+      const pending = search('golden', { signal: leave.signal });
+      const rejects = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+      await jest.advanceTimersByTimeAsync(100);
+      expect(stopped('search_trails')).toBe(false);
+      leave.abort();
+      await rejects;
+      expect(stopped('search_trails')).toBe(true);
+      expect(jest.getTimerCount()).toBe(0);
+    });
+  });
+
+  it('a server error shows matching saved trails too', async () => {
+    server({ names: SERVER_ERROR });
+    const r = await search('golden', { trails: [userTrail('saved', 'Golden Loop', 'catalog')] });
+    expect([r.status, ids(r.named)]).toEqual(['failed', ['saved']]);
+  });
+
+  it('a filter where nothing is scored yet: not loaded, never "none here"', async () => {
+    mapbox(town('Denver', 'CO'));
+    const unscored = bad({ code: '55000', message: 'trails here are not scored yet' });
+    server({ known: unscored, rest: unscored });
+    const r = await search('waterfalls near Denver');
+    expect([r.status, r.areaDown, r.notes]).toEqual(['failed', true, []]);
   });
 
   it('an aborted search rejects', async () => {
