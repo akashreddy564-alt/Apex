@@ -122,10 +122,20 @@ const SPEC: Record<string, (r: SearchResult) => boolean> = {
   'mount daniel': (r) => r.best?.name === 'Mt. Daniel',
   'Colorado Trail': (r) => r.place?.kind === 'state' && describeResult('Colorado Trail', r).namedFirst.length === 10,
   'Colorado trails': (r) => r.place?.kind === 'state' && describeResult('Colorado trails', r).namedFirst.length === 0,
+  // Codes in capitals are states, except LA and "near me".
+  CO: (r) => r.place?.label === 'Colorado' && r.known.length > 0,
+  'hikes in OR': (r) => r.place?.label === 'Oregon' && r.known.length > 0,
+  'trails near ME': (r) => r.place?.label === 'Maine',
+  'easy hikes MT': (r) => r.place?.label === 'Montana' && r.asked.effort === 'easier',
+  'waterfalls in CO': (r) => r.place?.label === 'Colorado' && r.known.length > 0,
+  'hikes near LA': (r) => r.place?.label === 'Los Angeles, CA',
+  'Baton Rouge, LA': (r) => r.place?.label === 'Baton Rouge, LA',
+  'HIKES NEAR ME': (r) => r.status === 'needs-location',
+  'EASY HIKES IN DENVER': (r) => r.place?.label === 'Denver, CO' && r.asked.effort === 'easier' && r.known.length > 0,
 };
 const MORE = [
   'waterfalls in Zion', 'hikes near Boulder', 'easy trails near Seattle', 'Mount Si', 'Bear Peak', 'angels landing',
-  'trail', 'creek trail', 'lake', 'CO', 'colorado', 'denver co', 'dnever', 'Portland', 'Ames trails', 'lake trail',
+  'trail', 'creek trail', 'lake', 'hikes in co', 'colorado', 'denver co', 'dnever', 'Portland', 'Ames trails', 'lake trail',
   'a very long search about waterfalls and lakes near Denver Colo', '🏔️🥾🌲', `"Denver" 100% O'Malley \\ peak_`, "O'Malley Peak", '100%', '\\', "'; drop table trails; --",
 ];
 /** Other ordinary things a hiker types. */

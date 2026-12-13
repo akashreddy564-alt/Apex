@@ -127,8 +127,16 @@ const PHRASES: Record<string, Omit<Item, 'text'>> = {
 };
 
 const STATE_CODES = new Set(Object.values(US_STATES));
-/** Two-letter codes that are also English words: a state after a comma, or in capitals. */
+/** Two-letter codes that are also English words: a state only after a comma, or in capitals after a name, after in or near, or alone. */
 const CODE_WORDS = new Set(['in', 'or', 'me', 'hi', 'ok', 'oh']);
+/** "LA" is Los Angeles, except after one of these (its 40 or so largest and best-known towns) or a comma. */
+const LOUISIANA_TOWNS = new RegExp(`(^| )(${[
+  'abbeville', 'alexandria', 'bastrop', 'baton rouge', 'bogalusa', 'bossier city', 'breaux bridge', 'chalmette', 'covington', 'crowley',
+  'denham springs', 'deridder', 'eunice', 'gonzales', 'grand isle', 'gretna', 'hammond', 'harvey', 'houma', 'jennings', 'kenner', 'lafayette',
+  'lake charles', 'laplace', 'leesville', 'madisonville', 'mandeville', 'marrero', 'metairie', 'minden', 'monroe', 'morgan city', 'natchitoches',
+  'new iberia', 'new orleans', 'opelousas', 'pineville', 'ponchatoula', 'ruston', 'shreveport', 'slidell', 'st\\.? francisville', 'sulphur',
+  'thibodaux', 'west monroe', 'winnfield', 'zachary',
+].join('|')})$`);
 
 const DISTANCE_UNITS: Record<string, number> = { mile: METRES_PER_MILE, miles: METRES_PER_MILE, mi: METRES_PER_MILE, km: 1000 };
 
@@ -154,6 +162,8 @@ function readDistance(words: string[], i: number): { metres: number; used: numbe
 /** The words, with the meaningful phrases picked out. */
 function readItems(rawWords: string[]): Item[] {
   const words = rawWords.map((word) => word.toLowerCase());
+  // "trails near ME" is Maine. With everything in capitals, it's near me.
+  const allCapitals = !rawWords.some((word) => /[a-z]/.test(word));
   const items: Item[] = [];
   let i = 0;
   while (i < words.length) {
@@ -167,7 +177,8 @@ function readItems(rawWords: string[]): Item[] {
     for (const length of [3, 2, 1]) {
       const text = words.slice(i, i + length).join(' ');
       const phrase = words.length - i >= length ? PHRASES[text] : undefined;
-      if (phrase) {
+      const maine = phrase?.kind === 'here' && rawWords[i + length - 1] === 'ME' && !allCapitals;
+      if (phrase && !maine) {
         item = { ...phrase, text };
         i += length;
         break;
@@ -204,23 +215,43 @@ function takeState(items: Item[]): string | null {
   return null;
 }
 
-/** A last "in" is filler, except after a comma ("Gary, in") or in capitals after a word ("Gary IN"). */
+/** A last "in" is filler, except after a comma ("Gary, in") or in capitals after a word ("Gary IN"), after in or near, or alone. */
 function readInAsIndiana(items: Item[]) {
   const last = items[items.length - 1];
   const before = items[items.length - 2];
-  if (last?.kind !== 'filler' || last.text !== 'in' || !before) return;
-  if (before.kind === 'comma' || (last.raw === 'IN' && isWordLike(before))) last.kind = 'word';
+  if (last?.kind !== 'filler' || last.text !== 'in') return;
+  if (before?.kind === 'comma' || (last.raw === 'IN' && (!before || isWordLike(before) || isInOrNear(before)))) last.kind = 'word';
 }
 
-/** "co" counts after a comma, or as the last word after another word; never alone. */
+const isInOrNear = (item: Item) => item.kind === 'filler' && CONNECTORS.has(item.text);
+
+/**
+ * "co" counts after a comma, or as the last word after a name ("boulder co").
+ * In capitals it also counts alone, after in or near, and after words that
+ * aren't a name ("easy hikes MT"); a code that is a word, only alone or after in or near.
+ */
 function codeAfterWord(items: Item[], first: number, end: number, text: string): string | null {
   const code = text.toUpperCase();
   if (first !== end || !STATE_CODES.has(code)) return null;
   const before = items[first - 1];
   if (before?.kind === 'comma') return code;
   const capitals = items[first].raw === code;
-  if (before && isWordLike(before) && (capitals || !CODE_WORDS.has(text))) return code;
-  return null;
+  const isWord = CODE_WORDS.has(text);
+  if (before && isWordLike(before)) {
+    if (capitals && code === 'LA') return LOUISIANA_TOWNS.test(items.slice(0, first).map((it) => it.text).join(' ')) ? 'LA' : 'CA';
+    return capitals || !isWord ? code : null;
+  }
+  if (!capitals || code === 'LA') return null;
+  if (isWord) return items.length === 1 || (before && isInOrNear(before)) ? code : null;
+  return before?.kind === 'here' ? null : code;
+}
+
+/** "LA" on its own ("hikes near LA") is Los Angeles; in "LA Jolla" it is part of a name. */
+function spellLosAngeles(items: Item[]) {
+  items.forEach((item, i) => {
+    const beside = [items[i - 1], items[i + 1]].some((it) => it && isWordLike(it));
+    if (item.kind === 'word' && item.raw === 'LA' && !beside) item.text = 'los angeles';
+  });
 }
 
 /** "waterfall hikes", "lake trails": as good as a plural. After a name ("Standley Lake Trails") only "waterfall" is, which is rarely part of one. */
@@ -308,6 +339,7 @@ export function parseSearch(text: string): ParsedSearch {
   const items = readItems(toWords(text));
   const unsupported = [...new Set(items.flatMap((item) => (item.unsupported ? [item.unsupported] : [])))];
   const state = takeState(items);
+  spellLosAngeles(items);
   settleSingularFeatures(items);
 
   const request = buildRequest(items, state);

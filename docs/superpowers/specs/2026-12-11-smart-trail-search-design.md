@@ -124,7 +124,11 @@ A pure function in `lib/` turns text into a request, with node tests. It runs on
 | State | ", CO", "Colorado" | Narrows places and names |
 | Unknown to us | dog, kid, stroller, shade, parking | Shows the note above |
 
-For matching places and trail names, "mt" and "mt." read as "mount", and "mtn" as "mountain", both ways: "mt si" finds Mount Si, and "mount daniel" finds Mt. Daniel. Headings keep what was typed. A last "mt" is never Mount, because it is Montana ("Helena, MT"). Both the phone (`lib/mountWords.ts`) and the server do this.
+For matching places and trail names, "mt" and "mt." read as "mount", and "mtn" as "mountain", both ways: "mt si" finds Mount Si, and "mount daniel" finds Mt. Daniel. Headings keep what was typed. A last "mt" is never Mount, because it is Montana ("Helena, MT"). Both the phone (`lib/mountWords.ts`) and the server do this. One list of examples tests both.
+
+**State codes.** A code counts after a comma or a name, in any case ("boulder, co", "boulder co"). In capitals it also means the whole state alone ("CO"), after in or near ("hikes in CO"), or after words that aren't a name ("easy hikes MT"). In, or, me, hi, ok and oh are words too, so they count only after a comma, or in capitals after a name, after in or near, or alone. "trails near ME" is Maine, but with every word in capitals "NEAR ME" is still near me. Lower-case codes after in or near stay town searches ("hikes in co").
+
+LA in capitals is Los Angeles. It is Louisiana only after a comma or one of the state's better-known towns (a list in `lib/searchText.ts`). After another name ("Griffith Park LA") it means California.
 
 The original text is always tried as a trail name first, so "Twin Falls", "Lake Trail" and "Loop Trail" still find trails with those names. Words become filters only when something else is left ("waterfalls near Denver"), when "near me" is present, or when the whole search is just filter words ("easy waterfalls"), which then uses the hiker's location or asks for it.
 

@@ -59,6 +59,8 @@ const TOWNS: Record<string, Town[]> = {
   'mt washington': [['Mount Washington', 'KY', 'Kentucky', -85.5458, 38.0501], ['Mount Washington', 'MA', 'Massachusetts', -73.4693, 42.0995]],
   'stone mtn': [['Stone Mountain', 'GA', 'Georgia', -84.1702, 33.8082]],
   'helena mt': [['Helena', 'MT', 'Montana', -112.0391, 46.5891]],
+  'los angeles': [['Los Angeles', 'CA', 'California', -118.2428, 34.0537], ['Los Angeles', 'TX', 'Texas', -98.9253, 28.4614]],
+  'baton rouge la': [['Baton Rouge', 'LA', 'Louisiana', -91.1871, 30.4515]],
   asheville: [['Asheville', 'NC', 'North Carolina', -82.5515, 35.5951]],
   'mount washington': [['Mount Washington', 'KY', 'Kentucky', -85.5458, 38.0501], ['Mount Washington', 'MA', 'Massachusetts', -73.4693, 42.0995]],
   morrison: [['Morrison', 'CO', 'Colorado', -105.1911, 39.6536], ['Morrison', 'IL', 'Illinois', -89.9651, 41.8098]],

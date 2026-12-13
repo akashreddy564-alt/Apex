@@ -105,6 +105,23 @@ describe('a place', () => {
     expect(calls('search_trails')).toEqual([{ q: 'denver', st: null, ...near, lim: 30 }]);
   });
 
+  it('hikes in CO, CO and easy hikes MT: the whole state', async () => {
+    server({ known: ok([row('k', { well_known: true })]) });
+    for (const [text, label, st, effort] of [['CO', 'Colorado', 'CO', null], ['hikes in CO', 'Colorado', 'CO', null], ['easy hikes MT', 'Montana', 'MT', 'easier']] as const) {
+      mockRpc.mockClear();
+      const r = await search(text);
+      expect([r.status, r.place?.label, ids(r.known)]).toEqual(['ready', label, ['k']]);
+      expect(calls('trails_by_place')[0]).toMatchObject({ st, lon: null, effort });
+    }
+  });
+
+  it('hikes near LA: asks for Los Angeles, not Louisiana', async () => {
+    mapbox(town('Los Angeles', 'CA', [-118.24, 34.05]));
+    const r = await search('hikes near LA');
+    expect(mapboxQuery().get('q')).toBe('los angeles');
+    expect(r.place?.label).toBe('Los Angeles, CA');
+  });
+
   it('Stone Mountain, GA: the trail in that state is best, the town beside it', async () => {
     mapbox(town('Stone Mountain', 'GA', [-84.17, 33.81]));
     server({ names: (args) => ok(args.st === 'GA' ? [row('sm', { name: 'Stone Mountain Trail' })] : []) });

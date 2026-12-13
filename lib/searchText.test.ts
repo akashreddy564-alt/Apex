@@ -76,10 +76,64 @@ describe('states', () => {
     assert.equal(parseSearch('waterfalls near me').state, null);
     assert.equal(parseSearch('WATERFALLS NEAR ME').state, null);
   });
-  it('a two-letter code alone or mid-text is not a state', () => {
-    for (const text of ['CO', 'co hikes', 'co denver']) {
+  it('a lower-case code alone, after in or near, or mid-text is not a state', () => {
+    for (const text of ['co', 'co hikes', 'co denver', 'hikes in co', 'trails near wa', 'easy hikes mt', 'hikes in or', 'la']) {
       assert.equal(parseSearch(text).state, null, text);
     }
+    const s = parseSearch('hikes in co');
+    assert.deepEqual([s.full, s.typed, s.request], ['co', 'co', null]);
+  });
+  it('a capital code alone, or after in or near, is the whole state', () => {
+    for (const [text, code] of [['CO', 'CO'], ['hikes in CO', 'CO'], ['hikes in MT', 'MT'], ['trails in WA', 'WA'], ['Hikes near CO', 'CO'],
+      ['best hikes CO', 'CO'], ['CO hikes', 'CO'], ['HIKES IN CO', 'CO'], ['OR', 'OR'], ['IN', 'IN'], ['ME', 'ME'], ['OK', 'OK'], ['HI', 'HI'],
+      ['hikes in OR', 'OR'], ['trails near ME', 'ME'], ['Trails Near ME', 'ME'], ['near ME', 'ME'], ['hikes around ME', 'ME'], ['hikes in IN', 'IN'],
+      ['trails near OH', 'OH'], ['hikes in OK', 'OK'], ['HIKES IN HI', 'HI']] as const) {
+      const s = parseSearch(text);
+      assert.deepEqual([s.state, s.wholeState, s.request], [code, true, null], text);
+    }
+  });
+  it('a capital code after request words is their state', () => {
+    for (const [text, code, filters] of [['easy hikes MT', 'MT', { effort: 'easier' }], ['waterfalls in CO', 'CO', { feature: 'waterfall' }],
+      ['waterfalls near ME', 'ME', { feature: 'waterfall' }], ['lakes in OR', 'OR', { feature: 'lake' }]] as const) {
+      const s = parseSearch(text);
+      assert.deepEqual([s.state, s.request?.filters, s.request?.place, s.request?.nearMe], [code, filters, null, false], text);
+    }
+  });
+  it('codes that are words need in or near before them, or nothing else', () => {
+    for (const text of ['best hikes OK', 'easy hikes ME', 'OK trails', 'hikes IN', 'HIKES IN']) assert.equal(parseSearch(text).state, null, text);
+  });
+  it('near me in capitals is still near me', () => {
+    for (const text of ['hikes near me', 'Hikes Near Me', 'HIKES NEAR ME', 'NEAR ME', 'HIKES AROUND ME', 'WATERFALLS NEAR ME']) {
+      const s = parseSearch(text);
+      assert.deepEqual([s.state, s.request?.nearMe], [null, true], text);
+    }
+  });
+  it('a place in capitals is still that place', () => {
+    const s = parseSearch('EASY HIKES IN DENVER');
+    assert.deepEqual([s.state, s.request?.place, s.request?.filters], [null, 'denver', { effort: 'easier' }]);
+  });
+  it('LA is Los Angeles', () => {
+    for (const text of ['LA', 'hikes near LA', 'hikes in LA', 'HIKES IN LA', 'LA hikes', 'best hikes LA']) {
+      const s = parseSearch(text);
+      assert.deepEqual([s.state, s.full, s.typed, s.name], [null, 'los angeles', 'los angeles', text], text);
+    }
+    for (const text of ['waterfalls near LA', 'LA waterfalls', 'waterfalls within 20 miles of LA']) {
+      assert.equal(parseSearch(text).request?.place, 'los angeles', text);
+    }
+    assert.equal(parseSearch('LA, CA').typed, 'los angeles');
+    assert.equal(parseSearch('LA, CA').state, 'CA');
+    // A park there is in California.
+    assert.deepEqual([parseSearch('Griffith Park LA').typed, parseSearch('Griffith Park LA').state], ['griffith park', 'CA']);
+    for (const text of ['LA Jolla', 'LAS CRUCES', 'LA CANADA']) assert.equal(parseSearch(text).full, text.toLowerCase());
+  });
+  it('LA after a comma or a Louisiana town is Louisiana', () => {
+    for (const [text, town] of [['Baton Rouge, LA', 'baton rouge'], ['baton rouge, la', 'baton rouge'], ['Baton Rouge LA', 'baton rouge'],
+      ['BATON ROUGE LA', 'baton rouge'], ['baton rouge la', 'baton rouge'], ['Lake Charles LA', 'lake charles'], ['Some Village, LA', 'some village']] as const) {
+      const s = parseSearch(text);
+      assert.deepEqual([s.state, s.typed], ['LA', town], text);
+    }
+    const s = parseSearch('hikes near New Orleans LA');
+    assert.deepEqual([s.state, s.typed], ['LA', 'new orleans']);
   });
   it('English words that are also codes need a comma', () => {
     assert.equal(parseSearch('hikes near me').state, null);
