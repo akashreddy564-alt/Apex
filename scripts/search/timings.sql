@@ -67,6 +67,9 @@ select count(*) from public.trails_by_place(st => 'CA', feature => 'waterfall', 
 \echo 'California, waterfall, all'
 select count(*) from public.trails_by_place(st => 'CA', feature => 'waterfall', lim => 50);
 \echo
+\echo 'Kansas, waterfall, well known (finds little or nothing, so it reads the state twice)'
+select count(*) from public.trails_by_place(st => 'KS', feature => 'waterfall', known => true, lim => 50);
+\echo
 \echo '"lake trail", trails'
 select count(*) from public.search_trails('lake trail', lim => 30);
 \echo

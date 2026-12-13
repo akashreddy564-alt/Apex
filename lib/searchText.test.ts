@@ -103,7 +103,7 @@ describe('states', () => {
     for (const text of ['best hikes OK', 'easy hikes ME', 'OK trails', 'hikes IN', 'HIKES IN']) assert.equal(parseSearch(text).state, null, text);
   });
   it('near me in capitals is still near me', () => {
-    for (const text of ['hikes near me', 'Hikes Near Me', 'HIKES NEAR ME', 'NEAR ME', 'HIKES AROUND ME', 'WATERFALLS NEAR ME']) {
+    for (const text of ['hikes near me', 'Hikes Near Me', 'HIKES NEAR ME', 'NEAR ME', 'HIKES AROUND ME', 'WATERFALLS NEAR ME', 'hikes NEAR ME', 'waterfalls NEAR ME']) {
       const s = parseSearch(text);
       assert.deepEqual([s.state, s.request?.nearMe], [null, true], text);
     }

@@ -97,7 +97,6 @@ create index if not exists notable_places_point_gix on apex_private.notable_plac
 create index if not exists notable_places_name_trgm on apex_private.notable_places using gin (lower(name) gin_trgm_ops);
 create index if not exists feature_points_point_gix on apex_private.feature_points using gist (point);
 create index if not exists graded_lines_line_gix on apex_private.graded_lines using gist (line);
-create index if not exists trail_search_known_state_idx on apex_private.trail_search (state) where well_known;
 -- Reading every trail takes about a second on the live server, so a search by
 -- state needs its own index.
 create index if not exists trails_catalog_state_idx on public.trails (state) where source = 'catalog';

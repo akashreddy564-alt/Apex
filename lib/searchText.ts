@@ -162,8 +162,6 @@ function readDistance(words: string[], i: number): { metres: number; used: numbe
 /** The words, with the meaningful phrases picked out. */
 function readItems(rawWords: string[]): Item[] {
   const words = rawWords.map((word) => word.toLowerCase());
-  // "trails near ME" is Maine. With everything in capitals, it's near me.
-  const allCapitals = !rawWords.some((word) => /[a-z]/.test(word));
   const items: Item[] = [];
   let i = 0;
   while (i < words.length) {
@@ -177,7 +175,9 @@ function readItems(rawWords: string[]): Item[] {
     for (const length of [3, 2, 1]) {
       const text = words.slice(i, i + length).join(' ');
       const phrase = words.length - i >= length ? PHRASES[text] : undefined;
-      const maine = phrase?.kind === 'here' && rawWords[i + length - 1] === 'ME' && !allCapitals;
+      // "trails near ME" is Maine. With "NEAR" in capitals too, it's near me.
+      const maine =
+        phrase?.kind === 'here' && rawWords[i + length - 1] === 'ME' && rawWords.slice(i, i + length - 1).some((word) => /[a-z]/.test(word));
       if (phrase && !maine) {
         item = { ...phrase, text };
         i += length;
