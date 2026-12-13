@@ -86,7 +86,7 @@ from (values
   (30, 'The Brothers, Sloan Peak and Mt. Daniel: found, not well known', (select count(*) = 3 and not bool_or(well_known) from (values
                                                       ('The Brothers Trail #821'), ('Sloan Peak Trail'), ('Mt. Daniel')) w (name)
                                                       cross join lateral (select t.well_known from public.search_trails(w.name, st => 'WA') t where t.name = w.name) x)),
-  (31, 'every trail on that list is in the catalog', (select count(*) >= 7 and bool_and(t.id is not null)
+  (31, 'every trail on that list is in the catalog', (select count(*) >= 10 and bool_and(t.id is not null)
                                                       from apex_private.not_well_known n left join public.trails t on t.id = n.trail_id and t.source = 'catalog')),
   (32, 'Anchorage: a planned trail is not nearby, only found by name', not exists (select 1 from public.trails_by_place(-149.9003, 61.2181, 96561, lim => 50) t where t.name ilike '%(planned)')
                                                       and exists (select 1 from public.search_trails('coastal to ship') t where t.name ilike '%(planned)')),
@@ -95,6 +95,9 @@ from (values
   (34, 'mt si finds Mount Si first, the peak and the trail', coalesce((select p.name = 'Mount Si' from public.find_places('mt si', lim => 1) p), false)
                                                       and coalesce((select t.name = 'Mount Si' from public.search_trails('mt si', lim => 1) t), false)),
   (35, 'mt daniel and mount daniel find Mt. Daniel first', (select count(*) = 3 and bool_and(t.name = 'Mt. Daniel') from unnest(array['mt daniel', 'mount daniel', 'mt. daniel']) q
-                                                      cross join lateral public.search_trails(q, lim => 1) t))
+                                                      cross join lateral public.search_trails(q, lim => 1) t)),
+  (36, 'Three Fingers, White Chuck Mountain and Mount Pugh: found, not well known', (select count(*) = 3 and not bool_or(well_known) from (values
+                                                      ('Three Fingers-Goat Flats-Saddle Lake Trail'), ('White Chuck Mountain Trail'), ('Mount Pugh Trail')) w (name)
+                                                      cross join lateral (select t.well_known from public.search_trails(w.name, st => 'WA') t where t.name = w.name) x))
 ) as checks (n, step, ok)
 order by n;

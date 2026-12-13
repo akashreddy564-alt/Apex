@@ -1,7 +1,8 @@
 -- LOCAL DATABASE ONLY (scripts/search/local_db.sql). The trail search checks
 -- that have to write: made-up trails and places in the sea off Africa (state
 -- 'ZZ'), removed scores, the anon role, rescoring. Everything is rolled back.
--- Every row should be true. The read-only list is supabase/checks/search_checklist.sql.
+-- Every row should be true. Run it from the top of the repo: it reads a list in
+-- scripts/search/fixtures. The read-only list is supabase/checks/search_checklist.sql.
 \set ON_ERROR_STOP 1
 \pset pager off
 begin;
@@ -269,6 +270,40 @@ insert into results (step, ok) select 'trail: ' || q, coalesce((select t.name = 
 insert into results (step, ok) values
   ('a last mt is Montana', (select min(r) filter (where name = 'Quoll Walk') < coalesce(min(r) filter (where name = 'Mount Yibbo'), 99) from public.search_trails('yibbo, mt') with ordinality x (id, name, region, tag, well_known, lon, lat, away_m, r)) and not exists (select 1 from public.find_places('yibbo mt'))),
   ('wildcards stay plain text beside mt', not exists (select 1 from public.find_places('mt %')) and not exists (select 1 from public.find_places('mt _ibbo')));
+
+-- Nothing under 3 letters or digits is looked up; trails say the same in search_trails.
+insert into apex_private.notable_places (qid, name, kind, state, point, languages) values ('o1', 'Ox', 'peak', 'QQ', st_point(-30, -60, 4326), 9), ('o2', 'K29', 'peak', 'QQ', st_point(-30, -60, 4326), 9);
+insert into results (step, ok) select 'too short for a place: ' || q, not exists (select 1 from public.find_places(q)) from unnest(array['o', 'ox', ' ox ', 'o''x', 'o. x', 'k2', '...']) q;
+insert into results (step, ok) values ('three letters or digits are enough', (select count(*) = 1 from public.find_places('k29')) and (select count(*) >= 1 from public.find_places('mt y')));
+
+-- The app spells mt and mtn the same way: lib/mountWords.test.ts reads this list too.
+\set mount_words `cat scripts/search/fixtures/mountWords.json`
+insert into results (step, ok) values ('the list of mt and mtn examples was read', coalesce(jsonb_array_length(nullif(:'mount_words', '')::jsonb), 0) > 30);
+insert into results (step, ok) select 'mt and mtn: "' || (e ->> 0) || '"', apex_private.spell_mount(e ->> 0) is not distinct from e ->> 1 from jsonb_array_elements(:'mount_words'::jsonb) e;
+
+-- An area with no score yet can't say it has no waterfalls or no easy trails.
+create function pg_temp.trouble(stmt text) returns text language plpgsql as $$
+begin
+  execute stmt;
+  return null;
+exception when others then
+  return sqlerrm;
+end $$;
+select pg_temp.trail(280, 'Unscored Trail', -65, 5, 10, 'PP') \g /dev/null
+insert into results (step, ok) select 'not scored yet: ' || stmt, pg_temp.trouble(stmt) is not distinct from want from (values
+  ('select * from public.trails_by_place(-30, -65, 1000, feature => ''waterfall'')', 'trails here are not scored yet'),
+  ('select * from public.trails_by_place(-30, -65, 1000, effort => ''easier'')', 'trails here are not scored yet'),
+  ('select * from public.trails_by_place(st => ''PP'', feature => ''lake'', known => true)', 'trails here are not scored yet'),
+  ('select * from public.trails_by_place(-30, -65, 1000)', null), ('select * from public.trails_by_place(-30, -65, 1000, known => true)', null),
+  ('select * from public.trails_by_place(-30, -65, 1000, shape => ''loop'')', null),
+  ('select * from public.trails_by_place(-30, -70, 1000, feature => ''waterfall'')', null)) v(stmt, want);
+insert into results (step, ok) values ('not scored yet: still listed nearby', (select count(*) = 1 from public.trails_by_place(-30, -65, 1000)));
+select apex_private.rebuild_trail_search('PP') \g /dev/null
+insert into results (step, ok) values ('scored: no waterfalls is an answer', pg_temp.trouble('select * from public.trails_by_place(-30, -65, 1000, feature => ''waterfall'')') is null);
+
+-- Compiling a plan costs more than any of these calls, so it is off for them.
+insert into results (step, ok) select 'no jit: ' || p.proname, 'jit=off' = any (p.proconfig) from pg_proc p
+  where p.oid in ('public.find_places'::regproc, 'public.search_trails'::regproc, 'public.trails_by_place'::regproc, 'apex_private.trails_around'::regproc);
 
 -- The radius stops at 60 miles, whatever is asked for. A lonely spot, with one
 -- trail 11 km away and one about 100 m past the limit.

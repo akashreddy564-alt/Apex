@@ -170,7 +170,7 @@ A trail is well known when all of these hold:
 
 The 23 curated trails were picked by hand and count as well known, even when steep.
 
-**Never well known.** `not_well_known` is a short list of trails, by id, that need ropes, climbing or a canyoneering permit and that no rule catches: The Brothers, Sloan Peak and Mt. Daniel in Washington, The Subway (all three) and the Zion Narrows from the top in Utah. It wins over everything, curated trails too. They are still found by name and in nearby lists. To add one, insert its id and the reason, then rescore its state.
+**Never well known.** `not_well_known` is a short list of trails, by id, that need ropes, climbing or a canyoneering permit and that no rule catches: The Brothers, Sloan Peak, Mt. Daniel, Three Fingers, White Chuck Mountain and Mount Pugh in Washington, The Subway (all three) and the Zion Narrows from the top in Utah. It wins over everything, curated trails too. They are still found by name and in nearby lists. To add one, insert its id and the reason, then rescore its state.
 
 **Climbing routes.** A trail looks like one when any of these holds:
 
@@ -179,7 +179,7 @@ The 23 curated trails were picked by hand and count as well known, even when ste
 - It gains 300 m or more per km of its line (of its listed distance, if it has no line).
 - It is 400 m or more higher or lower than it was exactly 1 km back. That is checked at every point of its elevation profile, and the elevation 1 km back is read between the two points around it, since long lines have points far apart.
 
-It can still be found by name and in plain nearby lists. Leaving out a steep hike is better than recommending a climb, so some popular hikes are left out too: by grade, Longs Peak, Mount Olympus near Salt Lake City, O'Malley Peak near Anchorage, and Grandfather Trail and Daniel Boone Scout Trail in North Carolina; by steepness, Fern Canyon near Boulder and Echo Canyon in Phoenix. Some climbs pass these rules: The Brothers and Sloan Peak have no alpine grade, and only 64 m of Mt. Daniel follows a graded path. That is what the list above is for.
+It can still be found by name and in plain nearby lists. Leaving out a steep hike is better than recommending a climb, so some popular hikes are left out too: by grade, Longs Peak, Mount Olympus near Salt Lake City, O'Malley Peak near Anchorage, and Grandfather Trail and Daniel Boone Scout Trail in North Carolina; by steepness, Fern Canyon near Boulder and Echo Canyon in Phoenix. Some climbs pass these rules: The Brothers and Sloan Peak have no alpine grade, and only 64 m of Mt. Daniel follows a graded path. That is what the list above is for. `scripts/search/well_known_export.sql` lists every well-known trail, steepest first in each state, to be read in full after scoring.
 
 **Order.** Well-known trails for a place are ordered by score minus 1 point per 10 miles. In a name search, distance only separates equal matches, by 1 point per 60 miles. A list for a whole state puts well-known trails first, then goes by score. The app collapses repeats of a name within 2 miles into one row.
 

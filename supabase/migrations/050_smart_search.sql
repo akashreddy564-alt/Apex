@@ -87,7 +87,10 @@ insert into apex_private.not_well_known (trail_id, reason) values
   ('5da087d0-f991-58bf-8985-1801ce80f178', 'The Subway, UT: canyon that needs a permit, with ropes and swims from the top'),
   ('fa90f542-f92d-5544-a8b7-0284d1bcc12d', 'The Subway Bottom-Up Approach, UT: needs the same permit'),
   ('33972518-7f08-5eca-983d-89943371c58c', 'The Subway Top-Down Approach, UT: needs a permit, ropes and swims'),
-  ('e65b2d45-678b-5bbd-bb46-a43754f5ee8f', 'Zion Narrows Top-Down Hiking Route, UT: needs a permit; a long day or a night in a canyon that floods')
+  ('e65b2d45-678b-5bbd-bb46-a43754f5ee8f', 'Zion Narrows Top-Down Hiking Route, UT: needs a permit; a long day or a night in a canyon that floods'),
+  ('4b726d8c-2358-5ac1-96df-4dad7c9cee3d', 'Three Fingers-Goat Flats-Saddle Lake Trail, WA: the top is reached over a glacier, rock and ladders'),
+  ('9c6845e4-5774-567e-93dc-16a5f7473de7', 'White Chuck Mountain Trail, WA: the way to a rock scramble, with no trail to the top'),
+  ('81ead912-e140-5806-81bd-f96ae12c7fac', 'Mount Pugh Trail, WA: the upper part is an exposed rock scramble, often with snow')
 on conflict (trail_id) do nothing;
 
 create index if not exists notable_places_point_gix on apex_private.notable_places using gist (point);
@@ -281,12 +284,14 @@ revoke all on function apex_private.rebuild_trail_search(text) from public, anon
 
 -- ---------------------------------------------------------------------------
 -- The functions the app calls. They read catalog trails only and work signed
--- out. Two planner settings matter on the live server, where reading every
+-- out. Three planner settings matter on the live server, where reading every
 -- trail takes about a second:
 --   force_custom_plan   the filters are mostly null, and a plan made without the
 --                       values couldn't use the indexes
 --   enable_seqscan off  Postgres expects one trail near a point and gets
 --                       thousands, so it may read all the scores for each one
+--   jit off             past a cost, a plan is compiled before it runs, and with
+--                       a new plan for every call that would be every time
 -- ---------------------------------------------------------------------------
 
 -- Lower case, with "mt" and "mt." spelled out as "mount", and "mtn" as
@@ -331,6 +336,7 @@ stable
 security definer
 set search_path = public, extensions
 set plan_cache_mode = force_custom_plan
+set jit = off
 as $$
 declare
   term text := apex_private.spell_mount(left(btrim(coalesce(q, '')), 60));
@@ -340,7 +346,8 @@ declare
     when near_lon between -180 and 180 and near_lat between -90 and 90
     then st_setsrid(st_makepoint(near_lon, near_lat), 4326)::geography end;
 begin
-  if term = '' then return; end if;
+  -- As in search_trails: one or two letters are in half the names.
+  if length(regexp_replace(term, '[^[:alnum:]]', '', 'g')) < 3 then return; end if;
   return query
   select p.qid, p.name, p.kind, p.state, st_x(p.point::geometry), st_y(p.point::geometry), p.languages,
     st_distance(p.point, here)
@@ -371,6 +378,7 @@ language plpgsql
 stable
 set search_path = public, extensions
 set plan_cache_mode = force_custom_plan
+set jit = off
 set enable_seqscan = off
 as $$
 declare
@@ -395,12 +403,17 @@ begin
       coalesce(s.clutter, false) as clutter,
       coalesce(t.distance_km < 1, false) as short
     from public.trails t
-    left join apex_private.trail_search s on s.trail_id = t.id
+    -- The area's trails first, then the score of each. As a plain join, a filter
+    -- made Postgres start from every waterfall trail in the country. "offset 0"
+    -- keeps this apart.
+    left join lateral (select * from apex_private.trail_search r where r.trail_id = t.id offset 0) s on true
     where t.source = 'catalog'
       and not apex_private.not_open(t.name)
       and ($1 is null
         or (t.trailhead is not null and st_dwithin(t.trailhead, $1, radius))
         or (t.trailhead is null and st_dwithin(t.path, $1, radius)))
+      -- What the index on state can answer by itself.
+      and (want_state is null or t.state = want_state or t.state is null)
       and (want_state is null
         or t.state = want_state
         or (t.state is null and coalesce(s.state, apex_private.state_from_region(t.region, coalesce(t.trailhead, t.path))) = want_state))
@@ -419,6 +432,18 @@ begin
     x.score - coalesce(x.away, 0) / point_m desc,
     x.name, x.id
   limit least(greatest(coalesce($8, 30), 1), 50);
+  -- Before its trails are scored, an area can't say it has no waterfalls.
+  if not found and ($5 is not null or $6 is not null) and (
+    select not bool_or(exists (select 1 from apex_private.trail_search s where s.trail_id = t.id))
+    from public.trails t
+    where t.source = 'catalog'
+      and ($1 is null
+        or (t.trailhead is not null and st_dwithin(t.trailhead, $1, radius))
+        or (t.trailhead is null and st_dwithin(t.path, $1, radius)))
+      and (want_state is null or t.state = want_state)
+  ) then
+    raise exception 'trails here are not scored yet' using errcode = 'object_not_in_prerequisite_state';
+  end if;
 end;
 $$;
 
@@ -443,6 +468,7 @@ language sql
 stable
 security definer
 set search_path = public, extensions
+set jit = off
 as $$
   select a.*
   from apex_private.trails_around(
@@ -472,6 +498,7 @@ stable
 security definer
 set search_path = public, extensions
 set plan_cache_mode = force_custom_plan
+set jit = off
 set enable_seqscan = off
 as $$
 declare
