@@ -28,6 +28,8 @@ let outboxLoaded = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 /** Hikes deleted this run, so a pull already in flight can't bring one back. */
 const deletedThisRun = new Set<string>();
+/** Trails whose last hike was deleted this run, for the same reason. */
+const unhikedThisRun = new Set<string>();
 
 export interface SyncResult {
   ok: boolean;
@@ -135,9 +137,8 @@ export async function pullRemote(): Promise<SyncResult> {
   const dirty = new Set(outbox.map((entry) => `${entry.kind}:${entry.id}`));
   // A hike deleted here whose delete hasn't reached the server yet stays gone.
   const deleted = new Set([...dirtyIds(dirty, 'logDelete'), ...deletedThisRun]);
-  const remoteLogs = (logsRes.data ?? [])
-    .map((row) => mapLog(row as Record<string, unknown>))
-    .filter((log) => !deleted.has(log.id));
+  const serverLogs = (logsRes.data ?? []).map((row) => mapLog(row as Record<string, unknown>));
+  const remoteLogs = serverLogs.filter((log) => !deleted.has(log.id));
   const remoteRanks = (ranksRes.data ?? [])
     .map((row) => mapRanking(row as Record<string, unknown>))
     .filter((row): row is TrailRanking => row !== null);
@@ -177,8 +178,28 @@ export async function pullRemote(): Promise<SyncResult> {
     ),
   });
 
-  // Rankings left behind by a hike deleted on another phone, or before this fix.
-  await dropUnloggedRankings();
+  // A ranking the server still holds stays even with no hike here: the hike may
+  // be waiting to upload from another phone. Only ones the server no longer has,
+  // or whose hike was deleted on this phone, leave the list. The server removes
+  // its own copy when a last hike is deleted (043).
+  const serverRanked = new Set(remoteRanks.map((row) => row.trail_id));
+  const deletedHere = new Set([
+    ...unhikedThisRun,
+    ...serverLogs.filter((log) => deleted.has(log.id)).map((log) => log.trail_id),
+  ]);
+  dropLocalRankings(
+    unloggedRankedTrails(useRankingStore.getState().rankings, useTrailCache.getState().logs).filter(
+      (id) => !serverRanked.has(id) || deletedHere.has(id),
+    ),
+  );
+  // A row carrying your account id came from the server. If it's gone there
+  // while its hike isn't, it was lost, not deleted: send it again.
+  const serverHiked = new Set(remoteLogs.map((log) => log.trail_id));
+  for (const row of useRankingStore.getState().rankings) {
+    if (row.user_id === uid && !serverRanked.has(row.trail_id) && serverHiked.has(row.trail_id)) {
+      enqueue('ranking', row.id);
+    }
+  }
   void flushOutbox();
   await fetchReferencedCatalog();
 
@@ -368,9 +389,13 @@ export async function pushLog(log: HikeLog): Promise<void> {
  */
 export async function deleteLog(id: string): Promise<void> {
   deletedThisRun.add(id);
+  const trailId = useTrailCache.getState().logs.find((log) => log.id === id)?.trail_id;
   useTrailCache.getState().removeLog(id);
   // Your last hike of a trail takes the trail off your ranked list too.
-  void dropUnloggedRankings();
+  if (trailId && !useTrailCache.getState().logs.some((log) => log.trail_id === trailId)) {
+    unhikedThisRun.add(trailId);
+    void dropRanking(trailId);
+  }
   await loadOutbox();
   dequeue('log', id);
   dequeue('post', id);
@@ -378,22 +403,29 @@ export async function deleteLog(id: string): Promise<void> {
   else enqueue('logDelete', id);
 }
 
-/**
- * Takes trails you no longer have a hike of off your ranked list: here now, and
- * on the server (a failed delete is retried on the next sync, which runs this too).
- */
-async function dropUnloggedRankings(): Promise<void> {
+/** Takes these trails off the ranked list on this phone only. */
+function dropLocalRankings(trailIds: readonly string[]): TrailRanking[] {
+  if (trailIds.length === 0) return [];
+  const gone = new Set(trailIds);
   const rankings = useRankingStore.getState().rankings;
-  const gone = unloggedRankedTrails(rankings, useTrailCache.getState().logs);
-  if (gone.length === 0) return;
-  const goneSet = new Set(gone);
-  useRankingStore.setState({ rankings: withStoredScores(rankings.filter((r) => !goneSet.has(r.trail_id))) });
+  const dropped = rankings.filter((row) => gone.has(row.trail_id));
+  if (dropped.length === 0) return [];
+  useRankingStore.setState({ rankings: withStoredScores(rankings.filter((row) => !gone.has(row.trail_id))) });
+  for (const row of dropped) dequeue('ranking', row.id);
+  return dropped;
+}
+
+/**
+ * Takes one trail off your ranked list here and on the server, once you delete
+ * your last hike of it. Never call this for a trail that merely has no hike on
+ * this phone: the hike may be on another one, still waiting to upload.
+ */
+async function dropRanking(trailId: string): Promise<void> {
   await loadOutbox();
-  for (const r of rankings) if (goneSet.has(r.trail_id)) dequeue('ranking', r.id);
-  if (!supabase) return;
+  if (dropLocalRankings([trailId]).length === 0 || !supabase || !isUuid(trailId)) return;
   const uid = await userId();
   if (!uid) return;
-  await supabase.from('trail_rankings').delete().eq('user_id', uid).in('trail_id', gone);
+  await supabase.from('trail_rankings').delete().eq('user_id', uid).in('trail_id', [trailId]);
 }
 
 async function sendLogDelete(id: string): Promise<boolean> {
