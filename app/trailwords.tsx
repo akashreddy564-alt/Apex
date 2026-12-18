@@ -3,21 +3,26 @@ import { Check } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
-import Animated, { FadeIn, ZoomIn, useReducedMotion } from 'react-native-reanimated';
+import Animated, { ZoomIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { sharePostcard } from '@/components/daily/sharePostcard';
 import { haptics } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
+import { Celebration } from '@/components/trailwords/Celebration';
+import { ResultsCard, type ResultsCardProps } from '@/components/trailwords/ResultsCard';
 import { useColors } from '@/hooks/useColors';
 import { useDailyGame } from '@/hooks/useDaily';
 import { useInviteProgress } from '@/hooks/useInviteProgress';
+import { useSwitchbackAverage } from '@/hooks/useSwitchbackAverage';
 import { useTrailWordsToday } from '@/hooks/useTrailWordsToday';
 import { switchbackNumber } from '@/lib/daily/date';
 import { isArchiveDay, isUnlocked } from '@/lib/invites';
 import { buildPuzzle, formatTime, lineCells, SIZE, wordAt, type Cell } from '@/lib/trailwords/puzzle';
 import { withAlpha } from '@/theme/color';
 import { fonts, numericStyle, tabletColumn } from '@/theme/tokens';
+
+/** Long enough to see the last word light up before the results cover the board. */
+const CELEBRATE_AFTER_MS = 500;
 
 type Draft = { found: string[]; seconds: number };
 
@@ -51,6 +56,10 @@ export default function TrailWordsScreen() {
   const today = useTrailWordsToday();
   const [feedShare, setFeedShare] = useState<'idle' | 'sending' | 'error'>('idle');
 
+  const average = useSwitchbackAverage(day, solvedTime);
+  // Set only by the winning move, so coming back later never replays the confetti.
+  const [celebration, setCelebration] = useState<'none' | 'waiting' | 'open'>('none');
+
   const [found, setFound] = useState<string[]>([]);
   const [seconds, setSeconds] = useState(0);
   const [started, setStarted] = useState(false);
@@ -62,6 +71,7 @@ export default function TrailWordsScreen() {
     setDragState(next);
   };
   const restored = useRef(false);
+  const scroll = useRef<ScrollView>(null);
 
   // A new day while open (or back from the background): start the new grid fresh.
   const shownDay = useRef(day);
@@ -73,6 +83,8 @@ export default function TrailWordsScreen() {
     setStarted(false);
     setAnchor(null);
     setDrag(null);
+    setCelebration('none');
+    setFeedShare('idle');
     restored.current = false;
   }, [day]);
 
@@ -95,6 +107,12 @@ export default function TrailWordsScreen() {
     return () => clearInterval(t);
   }, [done, started]);
 
+  useEffect(() => {
+    if (celebration !== 'waiting') return;
+    const t = setTimeout(() => setCelebration('open'), CELEBRATE_AFTER_MS);
+    return () => clearTimeout(t);
+  }, [celebration]);
+
   const palette = [c.climb, c.distance, c.streak, c.fine, c.disliked, c.loved, c.accent, c.fg2];
   const colorOf = (word: string) => palette[puzzle.words.findIndex((w) => w.word === word) % palette.length]!;
 
@@ -112,6 +130,7 @@ export default function TrailWordsScreen() {
     setFound(next);
     if (next.length === puzzle.words.length) {
       haptics.success();
+      setCelebration('waiting');
       if (!past) {
         game.finish(seconds, 'low');
         game.clearDraft();
@@ -181,26 +200,60 @@ export default function TrailWordsScreen() {
   }
 
   const time = solvedTime ?? seconds;
-  const share = () =>
-    sharePostcard(`Switchback #${switchbackNumber(day)} · all ${puzzle.words.length} words in ${formatTime(time)} 🥾\nhikeapex.com`);
+  const shareToFeed = () => {
+    setFeedShare('sending');
+    today
+      .share(time, game.streak)
+      .then(() => {
+        haptics.success();
+        setFeedShare('idle');
+      })
+      .catch(() => setFeedShare('error'));
+  };
+  const result: ResultsCardProps = {
+    day,
+    seconds: time,
+    words: puzzle.words.length,
+    average,
+    streak: past ? null : game.streak,
+    feed:
+      !past && today.signedIn && today.day === game.today
+        ? { state: today.shared ? 'shared' : feedShare, onShare: shareToFeed }
+        : null,
+  };
+  const closeCelebration = () => {
+    setCelebration('none');
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  };
 
   if (deciding) return <View style={{ flex: 1, backgroundColor: c.bg }} />;
 
   return (
-    <ScrollView style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={[tabletColumn, { padding: 16, paddingBottom: insets.bottom + 32 }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
-        <View>
-          <Text style={{ color: c.climb, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>{past ? 'PAST GRID' : 'DAILY'} · #{switchbackNumber(day)}</Text>
-          <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, marginTop: 4 }}>Find {puzzle.words.length} trail words</Text>
+    <ScrollView ref={scroll} style={{ flex: 1, backgroundColor: c.bg }} contentContainerStyle={[tabletColumn, { padding: 16, paddingBottom: insets.bottom + 32 }]}>
+      {done && celebration === 'none' ? (
+        <View style={{ gap: 12 }}>
+          <ResultsCard {...result} />
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, textAlign: 'center' }}>
+            {past ? 'A past grid: your streak stays as it was.' : 'A new grid lands at midnight.'}
+          </Text>
         </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <Text style={{ color: c.fg, fontSize: 22, ...numericStyle('semibold') }}>{formatTime(time)}</Text>
-          {past ? null : <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 12 }}>{game.streak} day streak</Text>}
-        </View>
-      </View>
-      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 6 }}>
-        Drag across a word, or tap its first and last letter. Across, down, diagonal, even backwards.
-      </Text>
+      ) : (
+        <>
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+            <View>
+              <Text style={{ color: c.climb, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>{past ? 'PAST GRID' : 'DAILY'} · #{switchbackNumber(day)}</Text>
+              <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, marginTop: 4 }}>Find {puzzle.words.length} trail words</Text>
+            </View>
+            <View style={{ alignItems: 'flex-end' }}>
+              <Text style={{ color: c.fg, fontSize: 22, ...numericStyle('semibold') }}>{formatTime(time)}</Text>
+              {past ? null : <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 12 }}>{game.streak} day streak</Text>}
+            </View>
+          </View>
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 6 }}>
+            Drag across a word, or tap its first and last letter. Across, down, diagonal, even backwards.
+          </Text>
+        </>
+      )}
 
       <GestureDetector gesture={Gesture.Exclusive(pan, tap)} touchAction="none" userSelect="none">
         <View
@@ -268,49 +321,12 @@ export default function TrailWordsScreen() {
         })}
       </View>
 
-      {done ? (
-        <Animated.View
-          entering={reduceMotion ? undefined : FadeIn.duration(260)}
-          style={{ marginTop: 22, borderRadius: 22, padding: 18, backgroundColor: c.accent, gap: 6 }}
-        >
-          <Text style={{ color: c.onAccent, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>SOLVED</Text>
-          <Text style={{ color: c.onAccent, fontFamily: fonts.displayExtraBold, fontSize: 24 }}>All {puzzle.words.length} in {formatTime(time)}</Text>
-          <Text style={{ color: c.onAccent, fontFamily: fonts.ui, fontSize: 14, opacity: 0.9 }}>
-            {past ? 'A past grid: your streak stays as it was.' : `${game.streak} day streak. A new grid lands at midnight.`}
-          </Text>
-          {!past && today.signedIn && today.day === game.today ? (
-            <View style={{ marginTop: 10 }}>
-              {/* Posts your time to friends' feeds, in today's Trail Words card. */}
-              <SecondaryButton
-                label={today.shared ? 'Shared to your feed ✓' : feedShare === 'sending' ? 'Sharing…' : 'Share to feed'}
-                disabled={today.shared || feedShare === 'sending'}
-                onPress={() => {
-                  setFeedShare('sending');
-                  today
-                    .share(time, game.streak)
-                    .then(() => {
-                      haptics.success();
-                      setFeedShare('idle');
-                    })
-                    .catch(() => setFeedShare('error'));
-                }}
-              />
-              {feedShare === 'error' ? (
-                <Text style={{ color: c.onAccent, fontFamily: fonts.ui, fontSize: 13, marginTop: 6 }}>Couldn’t share. Try again in a moment.</Text>
-              ) : null}
-            </View>
-          ) : null}
-          <View style={{ marginTop: 10 }}>
-            <SecondaryButton label="Send your time" onPress={() => void share()} />
-          </View>
-        </Animated.View>
-      ) : null}
-
       {past ? null : (
         <View style={{ marginTop: 18 }}>
           <SecondaryButton label="Past grids" onPress={() => router.push('/trailwords-archive')} />
         </View>
       )}
+      <Celebration visible={celebration === 'open'} {...result} onDone={closeCelebration} />
     </ScrollView>
   );
 }
