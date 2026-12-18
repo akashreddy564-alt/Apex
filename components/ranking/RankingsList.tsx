@@ -8,7 +8,6 @@ import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-nati
 import { haptics, PressScale, riseIn } from '@/components/motion';
 import { PeakMark } from '@/components/ranking/PeakMark';
 import { clearRankArrival, useRankArrival } from '@/components/ranking/rankArrival';
-import { RouteThumb } from '@/components/ranking/RouteFigure';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { useColors } from '@/hooks/useColors';
 import { useRankings, type BucketSection } from '@/hooks/useRankings';
@@ -16,12 +15,10 @@ import { useYourTrailStats } from '@/hooks/useYourTrailStats';
 import { formatOptionalDistance, formatOptionalElevation } from '@/lib/format';
 import type { Bucket } from '@/lib/ranking';
 import { rankReason } from '@/lib/reasons';
-import { resolveRoute } from '@/lib/routeSource';
 import { SHORT_LABELS } from '@/lib/scoreBadge';
-import { useTrailCache } from '@/stores/trailCache';
 import { withAlpha } from '@/theme/color';
 import { fonts, numericStyle } from '@/theme/tokens';
-import type { HikeLog, LeaderboardEntry, Trail } from '@/types/trail';
+import type { LeaderboardEntry, Trail } from '@/types/trail';
 
 interface RankingsListProps {
   onOpenTrail: (trailId: string) => void;
@@ -36,37 +33,25 @@ interface Placed {
   rank: number;
 }
 
-/** The route you walked (or the catalog's), as a shape for a thumbnail. Free: drawn on the phone. */
-function useRouteShape(trail: Trail) {
-  const recorded = useTrailCache((s) => {
-    let best: { at: number; path: HikeLog['recorded_path'] } | null = null;
-    for (const log of s.logs) {
-      if (log.trail_id !== trail.id || !log.recorded_path) continue;
-      const at = Date.parse(log.created_at);
-      if (!best || at > best.at) best = { at, path: log.recorded_path };
-    }
-    return best?.path ?? null;
-  });
-  return useMemo(
-    () => resolveRoute({ recorded, trailPath: trail.path, trailElevation: trail.elevation_profile, osm: null }),
-    [recorded, trail.elevation_profile, trail.path],
-  );
-}
-
+/** Place, then your distance and climb when they're known. Never a row of dashes. */
 function Meta({ trail }: { trail: Trail }) {
   const c = useColors();
   const yours = useYourTrailStats(trail.id);
+  const km = yours?.distanceKm ?? null;
+  const gain = yours?.elevationGainM ?? null;
+  const parts: { text: string; color: string }[] = [];
+  if (trail.region) parts.push({ text: trail.region, color: c.fgFaint });
+  if (km != null && km > 0) parts.push({ text: formatOptionalDistance(km), color: c.distance });
+  if (gain != null && gain > 0) parts.push({ text: `↑${formatOptionalElevation(gain)}`, color: c.climb });
+  if (parts.length === 0) return null;
   return (
-    <Text numberOfLines={1} style={{ fontFamily: fonts.mono, fontSize: 11, color: c.fgFaint, marginTop: 2 }}>
-      {trail.region}
-      {yours ? (
-        <>
-          {' · '}
-          <Text style={{ color: c.distance }}>{formatOptionalDistance(yours.distanceKm)}</Text>
-          {' · '}
-          <Text style={{ color: c.climb }}>↑{formatOptionalElevation(yours.elevationGainM)}</Text>
-        </>
-      ) : null}
+    <Text numberOfLines={1} style={{ fontFamily: fonts.mono, fontSize: 11, color: c.fgFaint, marginTop: 3 }}>
+      {parts.map((part, i) => (
+        <Text key={part.text}>
+          {i > 0 ? '  ·  ' : ''}
+          <Text style={{ color: part.color }}>{part.text}</Text>
+        </Text>
+      ))}
     </Text>
   );
 }
@@ -95,7 +80,6 @@ function PodiumCard({ placed, arriving, onPress }: { placed: Placed; arriving: b
   const { entry, section, rank } = placed;
   const tone = c[section.bucket];
   const first = rank === 1;
-  const shape = useRouteShape(entry.trail);
   const { rankOn, showPeak } = useRankReveal(arriving);
   return (
     <PressScale
@@ -124,9 +108,6 @@ function PodiumCard({ placed, arriving, onPress }: { placed: Placed; arriving: b
         </View>
       ) : null}
       <Text style={{ fontFamily: fonts.poster, fontSize: first ? 34 : 26, lineHeight: first ? 38 : 30, color: tone, opacity: rankOn ? 1 : 0 }}>{rank}</Text>
-      <View style={{ marginTop: 6, borderRadius: 14, overflow: 'hidden', backgroundColor: c.bg }}>
-        <RouteThumb shape={shape} size={first ? 78 : 62} />
-      </View>
       <Text
         numberOfLines={2}
         style={{ marginTop: 8, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: first ? 14 : 13, lineHeight: 17, textAlign: 'center', minHeight: 34 }}
@@ -149,19 +130,21 @@ function RankRow({
   placed,
   reason,
   index,
+  divider,
   arriving,
   onPress,
 }: {
   placed: Placed;
   reason: string | null;
   index: number;
+  /** A hairline above every row but the first of its bucket. */
+  divider: boolean;
   arriving: boolean;
   onPress: () => void;
 }) {
   const c = useColors();
   const { entry, section, rank } = placed;
   const tone = c[section.bucket];
-  const shape = useRouteShape(entry.trail);
   const { rankOn, showPeak } = useRankReveal(arriving);
   const reduceMotion = useReducedMotion();
   return (
@@ -177,42 +160,42 @@ function RankRow({
         style={{
           flexDirection: 'row',
           alignItems: 'center',
-          gap: 12,
-          paddingHorizontal: 16,
-          paddingVertical: 12,
+          gap: 14,
+          marginHorizontal: 16,
+          paddingVertical: 14,
+          borderTopWidth: divider ? 1 : 0,
+          borderTopColor: c.border,
           backgroundColor: arriving ? withAlpha(tone, 0.16) : 'transparent',
           position: 'relative',
         }}
       >
         <Text
           style={{
-            width: 34,
-            textAlign: 'center',
-            fontFamily: fonts.poster,
-            fontSize: rank < 10 ? 26 : 21,
-            lineHeight: 30,
+            width: 28,
+            textAlign: 'left',
+            fontFamily: fonts.displayExtraBold,
+            fontSize: 22,
+            lineHeight: 26,
             color: tone,
             opacity: rankOn ? 1 : 0,
+            fontVariant: ['tabular-nums'],
           }}
         >
           {rank}
         </Text>
-        <View style={{ borderRadius: 12, overflow: 'hidden', backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised }}>
-          <RouteThumb shape={shape} size={48} />
-        </View>
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
+          <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>
             {entry.trail.name}
           </Text>
           <Meta trail={entry.trail} />
           {reason ? (
-            <Text numberOfLines={1} style={{ marginTop: 3, fontFamily: fonts.ui, fontSize: 12, color: c.fgMuted }}>
+            <Text numberOfLines={1} style={{ marginTop: 4, fontFamily: fonts.ui, fontSize: 13, color: c.fgMuted }}>
               {reason}
             </Text>
           ) : null}
         </View>
         <ScoreBadge bucket={section.bucket} count={section.count} score={entry.score} size="sm" />
-        {showPeak ? <PeakMark height={22} style={{ left: 16, top: 14 }} /> : null}
+        {showPeak ? <PeakMark height={22} style={{ left: 0, top: 16 }} /> : null}
       </PressScale>
     </Animated.View>
   );
@@ -272,6 +255,13 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
     );
   }, [sections]);
 
+  // Chip counts are the rows each filter shows, so "All" is always the sum of the rest.
+  const shownCount = useMemo(() => {
+    const counts = new Map<Bucket, number>();
+    for (const p of placed) counts.set(p.section.bucket, (counts.get(p.section.bucket) ?? 0) + 1);
+    return counts;
+  }, [placed]);
+
   // Neighbours by the overall order: "Above X, below Y".
   const reasons = useMemo(
     () => new Map(placed.map((p, i) => [p.entry.trail.id, rankReason(placed[i + 1]?.entry.trail.name ?? null, placed[i - 1]?.entry.trail.name ?? null)])),
@@ -330,7 +320,7 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
           <FilterChip
             key={s.bucket}
             label={SHORT_LABELS[s.bucket]}
-            count={s.count}
+            count={shownCount.get(s.bucket) ?? 0}
             tone={c[s.bucket]}
             on={filter === s.bucket}
             onPress={() => setFilter(s.bucket)}
@@ -364,6 +354,7 @@ export function RankingsList({ onOpenTrail }: RankingsListProps) {
                 placed={p}
                 reason={reasons.get(p.entry.trail.id) ?? null}
                 index={index}
+                divider={!firstOfBucket}
                 arriving={p.entry.trail.id === arrivedId}
                 onPress={() => onOpenTrail(p.entry.trail.id)}
               />

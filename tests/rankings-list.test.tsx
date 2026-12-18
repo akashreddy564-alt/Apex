@@ -161,3 +161,38 @@ it('does not rise in or layout-animate a row under Reduce Motion', () => {
     expect(row.parent?.props.layout).toBeUndefined();
   }
 });
+
+it('counts on the chips match the rows: duplicate and unknown-trail rankings are not counted', () => {
+  const trails = useTrailCache.getState().trails.slice(0, 2);
+  act(() => {
+    useRankingStore.getState().setRankings([
+      ranking(trails[0]!.id, 'loved', 'a0'),
+      // The same trail ranked again under another id (before and after sign-in).
+      { ...ranking(trails[0]!.id, 'loved', 'a1'), id: 'r-dupe' },
+      ranking(trails[1]!.id, 'loved', 'a2'),
+      // A ranking whose trail this phone doesn't have.
+      ranking('00000000-0000-4000-8000-000000000000', 'loved', 'a3'),
+    ]);
+  });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <RankingsList onOpenTrail={() => {}} />
+      </QueryClientProvider>,
+    );
+  });
+  // The chip and the view it renders both carry the role, so each label shows up more than once.
+  const labels = [
+    ...new Set(
+      tree.root
+        .findAll((n) => n.props.accessibilityRole === 'tab' && typeof n.props.accessibilityLabel === 'string')
+        .map((n) => n.props.accessibilityLabel as string),
+    ),
+  ];
+  expect(labels).toEqual(['All, 2', 'Loved, 2']);
+  // Two rows, and no empty stat dashes in any meta line.
+  const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
+  expect(shown.filter((t) => /^\d+\.\d\d$/.test(t) || t === 'Loved').length).toBeGreaterThan(0);
+  expect(shown.some((t) => t.includes('↑–') || t.includes('· –'))).toBe(false);
+});
