@@ -90,13 +90,29 @@ insert into apex_private.not_well_known (trail_id, reason) values
   ('e65b2d45-678b-5bbd-bb46-a43754f5ee8f', 'Zion Narrows Top-Down Hiking Route, UT: needs a permit; a long day or a night in a canyon that floods'),
   ('4b726d8c-2358-5ac1-96df-4dad7c9cee3d', 'Three Fingers-Goat Flats-Saddle Lake Trail, WA: the top is reached over a glacier, rock and ladders'),
   ('9c6845e4-5774-567e-93dc-16a5f7473de7', 'White Chuck Mountain Trail, WA: the way to a rock scramble, with no trail to the top'),
-  ('81ead912-e140-5806-81bd-f96ae12c7fac', 'Mount Pugh Trail, WA: the upper part is an exposed rock scramble, often with snow')
+  ('81ead912-e140-5806-81bd-f96ae12c7fac', 'Mount Pugh Trail, WA: the upper part is an exposed rock scramble, often with snow'),
+  ('52672ce8-dc46-58a5-b650-da119a547376', 'Nankoweap Trail, AZ: unmaintained, exposed ledges; the hardest trail in the Grand Canyon'),
+  ('5f9e164b-2c8c-50a0-b43e-af16870dd80f', 'Olomana Trail, HI: knife-edge ridge with ropes; rescues and deaths'),
+  ('78a78887-e5bc-5f66-822c-152ef5c02b84', 'Route up Mount Wilson, NV: off-trail rock scramble'),
+  ('601eb2c1-fc44-5a50-a207-30090c681a8a', 'Castleton Tower Trail, UT: the way to a rock climb'),
+  ('86ef5ec0-1d2c-5ece-8820-3f61effbab08', 'Depot Creek Trail, WA: unmaintained climbers'' way to Mount Redoubt'),
+  ('1454622d-acf3-5862-8f18-c3bdbf3b87db', 'Kaleetan Peak Trail, WA: ends in an exposed rock scramble'),
+  ('eebc2f69-a35d-5aeb-b6c6-c34863bb2bbb', 'Tinkham Peak east boot trail, WA: climbers'' boot path to a scramble'),
+  ('1a06e00b-daa6-515d-9bb5-1c8a6d8f4113', 'South-Middle Saddle Trail, WY: the way to Teton climbs, often on snow'),
+  ('188ea086-2217-5ca4-9b74-b8917b694cc6', 'Lake of the Crags Trail, WY: steep unmaintained climbers'' path'),
+  ('23a6934d-427b-539f-9a6e-0967fcc96b74', 'Wetterhorn Peak Trail #256, CO: the top is an exposed rock scramble'),
+  ('17ce40d6-d327-5787-bdd3-20c839442034', 'North Longs Peak Trail, CO: leads to the same Longs Peak scramble'),
+  ('95906993-2d60-5b45-a988-24260c1dcd2b', 'Prospect Park Parade Ground, NY: sports fields, not a hike')
 on conflict (trail_id) do nothing;
 
 create index if not exists notable_places_point_gix on apex_private.notable_places using gist (point);
 create index if not exists notable_places_name_trgm on apex_private.notable_places using gin (lower(name) gin_trgm_ops);
 create index if not exists feature_points_point_gix on apex_private.feature_points using gist (point);
 create index if not exists graded_lines_line_gix on apex_private.graded_lines using gist (line);
+-- For text in thousands of names, which search_trails only looks for at the
+-- start of a name or town.
+create index if not exists trails_catalog_name_prefix on public.trails (lower(name) text_pattern_ops) where source = 'catalog';
+create index if not exists trails_catalog_region_prefix on public.trails (lower(region) text_pattern_ops) where source = 'catalog';
 -- Reading every trail takes about a second on the live server, so a search by
 -- state needs its own index.
 create index if not exists trails_catalog_state_idx on public.trails (state) where source = 'catalog';
@@ -468,6 +484,8 @@ stable
 security definer
 set search_path = public, extensions
 set jit = off
+-- Sorting a few thousand trails spills to disk with the default 2 MB.
+set work_mem = '16MB'
 as $$
   select a.*
   from apex_private.trails_around(
@@ -499,14 +517,18 @@ set search_path = public, extensions
 set plan_cache_mode = force_custom_plan
 set jit = off
 set enable_seqscan = off
+-- Sorting a few thousand names spills to disk with the default 2 MB.
+set work_mem = '16MB'
 as $$
 declare
   term text := lower(left(btrim(coalesce($1, '')), 60));
   -- What LIKE treats as a wildcard is plain text here.
   pattern text := regexp_replace(term, '([\\%_])', '\\\1', 'g');
+  -- Longest first, but a word most names have ("trail" is in two of three)
+  -- goes last: the first word is the one the indexes narrow by.
   words text[] := array(
     select '%' || w || '%' from unnest(regexp_split_to_array(pattern, '[\s,]+')) w
-    where w <> '' order by length(w) desc
+    where w <> '' order by w in ('trail', 'trails', 'trailhead'), w in ('path', 'loop', 'hike'), length(w) desc
   );
   -- The same with "mt" and "mtn" spelled out, for the names. A region is
   -- compared as it is written, because its MT is Montana.
@@ -514,7 +536,7 @@ declare
   full_pattern text := apex_private.spell_mount(pattern);
   full_words text[] := array(
     select '%' || w || '%' from unnest(regexp_split_to_array(full_pattern, '[\s,]+')) w
-    where w <> '' order by length(w) desc
+    where w <> '' order by w in ('trail', 'trails', 'trailhead'), w in ('path', 'loop', 'hike'), length(w) desc
   );
   -- Spelling out every name takes time, and only these words need it.
   mounts boolean := full_pattern ~ '\y(mount|mountain)\y';
@@ -528,8 +550,31 @@ declare
   here geography := case
     when near_lon between -180 and 180 and near_lat between -90 and 90
     then st_setsrid(st_makepoint(near_lon, near_lat), 4326)::geography end;
+  want integer := least(greatest(coalesce(lim, 30), 1), 50);
+  -- The same spellings, at the start of a name.
+  starts text[] := array(select substr(p, 2) from unnest(apex_private.spellings(full_pattern)) p);
+  -- How many names have the text, counting no further than common needs.
+  found integer;
+  -- Names that only resemble the text, for a typo. Common words ("lake trail")
+  -- resemble most names, and sorting those takes seconds, so they are only
+  -- looked for when the text itself is in fewer names than a page holds.
+  fuzzy boolean;
+  -- Three letters or "trail", in thousands of names: sorting them all takes
+  -- over a second, so only names and towns that start with it are looked at.
+  -- A longer word ("creek") is looked for anywhere: a nearby Bear Creek
+  -- matters more than the time.
+  common boolean;
 begin
   if length(term) < 3 then return; end if;
+  found := (
+    select count(*) from (
+      select 1 from public.trails t
+      where t.source = 'catalog' and lower(t.name) like any (apex_private.spellings(full_pattern))
+      limit 3000
+    ) c
+  );
+  fuzzy := length(term) >= 4 and found < want;
+  common := found >= 3000 and (length(term) <= 3 or term in ('trail', 'trails'));
   return query
   select x.id, x.name, x.region, x.tag, x.well_known, st_x(x.start), st_y(x.start), x.away
   from (
@@ -545,18 +590,22 @@ begin
     left join apex_private.trail_search s on s.trail_id = t.id
     where t.source = 'catalog'
       and (
-        lower(t.name) like any (apex_private.spellings(full_pattern))
-        or lower(t.region) like '%' || pattern || '%'
+        -- One spelling at a time: a list would be looked up in the slower index.
+        common and (lower(t.name) like starts[1] or lower(t.name) like starts[2] or lower(t.name) like starts[3]
+          or lower(t.name) like any (starts[4:]) or lower(t.region) like pattern || '%')
+        or not common and lower(t.name) like any (apex_private.spellings(full_pattern))
+        or not common and lower(t.region) like '%' || pattern || '%'
         -- Every word, each in the name or the town. The longest one is checked
         -- by itself first because the indexes can answer that.
         or (
-          cardinality(words) > 1
+          not common
+          and cardinality(words) > 1
           and (lower(t.name) like any (longest) or lower(t.region) like full_words[1])
           and (lower(t.name || ' ' || t.region) like all (words)
             or mounts and apex_private.spell_mount(t.name) || ' ' || lower(t.region) like all (full_words))
         )
-        or (length(term) >= 4 and lower(t.name) % term)
-        or (length(term) >= 4 and full_term <> term and lower(t.name) % full_term)
+        or (fuzzy and lower(t.name) % term)
+        or (fuzzy and full_term <> term and lower(t.name) % full_term)
       )
       and (want_state is null
         or t.state = want_state
@@ -578,7 +627,7 @@ begin
     case when not x.every_word then similarity(x.full_name, full_term) end desc nulls last,
     x.score - coalesce(x.away, 0) / 96561 desc,
     x.name, x.id
-  limit least(greatest(coalesce(lim, 30), 1), 50);
+  limit want;
 end;
 $$;
 
