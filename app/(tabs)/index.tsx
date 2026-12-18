@@ -17,7 +17,7 @@ import { useMyFollowing } from '@/hooks/useFollows';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { WeekHero } from '@/components/home/WeekHero';
-import { HomeSearchBar } from '@/components/search/HomeSearchBar';
+import { HomeSearchBar, HomeSearchButton } from '@/components/search/HomeSearchBar';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Avatar } from '@/components/social/Avatar';
@@ -53,7 +53,7 @@ function CaughtUp({ end = false }: { end?: boolean }) {
   );
 }
 
-function Header() {
+function Header({ search = false }: { search?: boolean }) {
   const c = useColors();
   const router = useRouter();
   const unread = useUnreadCount();
@@ -61,12 +61,13 @@ function Header() {
   return (
     <View className="flex-row items-center px-4">
       <Wordmark />
+      {search ? <HomeSearchButton /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={unread > 0 ? `Notifications, ${unread} new` : 'Notifications'}
         onPress={() => router.push('/notifications')}
         hitSlop={8}
-        className="ml-auto items-center justify-center active:opacity-70"
+        className={`${search ? '' : 'ml-auto '}items-center justify-center active:opacity-70`}
         style={{ minHeight: 48, minWidth: 48 }}
       >
         <SymbolIcon name="bell" fallback={Bell} size={21} color={c.fg2} />
@@ -241,6 +242,13 @@ function Feed() {
               />
             )}
           </Animated.View>
+          {/* The game and nearby trails sit after the first hike, so a friend's post shows on opening. */}
+          {index === 0 ? (
+            <>
+              <TrailWordsCard />
+              <NearbyTrails />
+            </>
+          ) : null}
           {index === Math.min(2, items.length - 1) ? <TastePicks /> : null}
         </View>
       )}
@@ -248,12 +256,15 @@ function Feed() {
       ListHeaderComponent={
         <View>
           <HeaderContours scrollY={scrollY} />
-          <Header />
-          <HomeSearchBar />
+          <Header search />
           <WeekHero tourTarget />
           <StartHikeCard />
-          <TrailWordsCard />
-          <NearbyTrails />
+          {items.length === 0 ? (
+            <>
+              <TrailWordsCard />
+              <NearbyTrails />
+            </>
+          ) : null}
           <View className="px-4">
             <NotificationAsk />
           </View>
@@ -296,8 +307,9 @@ function HeaderContours({ scrollY }: { scrollY: SharedValue<number> }) {
 }
 
 /**
- * Home: search, this week, Start a hike, your top trails, then friends' ranked hikes
- * (signed in) or trails near you and a sign-in strip (signed out).
+ * Home, signed in: a search button, this week, Start a hike, then friends' ranked hikes,
+ * with the game and nearby trails after the first. Signed out: the search bar, this
+ * week, Start a hike, the game, trails near you and a sign-in strip.
  */
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();

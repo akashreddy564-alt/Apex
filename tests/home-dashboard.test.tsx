@@ -829,8 +829,19 @@ describe('the search bar on Home', () => {
   const signIn = () =>
     Object.assign(mockProfile, { session: { user: { id: 'me' } }, profile: { id: 'me', display_name: 'Sam', avatar_path: null } });
 
-  it.each([['signed out', () => {}], ['signed in', signIn]])('%s: one button under the header, and no magnifier', async (_, start) => {
-    start();
+  it('signed in: a magnifier in the header, before the bell, and no bar, so the feed sits higher', async () => {
+    signIn();
+    await home();
+    const button = pressable(tree, LABEL);
+    expect(button.props.accessibilityRole).toBe('button');
+    expect(button.props.className).toContain('ml-auto');
+    expect(pressable(tree, 'Notifications').props.className).not.toContain('ml-auto');
+    const labels = tree.root.findAll((n) => typeof n.props.accessibilityLabel === 'string').map((n) => n.props.accessibilityLabel);
+    expect(labels.indexOf(LABEL)).toBeLessThan(labels.indexOf('Notifications'));
+    expect(text(tree).indexOf(LABEL)).toBe(-1);
+  });
+
+  it('signed out: one button under the header, and no magnifier', async () => {
     await home();
     expect(pressable(tree, LABEL).props.accessibilityRole).toBe('button');
     expect(pressable(tree, 'Search trails')).toBeUndefined();

@@ -57,10 +57,12 @@ begin
   values (auth.uid(), day, secs)
   on conflict (user_id, puzzle_date) do nothing;
 
+  -- Nobody finds eight words in under 20 seconds: a faster time is a made-up
+  -- call to this function, and is left out so it can't drag the average down.
   select case when count(*) >= 2 then round(avg(least(f.seconds, 1800)))::integer end
   into average
   from public.switchback_finishes f
-  where f.puzzle_date = day;
+  where f.puzzle_date = day and f.seconds >= 20;
   return average;
 end;
 $$;
