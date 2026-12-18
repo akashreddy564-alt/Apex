@@ -51,7 +51,7 @@ describe('describeResult', () => {
   const hit = { id: 'a', name: 'A', region: '', tag: null, wellKnown: false, point: null, awayM: null };
   const denver = { id: 'd', name: 'Denver', label: 'Denver, CO', kind: 'town', state: 'CO', point: null, languages: 0 } as const;
   const base: SearchResult = {
-    status: 'ready', place: null, nearMe: false, also: [], suggestions: [],
+    status: 'ready', place: null, nearMe: false, also: [], suggestions: [], preview: null,
     yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
   };
   const view = (over: Partial<SearchResult>, text = 'Denver') => describeResult(text, { ...base, ...over });

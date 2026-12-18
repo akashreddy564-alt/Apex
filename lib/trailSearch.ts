@@ -52,6 +52,8 @@ export interface SearchResult {
   also: SearchPlace[];
   /** Places whose name starts with the text. */
   suggestions: SearchPlace[];
+  /** While a place is half typed ("Denv"): the best few trails of the first suggestion, so trails show before the name is done. */
+  preview: { place: SearchPlace; trails: TrailHit[] } | null;
   /** Trails the hiker, or someone they follow, added. */
   yours: Trail[];
   /** The trail with exactly the typed name. */
@@ -74,6 +76,8 @@ export interface SearchOptions {
   /** Chips. Each one set here wins over the typed word. */
   filters?: Filters;
   inTown?: boolean;
+  /** A distance chip, in metres. Wins over a distance in the text; In town wins over it. */
+  withinM?: number | null;
   signal?: AbortSignal;
 }
 
@@ -88,9 +92,10 @@ const YOURS_MAX = 8;
 const SAVED_MAX = 20;
 
 const EMPTY: SearchResult = {
-  status: 'ready', place: null, nearMe: false, also: [], suggestions: [],
+  status: 'ready', place: null, nearMe: false, also: [], suggestions: [], preview: null,
   yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
 };
+const PREVIEW_MAX = 3;
 
 // --- Calls ------------------------------------------------------------------
 
@@ -340,7 +345,8 @@ const savedIn = (parsed: ParsedSearch, trails: Trail[]) =>
 
 // --- The search -------------------------------------------------------------
 
-const radiusOf = (asked: number | null | undefined, options: SearchOptions) => (options.inTown ? IN_TOWN_M : (asked ?? null));
+const radiusOf = (asked: number | null | undefined, options: SearchOptions) =>
+  options.inTown ? IN_TOWN_M : (options.withinM ?? asked ?? null);
 
 /** The sections of a result, each trail in one of them. */
 function sections(
@@ -352,6 +358,22 @@ function sections(
   );
   const kept = new Set(placed.yours.map((hit) => hit.id));
   return { ...placed, yours: yours.filter((trail) => kept.has(trail.id)) };
+}
+
+/**
+ * The well-known trails of the place most likely meant, while it is still
+ * being typed. Nothing when the place has none, or the call fails: the
+ * place rows are still there to tap.
+ */
+async function previewOf(place: SearchPlace | undefined, options: SearchOptions): Promise<SearchResult['preview']> {
+  if (!place) return null;
+  const where: Area | null =
+    place.kind === 'state' ? { point: null, state: place.state } : place.point ? { point: place.point, state: null } : null;
+  if (!where) return null;
+  const { hits, state } = await trailsIn(where, MAX_RADIUS_M, true, {}, AREA_LIMIT, options.signal);
+  if (state !== 'ok') return null;
+  const trails = pickKnown(dedupeHits(hits), where.point ? null : MAX_RADIUS_M).slice(0, PREVIEW_MAX);
+  return trails.length > 0 ? { place, trails } : null;
 }
 
 /** "Lake Trail" may be a name: trails with exactly that name. "lakes near me" and "trails" are not. */
@@ -431,7 +453,11 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   const filters = { ...request?.filters, ...options.filters };
   const where: Area | null =
     place?.kind === 'state' ? { point: null, state: place.state } : place?.point ? { point: place.point, state: null } : null;
-  const area = where ? await lookUpArea(place, where, radiusM, filters, options) : null;
+  // A place half typed: its best trails come along with its row.
+  const [area, preview] = await Promise.all([
+    where ? lookUpArea(place, where, radiusM, filters, options) : null,
+    place || picked ? null : previewOf(suggestions[0], options),
+  ]);
 
   // "waterfalls near Denver" was answered by the place; trail names are no help there.
   // "Denver" and "Chicago Lakes" may be names too, so trails of that name stay, but not
@@ -457,7 +483,7 @@ async function searchPlaceAndNames(parsed: ParsedSearch, options: SearchOptions)
   const byName = { best: farFetched ? null : best, hits: farFetched && best ? [best, ...others] : others };
   return {
     ...sections(yoursIn(parsed, trails), byName, area, radiusM),
-    status, place, nearMe: false, also, suggestions, notes,
+    status, place, nearMe: false, also, suggestions, preview, notes,
     asked: request?.filters ?? {},
     areaDown: area?.down ?? false,
   };

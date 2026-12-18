@@ -13,7 +13,7 @@ const TYPING_WAIT_MS = 250;
 const MINUTE_MS = 60_000;
 
 const FAILED: SearchResult = {
-  status: 'failed', place: null, nearMe: false, also: [], suggestions: [],
+  status: 'failed', place: null, nearMe: false, also: [], suggestions: [], preview: null,
   yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
 };
 
@@ -23,6 +23,8 @@ interface Options {
   /** From the chips. A key that is there but undefined clears the typed word. */
   filters?: Filters;
   inTown?: boolean;
+  /** A distance chip, in metres. */
+  withinM?: number | null;
   /** Where the hiker is; undefined while that is still being checked. */
   near: [number, number] | null | undefined;
   /** The text was tapped or submitted, so there is no typing to wait for. */
@@ -40,11 +42,11 @@ const filterKey = (filters: Filters | undefined, name: keyof Filters) =>
  */
 export function useTrailSearch(
   text: string,
-  { picked, filters, inTown = false, near, now = false }: Options,
+  { picked, filters, inTown = false, withinM = null, near, now = false }: Options,
 ): { result: SearchResult | null; loading: boolean; retry: () => void } {
   const typed = text.trim();
   const ready = useTrailsReady();
-  const wanted = useMemo(() => ({ typed, picked, filters, inTown }), [typed, picked, filters, inTown]);
+  const wanted = useMemo(() => ({ typed, picked, filters, inTown, withinM }), [typed, picked, filters, inTown, withinM]);
   // Text, place and chips move together, so no search mixes an old text with new chips.
   const [asked, setAsked] = useState(now ? wanted : null);
   useEffect(() => {
@@ -61,7 +63,7 @@ export function useTrailSearch(
       queryKey: [
         'trailSearch', 'text', asked?.typed, asked?.picked?.id ?? null,
         filterKey(asked?.filters, 'feature'), filterKey(asked?.filters, 'effort'), filterKey(asked?.filters, 'shape'),
-        asked?.inTown, near,
+        asked?.inTown, asked?.withinM, near,
       ],
       queryFn: async ({ signal }) => {
         const { typed: words, ...options } = asked!;

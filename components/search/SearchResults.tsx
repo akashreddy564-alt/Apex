@@ -6,7 +6,7 @@ import { ResultSections } from '@/components/search/ResultSections';
 import type { Here } from '@/hooks/useHere';
 import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useTrailSearch } from '@/hooks/useTrailSearch';
-import { carryChips, chipFilters, NO_CHIPS, toggleChip, type Chips } from '@/lib/searchChips';
+import { carryChips, chipFilters, chipRadiusM, NO_CHIPS, toggleChip, type Chips } from '@/lib/searchChips';
 import { describeResult } from '@/lib/searchLabels';
 import { say } from '@/lib/say';
 import type { SearchPlace } from '@/lib/searchPlaces';
@@ -69,8 +69,9 @@ interface SearchResultsProps {
 export function SearchResults({ search, filters, here, opener, onSearch }: SearchResultsProps) {
   const { text, picked, chips, now } = search;
   const remember = useRecentSearches((s) => s.add);
+  const inTown = chips.within === 5;
   const { result, loading, retry } = useTrailSearch(text, {
-    picked, filters, inTown: chips.inTown, now,
+    picked, filters, inTown, withinM: inTown ? null : chipRadiusM(chips), now,
     near: here.near ?? (here.checking ? undefined : null),
   });
 

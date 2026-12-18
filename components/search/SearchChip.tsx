@@ -1,5 +1,5 @@
 import { MapPin } from 'lucide-react-native';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 
 import { ContourLoader, PressScale, haptics } from '@/components/motion';
 import { useColors } from '@/hooks/useColors';
@@ -58,7 +58,18 @@ export function SearchChip({ label, on, pin, busy = false, onPress }: SearchChip
   );
 }
 
-/** Chips side by side, on a second line when the text is large. */
+/** Chips on one line that scrolls sideways, like a trail app's filter row. */
 export function ChipRow({ children }: { children: React.ReactNode }) {
-  return <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 8, paddingTop: 10 }}>{children}</View>;
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      // Out to the screen's edges, so a chip cut off at the side says there are more.
+      style={{ marginHorizontal: -14, paddingTop: 10 }}
+      contentContainerStyle={{ columnGap: 8, paddingHorizontal: 14 }}
+    >
+      {children}
+    </ScrollView>
+  );
 }

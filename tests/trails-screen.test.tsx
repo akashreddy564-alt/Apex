@@ -28,6 +28,8 @@ jest.mock('expo-router', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('@/lib/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
+// The results map is a web page in a native view; without a Mapbox token it isn't offered anyway.
+jest.mock('@/components/flyover/FlyoverView', () => ({ FlyoverView: () => null }));
 
 // As iOS answers: one question, and after "Don't Allow" it can't be asked again.
 const NOT_ASKED = { status: 'undetermined', granted: false, canAskAgain: true };
@@ -67,7 +69,7 @@ import { useTrailCache } from '@/stores/trailCache';
 
 const HERE: [number, number] = [-104.98765, 39.71234];
 const EMPTY: SearchResult = {
-  status: 'ready', place: null, nearMe: false, also: [], suggestions: [],
+  status: 'ready', place: null, nearMe: false, also: [], suggestions: [], preview: null,
   yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
 };
 const result = (over: Partial<SearchResult> = {}): SearchResult => ({ ...EMPTY, ...over });
@@ -571,6 +573,49 @@ describe('chips', () => {
     expect([selected('Waterfalls'), selected('Summits')]).toEqual([false, true]);
     await press('In town');
     expect(lastRun()[1].inTown).toBe(true);
+    // One distance at a time, sent in metres.
+    await press('25 mi');
+    expect(lastRun()[1].inTown).toBe(false);
+    expect(lastRun()[1].withinM).toBe(40234);
+    expect([selected('In town'), selected('25 mi')]).toEqual([false, true]);
+  });
+
+  it('the new filter chips send their filters', async () => {
+    mockRun.mockResolvedValue(result({ place: AMES, more: [hit('a')] }));
+    await open();
+    await search('Ames');
+    await press('Lakes');
+    expect(lastRun()[1].filters).toEqual({ feature: 'lake' });
+    await press('Harder');
+    expect(lastRun()[1].filters).toEqual({ feature: 'lake', effort: 'harder' });
+    await press('Loop');
+    expect(lastRun()[1].filters).toEqual({ feature: 'lake', effort: 'harder', shape: 'loop' });
+  });
+
+  it('Closest puts every trail in one list, nearest first', async () => {
+    mockRun.mockResolvedValue(result({
+      place: AMES,
+      known: [hit('k', { name: 'Far Known', awayM: 30_000, wellKnown: true })],
+      more: [hit('m', { name: 'Near Other', awayM: 2_000 })],
+    }));
+    await open();
+    await search('Ames');
+    await press('Closest');
+    expect(all()).toContain('Closest to Ames, IA');
+    expect(all()).not.toContain('Well known nearby');
+    expect(at('Near Other')).toBeLessThan(at('Far Known'));
+  });
+
+  it('a half-typed place shows its top trails under its row', async () => {
+    mockRun.mockResolvedValue(result({
+      suggestions: [DENVER],
+      preview: { place: DENVER, trails: [hit('mm', { name: 'Mount Morrison Trail', wellKnown: true })] },
+    }));
+    await open();
+    await search('Denv');
+    expect(at('Top trails near Denver, CO')).toBeGreaterThan(at('Denver, CO'));
+    expect(at('Mount Morrison Trail')).toBeGreaterThan(at('Top trails near Denver, CO'));
+    expect(all()).not.toContain('No trails match');
   });
 
   it('a chip’s empty note is right under the chips, above trails of that name', async () => {
@@ -580,8 +625,8 @@ describe('chips', () => {
     await open();
     await search('Ames');
     await press('Waterfalls');
-    expect(at('No waterfall trails within 60 miles.')).toBe(at('In town') + 1);
-    expect(at('Ames Loop')).toBeGreaterThan(at('In town') + 1);
+    expect(at('No waterfall trails within 60 miles.')).toBe(at('25 mi') + 1);
+    expect(at('Ames Loop')).toBeGreaterThan(at('25 mi') + 1);
   });
 
   it('cleared, the note goes back below a trail of that name', async () => {
@@ -885,7 +930,8 @@ it('every button is at least 44 points tall', async () => {
   for (const label of ['Near me', 'Waterfalls near me', 'Denver', 'Remove Denver', 'Clear recent searches']) expect(tall(label)).toBe(true);
   await search('Denver');
   for (const label of ['Summits', 'Denver, NC', 'Trail m1, Morrison, CO, 14 mi away', 'Clear search']) expect(tall(label)).toBe(true);
-  expect(tree.root.findAllByType(ScrollView)).toHaveLength(1);
+  // One list scrolls up and down; the chip row only scrolls sideways.
+  expect(tree.root.findAllByType(ScrollView).filter((view) => !view.props.horizontal)).toHaveLength(1);
 });
 /** The touch area is the button's own view, so its own height counts, not that of something inside. */
 function tall(label: string): boolean {
