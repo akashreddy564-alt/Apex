@@ -166,9 +166,16 @@ export function resultsMapHtml(
       dot.style.cssText = 'width:14px;height:14px;border-radius:50%;background:' + K.center + ';border:3px solid #fff;box-shadow:0 0 0 2px ' + K.center + '55';
       new mapboxgl.Marker({ element: dot }).setLngLat(C.center).addTo(map);
     }
-    map.on('click', 'pins', function (e) {
-      var f = e.features && e.features[0];
-      if (f) show(C.pins[f.properties.i]);
+    // The dots are small, so a tap anywhere near one counts: a 44 pt box.
+    map.on('click', function (e) {
+      var p = e.point;
+      var found = map.queryRenderedFeatures([[p.x - 22, p.y - 22], [p.x + 22, p.y + 22]], { layers: ['pins'] });
+      if (!found.length) return;
+      found.sort(function (a, b) {
+        var pa = map.project(a.geometry.coordinates), pb = map.project(b.geometry.coordinates);
+        return Math.hypot(pa.x - p.x, pa.y - p.y) - Math.hypot(pb.x - p.x, pb.y - p.y);
+      });
+      show(C.pins[found[0].properties.i]);
     });
     map.on('mouseenter', 'pins', function () { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'pins', function () { map.getCanvas().style.cursor = ''; });

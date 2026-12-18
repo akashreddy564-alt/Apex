@@ -3,20 +3,22 @@ import { WebView } from 'react-native-webview';
 export interface FlyoverViewProps {
   html: string;
   onMessage: (data: string) => void;
+  /** What shows before the page draws. The flyover is dark. */
+  background?: string;
 }
 
 /**
  * The flyover page in a WebView. The base URL gives the page an https origin,
  * so a Mapbox token restricted to URLs can allow it (docs/security.md).
  */
-export function FlyoverView({ html, onMessage }: FlyoverViewProps) {
+export function FlyoverView({ html, onMessage, background = '#09090B' }: FlyoverViewProps) {
   return (
     <WebView
       source={{ html, baseUrl: 'https://flyover.apex.app/' }}
       originWhitelist={['*']}
       onMessage={(event) => onMessage(event.nativeEvent.data)}
-      style={{ flex: 1, backgroundColor: '#09090B' }}
-      containerStyle={{ backgroundColor: '#09090B' }}
+      style={{ flex: 1, backgroundColor: background }}
+      containerStyle={{ backgroundColor: background }}
       scrollEnabled={false}
       bounces={false}
       overScrollMode="never"

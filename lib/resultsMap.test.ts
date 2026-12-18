@@ -10,6 +10,11 @@ const hit = (id: string, point: [number, number] | null, name = `Trail ${id}`): 
 const colors: MapColors = { known: '#94552A', other: '#5A6B7A', center: '#2F6FB0', bg: '#F3F0E8', card: '#fff', text: '#111', muted: '#666' };
 
 describe('results map', () => {
+  it('opens the nearest pin to a tap anywhere within 22 points of it', () => {
+    const html = resultsMapHtml('pk.x', mapPins([hit('a', [-105.2, 39.6])]), null, colors, false);
+    assert.match(html, /queryRenderedFeatures\(\[\[p\.x - 22, p\.y - 22\], \[p\.x \+ 22, p\.y \+ 22\]\]/);
+    assert.doesNotMatch(html, /map\.on\('click', 'pins'/);
+  });
   it('pins each trail with a point once, in the order given', () => {
     const pins = mapPins([hit('a', [-105.2, 39.6]), hit('b', null), hit('a', [-105.2, 39.6]), hit('c', [-105.1, 39.7])]);
     assert.deepEqual(pins.map((p) => p.id), ['a', 'c']);

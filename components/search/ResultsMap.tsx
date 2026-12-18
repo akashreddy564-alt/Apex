@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { FlyoverView } from '@/components/flyover/FlyoverView';
@@ -29,6 +29,7 @@ export function ResultsMap({ trails, center, onOpen }: ResultsMapProps) {
   const c = useColors();
   const dark = useResolvedAppearance() === 'dark';
   const [failed, setFailed] = useState(false);
+  const [ready, setReady] = useState(false);
   const pins = useMemo(() => mapPins(trails), [trails]);
   const html = useMemo(
     () =>
@@ -44,6 +45,9 @@ export function ResultsMap({ trails, center, onOpen }: ResultsMapProps) {
     [pins, center?.[0], center?.[1], dark],
   );
 
+  // A new list loads a new page.
+  useEffect(() => setReady(false), [html]);
+
   if (!MAPBOX_TOKEN) return null;
   return (
     <View
@@ -56,14 +60,24 @@ export function ResultsMap({ trails, center, onOpen }: ResultsMapProps) {
           </Text>
         </View>
       ) : (
-        <FlyoverView
-          html={html}
-          onMessage={(data) => {
-            const msg = readMapMessage(data);
-            if (msg?.type === 'open') onOpen(msg.id);
-            if (msg?.type === 'error') setFailed(true);
-          }}
-        />
+        <>
+          <FlyoverView
+            html={html}
+            background={c.surface}
+            onMessage={(data) => {
+              const msg = readMapMessage(data);
+              if (msg?.type === 'open') onOpen(msg.id);
+              if (msg?.type === 'ready') setReady(true);
+              if (msg?.type === 'error') setFailed(true);
+            }}
+          />
+          {ready ? null : (
+            // The map's code and tiles can take a few seconds on a slow connection.
+            <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 }}>Loading map…</Text>
+            </View>
+          )}
+        </>
       )}
     </View>
   );
