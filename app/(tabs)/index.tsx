@@ -63,7 +63,7 @@ function Header() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Search trails"
-        onPress={() => router.push({ pathname: '/trails', params: { focus: 'search' } })}
+        onPress={() => router.push('/trails')}
         hitSlop={8}
         className="ml-auto items-center justify-center active:opacity-70"
         style={{ minHeight: 48, minWidth: 48 }}

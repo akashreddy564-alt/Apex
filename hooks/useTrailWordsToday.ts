@@ -20,12 +20,14 @@ export function useTrailWordsToday() {
   });
   const results = rankBySeconds(query.data ?? []);
   const share = useCallback(
-    async (seconds: number) => {
+    async (seconds: number, streak?: number) => {
       if (!uid) throw new Error('Sign in to share to your feed.');
-      await shareTrailWords(uid, day, seconds);
+      await shareTrailWords(uid, day, seconds, streak);
+      void client.invalidateQueries({ queryKey: ['gamePosts'] });
       await client.invalidateQueries({ queryKey: key(day, uid) });
     },
     [client, day, uid],
   );
   return { day, signedIn: uid !== null, results, shared: results.some((row) => row.isMe), share, loading: query.isPending };
 }
+

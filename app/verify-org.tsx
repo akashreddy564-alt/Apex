@@ -243,7 +243,6 @@ function VerifyFlow() {
         placeholder={kind === 'school' ? 'University of Washington' : 'Company name'}
         accessibilityLabel={kind === 'school' ? 'School name' : 'Company name'}
         maxLength={ORG_NAME_MAX}
-        autoFocus
         returnKeyType="done"
         onSubmitEditing={() => (ready ? void create() : undefined)}
       />

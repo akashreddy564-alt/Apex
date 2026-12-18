@@ -103,7 +103,8 @@ export function mapFeedPost(row: Record<string, unknown>): FeedPost | null {
     isPast: row.is_past === true,
     batchCount: Math.max(1, num(row.batch_count) ?? 1),
     batchTrailNames: strings(row.batch_trail_names),
-    durationSeconds: num(row.duration_seconds),
+    // 0 means the hiker left the time out: show none rather than "0m".
+    durationSeconds: num(row.duration_seconds) || null,
     distanceKm: num(row.distance_km),
     elevationGainM: num(row.elevation_gain_m),
     notes: typeof row.notes === 'string' && row.notes.trim() ? row.notes.trim() : null,
