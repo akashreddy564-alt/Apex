@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <LegalPage
       intro="Apex records your hikes so you can rank them and share them with friends. This page says what we keep, who can see it, and how to take it back."
       title="Privacy Policy"
-      updated="December 12, 2026"
+      updated="December 17, 2026"
     >
       <Section title="What Apex keeps">
         <ul>
@@ -106,8 +106,12 @@ export default function PrivacyPage() {
           <li>Apple and Google: sign-in, if you choose to use them.</li>
           <li>Resend: sending sign-in and verification emails.</li>
           <li>
-            Mapbox: maps, the 3D flyover and place search. To draw a map of a route, Apex sends Mapbox the
-            route’s line, without your name. For your own hikes, that’s the full route.
+            Mapbox: maps, the 3D flyover and place search. When you search for a place, Apex sends Mapbox
+            what you type and a point so nearby places come first: in trail search, your rough area, to
+            about a kilometer, if you’ve allowed location; when you name where a hike was, that hike’s
+            starting point. A map of search results loads the map for the area it shows. To draw a map of a
+            route, Apex sends Mapbox the route’s line, without your name. For your own hikes, that’s the full
+            route.
           </li>
           <li>
             Open-Meteo: weather. Apex sends the rough area of a trail or of your last hike, to about a
