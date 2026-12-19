@@ -242,13 +242,6 @@ function Feed() {
               />
             )}
           </Animated.View>
-          {/* The game and nearby trails sit after the first hike, so a friend's post shows on opening. */}
-          {index === 0 ? (
-            <>
-              <TrailWordsCard />
-              <NearbyTrails />
-            </>
-          ) : null}
           {index === Math.min(2, items.length - 1) ? <TastePicks /> : null}
         </View>
       )}
@@ -259,12 +252,8 @@ function Feed() {
           <Header search />
           <WeekHero tourTarget />
           <StartHikeCard />
-          {items.length === 0 ? (
-            <>
-              <TrailWordsCard />
-              <NearbyTrails />
-            </>
-          ) : null}
+          <TrailWordsCard />
+          <NearbyTrails />
           <View className="px-4">
             <NotificationAsk />
           </View>
@@ -307,8 +296,8 @@ function HeaderContours({ scrollY }: { scrollY: SharedValue<number> }) {
 }
 
 /**
- * Home, signed in: a search button, this week, Start a hike, then friends' ranked hikes,
- * with the game and nearby trails after the first. Signed out: the search bar, this
+ * Home, signed in: a search button, this week, Start a hike, the game, trails
+ * near you, then friends' ranked hikes. Signed out: the search bar, this
  * week, Start a hike, the game, trails near you and a sign-in strip.
  */
 export default function HomeScreen() {
