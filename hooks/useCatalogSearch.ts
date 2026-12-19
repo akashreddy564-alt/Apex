@@ -14,7 +14,9 @@ export function useCatalogSearch(text: string): { hits: CatalogHit[]; loading: b
 
   useEffect(() => {
     const q = text.trim();
-    if (q.length < 2) {
+    // Under 3 letters the name index can't help and the server scans every
+    // trail (1.7 s, and timeouts when busy); the bundled list covers 2 letters.
+    if (q.length < 3) {
       setHits([]);
       setLoading(false);
       return;

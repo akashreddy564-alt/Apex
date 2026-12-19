@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter, useScrollToTop } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, CircleCheck, Search } from 'lucide-react-native';
+import { Bell, CircleCheck } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, Pressable, RefreshControl, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import Animated, { useAnimatedScrollHandler, useSharedValue, type SharedValue } from 'react-native-reanimated';
@@ -17,6 +17,7 @@ import { useMyFollowing } from '@/hooks/useFollows';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { WeekHero } from '@/components/home/WeekHero';
+import { HomeSearchBar, HomeSearchButton } from '@/components/search/HomeSearchBar';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Avatar } from '@/components/social/Avatar';
@@ -52,7 +53,7 @@ function CaughtUp({ end = false }: { end?: boolean }) {
   );
 }
 
-function Header() {
+function Header({ search = false }: { search?: boolean }) {
   const c = useColors();
   const router = useRouter();
   const unread = useUnreadCount();
@@ -60,22 +61,13 @@ function Header() {
   return (
     <View className="flex-row items-center px-4">
       <Wordmark />
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Search trails"
-        onPress={() => router.push({ pathname: '/trails', params: { focus: 'search' } })}
-        hitSlop={8}
-        className="ml-auto items-center justify-center active:opacity-70"
-        style={{ minHeight: 48, minWidth: 48 }}
-      >
-        <SymbolIcon name="magnifyingglass" fallback={Search} size={21} color={c.fg2} />
-      </Pressable>
+      {search ? <HomeSearchButton /> : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={unread > 0 ? `Notifications, ${unread} new` : 'Notifications'}
         onPress={() => router.push('/notifications')}
         hitSlop={8}
-        className="ml-1 items-center justify-center active:opacity-70"
+        className={`${search ? '' : 'ml-auto '}items-center justify-center active:opacity-70`}
         style={{ minHeight: 48, minWidth: 48 }}
       >
         <SymbolIcon name="bell" fallback={Bell} size={21} color={c.fg2} />
@@ -257,7 +249,7 @@ function Feed() {
       ListHeaderComponent={
         <View>
           <HeaderContours scrollY={scrollY} />
-          <Header />
+          <Header search />
           <WeekHero tourTarget />
           <StartHikeCard />
           <TrailWordsCard />
@@ -304,8 +296,9 @@ function HeaderContours({ scrollY }: { scrollY: SharedValue<number> }) {
 }
 
 /**
- * Home: this week, Start a hike, your top trails, then friends' ranked hikes
- * (signed in) or trails near you and a sign-in strip (signed out).
+ * Home, signed in: a search button, this week, Start a hike, the game, trails
+ * near you, then friends' ranked hikes. Signed out: the search bar, this
+ * week, Start a hike, the game, trails near you and a sign-in strip.
  */
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -330,6 +323,7 @@ export default function HomeScreen() {
     >
       <HeaderContours scrollY={scrollY} />
       <Header />
+      <HomeSearchBar />
       <WeekHero tourTarget />
       <StartHikeCard />
       <TrailWordsCard />

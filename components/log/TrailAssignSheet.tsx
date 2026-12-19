@@ -25,6 +25,7 @@ import { mapCoverUrl } from '@/lib/trailCover';
 import { fonts, type Palette } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
 import { withAlpha } from '@/theme/color';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 /** Under this the start is "at the trailhead". */
@@ -111,6 +112,7 @@ export function TrailAssignSheet({ visible, suggestions, trails, onPick, onCreat
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <KeyboardDismissRoot>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.66)' }}
@@ -144,6 +146,7 @@ export function TrailAssignSheet({ visible, suggestions, trails, onPick, onCreat
           </ScrollView>
         </Glass>
       </KeyboardAvoidingView>
+      </KeyboardDismissRoot>
     </Modal>
   );
 }

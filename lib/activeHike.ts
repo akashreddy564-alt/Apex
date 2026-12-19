@@ -35,6 +35,11 @@ export interface PersistedHike {
   smoothedAltitude: number | null;
   /** Valley the next climb is measured from. */
   gainBaseline: number | null;
+  /**
+   * Set on resume: the next fix starts a fresh stretch. Ground covered while
+   * paused (a drive, a lift) is not hiked distance or climb.
+   */
+  resumeGap?: boolean;
 }
 
 type Listener = (hike: PersistedHike | null) => void;
@@ -165,7 +170,7 @@ export function resumeHike(): Promise<PersistedHike | null> {
     const current = memory ?? null;
     const next = applyRecordingEvent(current, 'resume', Date.now());
     if (next === current || !next) return current;
-    return commit(next);
+    return commit({ ...next, resumeGap: true });
   });
 }
 
@@ -185,7 +190,18 @@ export function applyFix(hike: PersistedHike, fix: LocationFix): PersistedHike {
   if (hike.pausedAt != null) return hike;
   if (fix.accuracy != null && fix.accuracy > ACCURACY_MAX_M) return hike;
   const last = hike.points[hike.points.length - 1];
-  if (last && last.timestamp === fix.timestamp) return hike;
+  // A batch can repeat or arrive late; a fix older than the line is stale.
+  if (last && fix.timestamp <= last.timestamp) return hike;
+  if (hike.resumeGap) {
+    // First fix after a pause: start the new stretch here, count nothing.
+    return {
+      ...hike,
+      points: [...hike.points, fix],
+      smoothedAltitude: null,
+      gainBaseline: null,
+      resumeGap: false,
+    };
+  }
 
   // Standing still, GPS drifts a few metres each fix. That drift isn't
   // distance: keep the last point until you've really moved off it.

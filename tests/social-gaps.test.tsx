@@ -142,6 +142,7 @@ describe('schools and companies', () => {
     await act(async () => tree.root.find((n) => n.props.label === 'Send code').props.onPress());
     expect(mockOrgActions.sendCode).toHaveBeenCalledWith('maya@uw.edu');
     expect(texts(tree)).toContain('We sent a 6-digit code to maya@uw.edu');
+    expect(texts(tree)).toContain('Check your spam or junk folder');
 
     act(() => input(tree, 'Code from the email').props.onChangeText('111 111'));
     await act(async () => tree.root.find((n) => n.props.label === 'Verify').props.onPress());

@@ -10,13 +10,23 @@ import { cardStyle } from '@/theme/tokens';
 const DATA_CREDITS = [
   {
     name: '© OpenStreetMap contributors',
-    detail: 'Catalog trail lines · Open Database License',
+    detail: 'Trail lines, waterfalls and difficulty grades · Open Database License',
     url: 'https://www.openstreetmap.org/copyright',
   },
   {
     name: 'USGS 3D Elevation Program',
     detail: 'Catalog elevations · public domain, via Open Topo Data',
     url: 'https://www.opentopodata.org/datasets/ned/',
+  },
+  {
+    name: 'USGS Geographic Names Information System',
+    detail: 'Names of summits, lakes and waterfalls · public domain',
+    url: 'https://www.usgs.gov/us-board-on-geographic-names/domestic-names',
+  },
+  {
+    name: 'Wikidata',
+    detail: 'Which places are well known · CC0',
+    url: 'https://www.wikidata.org/wiki/Wikidata:Licensing',
   },
 ] as const;
 

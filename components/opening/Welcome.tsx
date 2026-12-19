@@ -5,7 +5,8 @@ import Svg, { Circle, ClipPath, Defs, G, LinearGradient, Path, Rect, Stop } from
 
 import { PrimaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
-import { displayXL, fonts, tabletColumn } from '@/theme/tokens';
+import { fonts, tabletColumn } from '@/theme/tokens';
+import { openingType } from '@/components/opening/openingType';
 
 import { Goat } from './Goat';
 
@@ -149,18 +150,18 @@ export function Welcome({ onStart }: { onStart: () => void }) {
 
       <View style={[tabletColumn, { flex: 1, paddingHorizontal: 24, paddingBottom: insets.bottom + 16, justifyContent: 'space-between' }]}>
         <View>
-          <Animated.Text entering={fade(500)} style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>
-            WELCOME TO APEX
+          <Animated.Text entering={fade(500)} style={{ ...openingType.eyebrow, color: c.fgMuted }}>
+            Welcome to Apex
           </Animated.Text>
           <Animated.Text
             entering={fade(620)}
             accessibilityRole="header"
             maxFontSizeMultiplier={1.3}
-            style={{ ...displayXL, lineHeight: undefined, color: c.fg, marginTop: 8 }}
+            style={{ ...openingType.title, color: c.fg, marginTop: 6 }}
           >
             Every trail, tracked and ranked.
           </Animated.Text>
-          <Animated.Text entering={fade(740)} maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, lineHeight: 22, marginTop: 10 }}>
+          <Animated.Text entering={fade(740)} maxFontSizeMultiplier={1.8} style={{ ...openingType.body, color: c.fgMuted, marginTop: 10 }}>
             Record your hikes, rank them against each other, and see where the people you follow have been.
           </Animated.Text>
         </View>

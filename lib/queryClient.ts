@@ -10,6 +10,7 @@ import { removeFriend, respondToRequest, sendFriendRequest } from '@/lib/friends
 import { leaveGroup, removeMember } from '@/lib/groups';
 import { blockPerson, markNotificationsRead, sendReport, unblockPerson, type ReportInput } from '@/lib/safety';
 import { supabase } from '@/lib/supabase';
+import { wipeRecentSearches } from '@/stores/recentSearchStore';
 
 const DAY_MS = 86_400_000;
 
@@ -134,7 +135,9 @@ function makeClient(): QueryClient {
       client.cancelQueries();
       client.getMutationCache().clear();
       client.clear();
-      void persister.removeClient();
+      // If the saved copy can't be removed, the empty cache is saved over it.
+      (async () => persister.removeClient())().catch(() => {});
+      wipeRecentSearches();
     }
   });
 
@@ -149,8 +152,8 @@ const persister = createAsyncStoragePersister({
   throttleTime: 1_000,
 });
 
-/** Not worth keeping across launches. */
-const EPHEMERAL = new Set(['peopleSearch', 'unread', 'appMinBuild']);
+/** Not worth keeping across launches. `trailSearch` keys hold the hiker's position, which never goes to disk. */
+const EPHEMERAL = new Set(['peopleSearch', 'unread', 'appMinBuild', 'trailSearch']);
 
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,

@@ -84,7 +84,7 @@ export async function notificationAccess(): Promise<NotificationAccess> {
  * off. Asked once they've logged a first hike, so the first reminder has
  * something real to say.
  */
-async function grantQuietly(): Promise<void> {
+export async function grantQuietly(): Promise<void> {
   if (Platform.OS !== 'ios') return;
   await Notifications.requestPermissionsAsync({
     ios: { allowAlert: true, allowBadge: true, allowSound: true, allowProvisional: true },

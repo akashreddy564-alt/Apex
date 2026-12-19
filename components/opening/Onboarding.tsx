@@ -38,7 +38,8 @@ import { useGoal } from '@/stores/goalStore';
 import { isSupabaseConfigured } from '@/lib/supabase';
 import { useOnboarding } from '@/stores/onboardingStore';
 import { withAlpha } from '@/theme/color';
-import { displayXL, fonts, numericStyle, tabletColumn } from '@/theme/tokens';
+import { fonts, numericStyle, tabletColumn } from '@/theme/tokens';
+import { openingType } from '@/components/opening/openingType';
 
 const HEADER_H = 220;
 
@@ -73,12 +74,12 @@ function Title({ eyebrow, title, body }: { eyebrow: string; title: string; body?
   const c = useColors();
   return (
     <View>
-      <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.4 }}>{eyebrow}</Text>
+      <Text style={{ ...openingType.eyebrow, color: c.fgMuted }}>{eyebrow}</Text>
       {/* Display type grows with the system text size only so far: at the largest sizes it wrapped a word per line. */}
-      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...displayXL, lineHeight: undefined, color: c.fg, marginTop: 10 }}>
+      <Text accessibilityRole="header" maxFontSizeMultiplier={1.3} style={{ ...openingType.title, color: c.fg, marginTop: 6 }}>
         {title}
       </Text>
-      {body ? <Text maxFontSizeMultiplier={1.8} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 16, marginTop: 10 }}>{body}</Text> : null}
+      {body ? <Text maxFontSizeMultiplier={1.8} style={{ ...openingType.body, color: c.fgMuted, marginTop: 10 }}>{body}</Text> : null}
     </View>
   );
 }
@@ -168,7 +169,7 @@ function DistanceStep() {
   const setBand = useOnboarding((s) => s.setBand);
   return (
     <View style={{ gap: 28 }}>
-      <Title eyebrow="ABOUT YOU" title="How far do you usually hike?" body="Apex sizes your first weekly goal from this." />
+      <Title eyebrow="About you" title="How far do you usually hike?" body="Apex sizes your first weekly goal from this." />
       <View style={{ gap: 12 }} accessibilityRole="radiogroup">
         {DISTANCE_BANDS.map((b) => (
           <ChoiceCard key={b.value} label={b.label} hint={b.hint} selected={band === b.value} onPress={() => setBand(b.value as DistanceBand)} />
@@ -189,7 +190,7 @@ function GoalStep({ choice }: { choice: { current: GoalChoice | null } }) {
 
   return (
     <View style={{ gap: 20 }}>
-      <Title eyebrow="WEEKLY GOAL" title="Set a goal for the week" body="A ring on Home fills as you hike. Change it any time." />
+      <Title eyebrow="Weekly goal" title="Set a goal for the week" body="A ring on Home fills as you hike. Change it any time." />
       <Segmented
         options={[
           { value: 'distance', label: 'Distance' },
@@ -203,7 +204,7 @@ function GoalStep({ choice }: { choice: { current: GoalChoice | null } }) {
         }}
       />
       {/* The same dial as the weekly goal screen, so it feels the same both places. */}
-      <GoalDial metric={metric} display={display} onChange={setDisplay} />
+      <GoalDial plain metric={metric} display={display} onChange={setDisplay} />
     </View>
   );
 }
@@ -213,7 +214,7 @@ function InterestsStep() {
   const setInterests = useOnboarding((s) => s.setInterests);
   return (
     <View style={{ gap: 28 }}>
-      <Title eyebrow="WHAT YOU LOVE" title="What do you hike for?" body="Pick any that fit, or skip this." />
+      <Title eyebrow="What you love" title="What do you hike for?" body="Pick any that fit, or skip this." />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
         {INTERESTS.map((item) => (
           <Chip key={item} label={item} selected={interests.includes(item)} onPress={() => setInterests(toggleInterest(interests, item))} />
@@ -236,7 +237,7 @@ async function askForLocation(): Promise<boolean> {
 function LocationStep() {
   return (
     <View style={{ gap: 20 }}>
-      <Title eyebrow="NEAR YOU" title="Find trails around you" />
+      <Title eyebrow="Near you" title="Find trails around you" />
       <GoatSays
         size={132}
         lines={[
@@ -253,7 +254,7 @@ function AccountStep() {
   return (
     <View style={{ gap: 8 }}>
       <Title
-        eyebrow="ACCOUNT"
+        eyebrow="Account"
         title="Save your hikes"
         body="Sign in to back up your hikes and follow the people you hike with. Logging works without it."
       />

@@ -15,6 +15,7 @@ import { ElevationScrubber } from '@/components/craft/ElevationScrubber';
 import { RouteTracer } from '@/components/craft/RouteTracer';
 import { Eyebrow, PressScale, SlideToStart } from '@/components/motion';
 import { TrailConditions } from '@/components/trail/TrailConditions';
+import { TrailInfo } from '@/components/trail/TrailInfo';
 import { TrailTasteLine } from '@/components/home/TastePicks';
 import { TrailRankings } from '@/components/trail/TrailRankings';
 import { TrailStats } from '@/components/trail/TrailStats';
@@ -267,6 +268,8 @@ export default function TrailDetailScreen() {
               </View>
             )}
           </View>
+
+          <TrailInfo trail={trail} />
 
           <TrailTasteLine trailId={trail.id} />
           <TrailRankings trailId={trail.id} />

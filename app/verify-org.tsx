@@ -164,6 +164,9 @@ function VerifyFlow() {
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21, marginTop: 8 }}>
           We sent a 6-digit code to {step.email}. It works for 15 minutes.
         </Text>
+        <Text style={{ color: c.fg, fontFamily: fonts.uiMedium, fontSize: 15, lineHeight: 21, marginTop: 8 }}>
+          Don’t see it? Check your spam or junk folder for an email from Apex.
+        </Text>
         <Field
           value={code}
           onChangeText={(text) => {
@@ -243,7 +246,6 @@ function VerifyFlow() {
         placeholder={kind === 'school' ? 'University of Washington' : 'Company name'}
         accessibilityLabel={kind === 'school' ? 'School name' : 'Company name'}
         maxLength={ORG_NAME_MAX}
-        autoFocus
         returnKeyType="done"
         onSubmitEditing={() => (ready ? void create() : undefined)}
       />

@@ -24,6 +24,7 @@ import { useComparisonStore } from '@/stores/comparisonStore';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 import { cardStyle, fonts } from '@/theme/tokens';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 const DELETE_FILL = '#8F3230';
 const DELETE_TEXT = '#FDE8E8';
@@ -233,6 +234,7 @@ export default function DeleteAccountScreen() {
       </View>
 
       <Modal visible={confirming} transparent animationType="slide" onRequestClose={() => setConfirming(false)}>
+        <KeyboardDismissRoot>
         <Pressable className="flex-1 justify-end bg-black/60" onPress={() => setConfirming(false)}>
           <Pressable
             className="rounded-t-3xl bg-bg px-5 pt-4"
@@ -300,6 +302,7 @@ export default function DeleteAccountScreen() {
             </Pressable>
           </Pressable>
         </Pressable>
+        </KeyboardDismissRoot>
       </Modal>
     </View>
   );

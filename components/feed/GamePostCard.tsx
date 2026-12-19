@@ -1,11 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Heart, MessageCircle, Play } from 'lucide-react-native';
+import { Flame, Heart, MessageCircle, Play } from 'lucide-react-native';
 import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { haptics, PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
-import { DoubleTapLike } from '@/components/feed/PostCard';
+import { DoubleTapLike, TapShield } from '@/components/feed/PostCard';
 import { useColors } from '@/hooks/useColors';
 import { switchbackNumber } from '@/lib/daily/date';
 import { gamePostLine, type GamePost } from '@/lib/gamePostRules';
@@ -103,9 +103,19 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
             {post.seconds != null ? formatTime(post.seconds) : 'Solved'}
           </Text>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>All {WORD_COUNT} words found</Text>
+          {post.streak != null && post.streak >= 2 ? (
+            <View
+              accessibilityLabel={`${post.streak} day streak`}
+              style={{ marginTop: 6, alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: c.streak }}
+            >
+              <Flame size={12} strokeWidth={2.2} color={c.bg} />
+              <Text style={{ color: c.bg, fontSize: 12, ...numericStyle('semibold') }}>{post.streak} day streak</Text>
+            </View>
+          ) : null}
         </View>
       </View>
 
+      <TapShield>
       <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
         <Pressable
           accessibilityRole="button"
@@ -154,6 +164,7 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
           <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Play</Text>
         </PressScale>
       </View>
+      </TapShield>
     </View>
   );
 

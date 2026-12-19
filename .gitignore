@@ -58,3 +58,5 @@ coverage/
 # launchpad: env files hold keys, so they stay out of git (templates stay in)
 .env.*
 !.env.example
+
+__pycache__/
