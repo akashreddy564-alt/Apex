@@ -108,6 +108,13 @@ from (values
   (39, '035 popular trails near you',     to_regprocedure('public.popular_near(double precision, double precision, integer, integer)') is not null),
   (40, '037 spatial_ref_sys read-only',   exists (select 1 from pg_trigger where tgname = 'spatial_ref_sys_block_public_row_writes')
                                            and exists (select 1 from pg_trigger where tgname = 'spatial_ref_sys_block_public_truncate')
-                                           and to_regprocedure('apex_private.block_public_spatial_ref_sys_writes()') is not null)
+                                           and to_regprocedure('apex_private.block_public_spatial_ref_sys_writes()') is not null),
+  (41, '050 smart trail search',          to_regclass('apex_private.trail_search') is not null
+                                           and to_regclass('apex_private.graded_lines') is not null
+                                           and to_regclass('apex_private.not_well_known') is not null
+                                           and to_regprocedure('apex_private.rebuild_trail_search(text)') is not null
+                                           and to_regprocedure('public.find_places(text, double precision, double precision, integer)') is not null
+                                           and to_regprocedure('public.trails_by_place(double precision, double precision, integer, text, boolean, text, text, text, integer)') is not null
+                                           and to_regprocedure('public.search_trails(text, text, double precision, double precision, text, text, text, integer)') is not null)
 ) as checks (n, step, ok)
 order by n;

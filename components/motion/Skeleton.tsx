@@ -13,13 +13,15 @@ import Animated, {
 
 import { useColors } from '@/hooks/useColors';
 
-type Shape = 'row' | 'card' | 'post';
+type Shape = 'row' | 'line' | 'card' | 'post' | 'tiles';
 
 function Block({ w, h, r = 8, color }: { w: number | `${number}%`; h: number; r?: number; color: string }) {
   return <View style={{ width: w, height: h, borderRadius: r, backgroundColor: color }} />;
 }
 
-function Item({ shape, color }: { shape: Shape; color: string }) {
+const TILE = { width: 168, height: 179 };
+
+function Item({ shape, color, tile }: { shape: Shape; color: string; tile: typeof TILE }) {
   if (shape === 'row') {
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}>
@@ -28,6 +30,26 @@ function Item({ shape, color }: { shape: Shape; color: string }) {
           <Block w="60%" h={13} color={color} />
           <Block w="35%" h={10} color={color} />
         </View>
+      </View>
+    );
+  }
+  if (shape === 'line') {
+    return (
+      <View style={{ gap: 9, paddingVertical: 15 }}>
+        <Block w="60%" h={14} color={color} />
+        <Block w="42%" h={10} color={color} />
+      </View>
+    );
+  }
+  // Cards in a row that runs off the edge.
+  if (shape === 'tiles') {
+    return (
+      <View style={{ flexDirection: 'row', gap: 10, overflow: 'hidden' }}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={{ flexShrink: 0 }}>
+            <Block w={tile.width} h={tile.height} r={16} color={color} />
+          </View>
+        ))}
       </View>
     );
   }
@@ -56,7 +78,7 @@ function Item({ shape, color }: { shape: Shape; color: string }) {
 }
 
 /** A shimmering placeholder while content loads. Hidden from screen readers; still under Reduce Motion. */
-export function Skeleton({ shape, count = 1 }: { shape: Shape; count?: number }) {
+export function Skeleton({ shape, count = 1, tile = TILE }: { shape: Shape; count?: number; tile?: typeof TILE }) {
   const c = useColors();
   const reduceMotion = useReducedMotion();
   const pulse = useSharedValue(reduceMotion ? 0.7 : 0.45);
@@ -84,7 +106,7 @@ export function Skeleton({ shape, count = 1 }: { shape: Shape; count?: number })
       style={style}
     >
       {Array.from({ length: count }, (_, i) => (
-        <Item key={i} shape={shape} color={c.raised} />
+        <Item key={i} shape={shape} color={c.raised} tile={tile} />
       ))}
     </Animated.View>
   );

@@ -1,6 +1,9 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
+import { HeaderHeightContext } from 'expo-router/build/react-navigation/elements';
+import { useContext, useState, type ReactNode } from 'react';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { Pressable, Text, View, useWindowDimensions } from 'react-native';
+import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 
 import { GoatSays } from '@/components/brand/GoatSays';
 import { PostCard } from '@/components/feed/PostCard';
@@ -21,6 +24,7 @@ import { TopoHeader } from '@/components/motion/TopoHeader';
 import { PersonTrophyCase } from '@/components/profile/Trophies';
 import { ShareProfileButton } from '@/components/profile/ShareProfileButton';
 import { FirstAscentBadge } from '@/components/profile/FirstAscentBadge';
+import { JoinOrgChip } from '@/components/profile/JoinOrgChip';
 import { OrgLabel } from '@/components/profile/OrgLabel';
 import { RankedList } from '@/components/profile/RankedList';
 import { TasteLine } from '@/components/profile/TasteLine';
@@ -125,7 +129,7 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
   }
 
   const relation = relationTo(person.id);
-  const note = relation !== 'self' && !counts?.iFollow ? `Follow ${person.display_name.split(/\s+/)[0] || person.display_name} to see their hikes and ranked list.` : null;
+  const note = relation !== 'self' && !counts?.iFollow ? `Follow ${person.display_name.split(/\s+/)[0] || person.display_name} to see their hikes and top 3.` : null;
   const first = person.display_name.split(/\s+/)[0] || person.display_name;
 
   return (
@@ -133,22 +137,21 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
       {relation !== 'self' ? (
         <Stack.Screen
           options={{
-            headerRight: () => <ShareProfileButton personId={person.id} username={person.username} name={person.display_name} self={false} />,
+            headerRight: () => <ShareProfileButton personId={person.id} username={person.username} name={person.display_name} self={false} inHeader />,
           }}
         />
       ) : null}
       <ProfileAvatar personId={person.id} name={person.display_name} path={person.avatar_path} self={relation === 'self'} />
-      {/* The First Ascent tag sits right beside the name (first 100 hikers only). */}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', columnGap: 10, rowGap: 6, marginTop: 16 }}>
-        <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, textAlign: 'center' }}>
-          {person.display_name}
-        </Text>
-        <FirstAscentBadge userId={person.id} size="lg" />
-      </View>
-      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 4 }}>
+      {/* Name, then handle, then the First Ascent tag on its own line (first 100 hikers only). */}
+      <Text style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 26, textAlign: 'center', marginTop: 16 }}>
+        {person.display_name}
+      </Text>
+      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 2 }}>
         @{person.username}
       </Text>
+      <FirstAscentBadge userId={person.id} size="lg" style={{ marginTop: 10 }} />
       <OrgLabel personId={person.id} size={14} center style={{ marginTop: 6 }} />
+      {relation === 'self' ? <JoinOrgChip /> : null}
       {relation !== 'self' ? <TasteLine match={taste.data} firstName={first} /> : null}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}>
         {counts ? (
@@ -199,18 +202,15 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
       <View style={[cardStyle(c), { alignSelf: 'stretch', marginTop: 24 }]}>
         <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
           <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 18 }}>{relation === 'self' ? 'Your hikes' : `${first}’s hikes`}</Text>
-          {canSeeList && list.data.length > 0 ? (
-            <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{list.data.length} ranked</Text>
-          ) : null}
         </View>
         {!canSee ? (
-          <EmptyShelf locked title={`Follow ${first} to see their hikes`} body="Their ranked list, flyovers and every hike they log show up here." />
+          <EmptyShelf locked title={`Follow ${first} to see their hikes`} body="Their top 3, flyovers and every hike they log show up here." />
         ) : null}
       {canSeeList ? (
         <View className="mt-4 self-stretch">
           <Segmented
             options={[
-              { value: 'list', label: list.data.length > 0 ? `List · ${list.data.length}` : 'List' },
+              { value: 'list', label: 'Top 3' },
               { value: 'hikes', label: 'Hikes' },
             ]}
             value={tab}
@@ -226,8 +226,8 @@ export function PersonPage({ id, afterHeader }: { id: string; afterHeader?: Reac
           ) : null}
           {!list.loading && !list.error && list.data.length === 0 ? (
             <EmptyShelf
-              title="No ranked trails yet"
-              body={relation === 'self' ? 'Log a hike and it lands here, in order.' : `${first}’s list of every trail, best to worst, fills in as they hike.`}
+              title="No favorites yet"
+              body={relation === 'self' ? 'Rank a hike and your top 3 show here.' : `${first}’s top 3 trails show here once they rank a hike.`}
             />
           ) : null}
           {list.data.length > 0 ? (
@@ -272,11 +272,24 @@ export default function FriendScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const c = useColors();
   const { width } = useWindowDimensions();
+  // The header is see-through here (app/_layout), so the topo runs to the top of the screen.
+  // Outside a header (tests), the status bar plus a standard bar.
+  const insets = useContext(SafeAreaInsetsContext);
+  const headerHeight = useContext(HeaderHeightContext) ?? (insets?.top ?? 0) + 44;
+  const scrollY = useSharedValue(0);
+  const onScroll = useAnimatedScrollHandler((e) => {
+    scrollY.value = e.contentOffset.y;
+  });
   return (
-    <ScrollView className="flex-1 bg-bg" contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 40 }}>
+    <Animated.ScrollView
+      onScroll={onScroll}
+      scrollEventThrottle={16}
+      className="flex-1 bg-bg"
+      contentContainerStyle={{ paddingHorizontal: 20, paddingTop: headerHeight, paddingBottom: 40 }}
+    >
       {/* The same topo lines as your own Profile, drawn from their id so each page has its own. */}
-      <TopoHeader seed={`person-${id ?? ''}`} width={width} height={300} top={-40} color={withAlpha(c.climb, 0.28)} />
+      <TopoHeader seed={`person-${id ?? ''}`} width={width} height={300 + headerHeight} scrollY={scrollY} color={withAlpha(c.climb, 0.28)} />
       <SignInGate why="add friends">{() => (id ? <PersonPage id={id} /> : null)}</SignInGate>
-    </ScrollView>
+    </Animated.ScrollView>
   );
 }

@@ -22,6 +22,11 @@ export default function PrivacyPage() {
             you pick.
           </li>
           <li>
+            <b>Signing in with Google or Apple:</b> they send us your name, email address and, from Google,
+            your profile photo, only to set up and sign in to your account. We don&rsquo;t get your password
+            or anything else in your Google or Apple account.
+          </li>
+          <li>
             <b>Your hikes:</b> the route, distance, climb and time of hikes you record, plus the notes,
             photos, gear, trail conditions and hiking companions you add, and how you rank them. Photos are
             saved without the location hidden inside the file.

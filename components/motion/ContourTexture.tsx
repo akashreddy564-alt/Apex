@@ -29,7 +29,8 @@ export function ContourTexture({
       aria-hidden
       style={[StyleSheet.absoluteFill, { opacity, pointerEvents: 'none' }]}
     >
-      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      {/* Web shrinks it to fit a shorter card otherwise, cutting the lines off at the sides. */}
+      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} style={{ flexShrink: 0 }}>
         {paths.map((d, i) => (
           <Path key={i} d={d} fill="none" stroke={color ?? withAlpha(c.accent, 0.1)} strokeWidth={1} />
         ))}

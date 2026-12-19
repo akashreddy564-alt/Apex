@@ -23,6 +23,7 @@ import { describePlacement, type Bucket } from '@/lib/ranking';
 import { buildUserTrail } from '@/lib/userTrail';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
+import { cleanPlace, lacksPlace } from '@/lib/placeLabel';
 import type { HikeLog, Trail } from '@/types/trail';
 
 export interface TrailStatus {
@@ -223,12 +224,13 @@ export function usePastBacklog(): PastBacklogModel {
     const failed: string[] = [];
     const logIds: string[] = [];
     for (const row of planned.ready) {
+      const place = row.item.place ? cleanPlace(row.item.place) : null;
       if (!row.item.trailId) {
         const trail = buildUserTrail({
           id: row.draft.trailId,
           ownerId: MOCK_USER_ID,
           name: row.item.name,
-          region: null,
+          region: place,
           points: [],
           distanceM: 0,
           gainM: 0,
@@ -237,6 +239,14 @@ export function usePastBacklog(): PastBacklogModel {
         });
         io.addTrail(trail);
         io.pushTrail(trail);
+      } else if (place) {
+        // One of your trails without a place yet: it takes the one given here.
+        const own = useTrailCache.getState().getTrail(row.item.trailId);
+        if (own && own.source === 'user' && lacksPlace(own)) {
+          const next = { ...own, region: place, updated_at: now.toISOString() };
+          io.addTrail(next);
+          io.pushTrail(next);
+        }
       }
       const log = io.logPast(row.draft);
       if (!log) {

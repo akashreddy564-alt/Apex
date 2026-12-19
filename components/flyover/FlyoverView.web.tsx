@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 import type { FlyoverViewProps } from './FlyoverView';
 
 /** Web: the same page in an iframe; messages come back through postMessage. */
-export function FlyoverView({ html, onMessage }: FlyoverViewProps) {
+export function FlyoverView({ html, onMessage, background = '#09090B' }: FlyoverViewProps) {
   const frame = useRef<HTMLIFrameElement | null>(null);
   const handler = useRef(onMessage);
   handler.current = onMessage;
@@ -24,7 +24,7 @@ export function FlyoverView({ html, onMessage }: FlyoverViewProps) {
       title="Route flyover"
       aria-hidden
       tabIndex={-1}
-      style={{ border: 0, width: '100%', height: '100%', background: '#09090B', display: 'block' }}
+      style={{ border: 0, width: '100%', height: '100%', background, display: 'block' }}
     />
   );
 }

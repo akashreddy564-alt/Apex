@@ -4,6 +4,8 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { installNotificationHandler, noteAppOpen, noteTap, refreshNudges, supported } from '@/lib/nudgeScheduler';
+import { refreshStreakWarning, streakWarningTapUrl } from '@/lib/streakWarningScheduler';
+import { useDailyStore } from '@/stores/dailyStore';
 
 installNotificationHandler();
 
@@ -18,15 +20,22 @@ export function useNudges() {
   useEffect(() => {
     if (!supported) return;
     void noteAppOpen().then(refreshNudges);
+    void refreshStreakWarning();
+    // Saved games load from disk after launch; a finish moves the warning.
+    const offHydrate = useDailyStore.persist.onFinishHydration(() => void refreshStreakWarning());
+    const offGames = useDailyStore.subscribe((state, prev) => {
+      if (state.games.trailwords.lastSolved !== prev.games.trailwords.lastSolved) void refreshStreakWarning();
+    });
 
     const appState = AppState.addEventListener('change', (next) => {
       if (next === 'active') void noteAppOpen().then(refreshNudges);
       else if (next === 'background') void refreshNudges();
+      if (next === 'active' || next === 'background') void refreshStreakWarning();
     });
 
     const go = (response: Notifications.NotificationResponse | null) => {
       if (!response) return;
-      const url = noteTap(response);
+      const url = noteTap(response) ?? streakWarningTapUrl(response);
       if (url) router.push(url as Href);
       void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
@@ -37,6 +46,8 @@ export function useNudges() {
     return () => {
       appState.remove();
       taps.remove();
+      offHydrate();
+      offGames();
     };
   }, [router]);
 }

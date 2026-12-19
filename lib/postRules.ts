@@ -98,12 +98,14 @@ export function mapFeedPost(row: Record<string, unknown>): FeedPost | null {
     bucket: row.bucket == null ? null : (row.bucket as Bucket),
     score: num(row.score) ?? 0,
     bucketSize: Math.max(1, num(row.bucket_size) ?? 1),
-    hikedAt: String(row.hiked_at ?? row.posted_at ?? ''),
+    // Null for a hike logged without a day: the card shows no date.
+    hikedAt: row.hiked_at == null ? '' : String(row.hiked_at),
     postedAt: String(row.posted_at ?? ''),
     isPast: row.is_past === true,
     batchCount: Math.max(1, num(row.batch_count) ?? 1),
     batchTrailNames: strings(row.batch_trail_names),
-    durationSeconds: num(row.duration_seconds),
+    // 0 means the hiker left the time out: show none rather than "0m".
+    durationSeconds: num(row.duration_seconds) || null,
     distanceKm: num(row.distance_km),
     elevationGainM: num(row.elevation_gain_m),
     notes: typeof row.notes === 'string' && row.notes.trim() ? row.notes.trim() : null,

@@ -41,11 +41,13 @@ export interface BacklogItem {
   chips: string[];
   gear: string[];
   companions: string[];
+  /** "City, State" as typed or picked, for a trail that has no place yet. */
+  place?: string;
 }
 
 /** What a row's details can change. */
 export type BacklogPatch = Partial<
-  Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText' | 'photos' | 'chips' | 'gear' | 'companions'>
+  Pick<BacklogItem, 'hours' | 'minutes' | 'notes' | 'distanceText' | 'climbText' | 'photos' | 'chips' | 'gear' | 'companions' | 'place'>
 >;
 
 export interface KnownTrail {
@@ -137,6 +139,7 @@ export function withDetails(
     chips: patch.chips ?? item.chips,
     gear: patch.gear ?? item.gear,
     companions: patch.companions ?? item.companions,
+    place: patch.place == null ? item.place : patch.place.slice(0, 80),
   };
 }
 

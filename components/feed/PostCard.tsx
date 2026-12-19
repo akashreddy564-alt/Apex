@@ -1,10 +1,12 @@
+import { lacksPlace } from '@/lib/placeLabel';
 import { useRouter } from 'expo-router';
 import { Bookmark, Heart, MessageCircle, MoreHorizontal } from 'lucide-react-native';
-import { useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Pressable, Text, View } from 'react-native';
 
+import { LikersSheet } from '@/components/feed/LikersSheet';
 import { PostMedia } from '@/components/feed/PostMedia';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { Avatar } from '@/components/social/Avatar';
@@ -77,6 +79,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
   const c = useColors();
   const router = useRouter();
   const [width, setWidth] = useState(0);
+  const [likersOpen, setLikersOpen] = useState(false);
   const hasTrail = useTrailCache((s) => s.trails.some((trail) => trail.id === post.trailId));
   const saved = useSavedTrails((s) => s.saved.some((row) => row.trailId === post.trailId));
   const toggleSaved = useSavedTrails((s) => s.toggle);
@@ -89,7 +92,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
   const tag = myRank == null ? comparisonTag(post, mine) : null;
   const verb = postVerb(post);
   const batch = batchLine(post);
-  const where = [batch ? null : post.region, hikeDayLabel(post.hikedAt)].filter(Boolean).join(' · ');
+  const where = [batch || lacksPlace({ region: post.region }) ? null : post.region, post.hikedAt ? hikeDayLabel(post.hikedAt) : null].filter(Boolean).join(' · ');
   // A batch's numbers would read as totals for all of them; show only the trails.
   const stats = (batch ? [] : [
     post.distanceKm != null ? formatDistance(post.distanceKm) : null,
@@ -229,15 +232,29 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
         </View>
       ) : null}
 
+      <TapShield>
       <View className="mt-2 flex-row items-center gap-4">
-        <ActionButton label={post.liked ? 'Unlike' : 'Like'} count={post.likeCount} onPress={() => onLike(post)} selected={post.liked}>
-          <Heart
-            size={21}
-            strokeWidth={1.7}
-            color={post.liked ? c.disliked : c.fg2}
-            fill={post.liked ? c.disliked : 'transparent'}
-          />
-        </ActionButton>
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <ActionButton label={post.liked ? 'Unlike' : 'Like'} onPress={() => onLike(post)} selected={post.liked}>
+            <Heart
+              size={21}
+              strokeWidth={1.7}
+              color={post.liked ? c.disliked : c.fg2}
+              fill={post.liked ? c.disliked : 'transparent'}
+            />
+          </ActionButton>
+          {post.likeCount > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`${post.likeCount} ${post.likeCount === 1 ? 'like' : 'likes'}, see who`}
+              onPress={() => setLikersOpen(true)}
+              hitSlop={8}
+              style={{ minHeight: 44, justifyContent: 'center', paddingRight: 8, marginLeft: -6 }}
+            >
+              <Text style={{ ...numericStyle('medium'), color: c.fg2, fontSize: 14 }}>{post.likeCount}</Text>
+            </Pressable>
+          ) : null}
+        </View>
         <ActionButton label="Comment" count={post.commentCount} onPress={() => onOpen?.(post, true)}>
           <MessageCircle size={21} strokeWidth={1.7} color={c.fg2} />
         </ActionButton>
@@ -258,10 +275,31 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
           </ActionButton>
         ) : null}
       </View>
+      </TapShield>
+      <LikersSheet postId={likersOpen ? post.id : null} onClose={() => setLikersOpen(false)} />
     </View>
   );
 
   return <DoubleTapLike post={post} onLike={onLike} onOpen={full ? undefined : onOpen}>{body}</DoubleTapLike>;
+}
+
+type TapGesture = ReturnType<typeof Gesture.Tap>;
+/** A finger that moves farther than this is a swipe or a scroll, not a tap, so it never opens the post. */
+export const TAP_SLOP = 10;
+const ShieldContext = createContext<TapGesture | null>(null);
+
+/**
+ * Wrap a row of buttons inside a post. Taps on it stay with the buttons:
+ * they never also open the post or count toward a double-tap like.
+ */
+export function TapShield({ children }: { children: ReactNode }) {
+  const shield = useContext(ShieldContext);
+  if (!shield) return <>{children}</>;
+  return (
+    <GestureDetector gesture={shield}>
+      <View collapsable={false}>{children}</View>
+    </GestureDetector>
+  );
 }
 
 /**
@@ -286,7 +324,11 @@ export function DoubleTapLike<P extends { liked: boolean }>({
   const reduceMotion = useReducedMotion();
   const burst = useSharedValue(0);
   const heart = useAnimatedStyle(() => ({ opacity: burst.value, transform: [{ scale: 0.5 + burst.value * 0.6 }] }));
+  // Taps on the like, comment and save buttons land here and win, so the post's own taps stand down.
+  const shield = useMemo(() => Gesture.Tap().cancelsTouchesInView(false), []);
   const doubleTap = Gesture.Tap()
+    .requireExternalGestureToFail(shield)
+    .maxDistance(TAP_SLOP)
     .numberOfTaps(2)
     .maxDelay(260)
     .runOnJS(true)
@@ -300,12 +342,15 @@ export function DoubleTapLike<P extends { liked: boolean }>({
           withSequence(withTiming(1, { duration: 120, easing: Easing.out(Easing.back(2)) }), withTiming(0, { duration: 160 }));
     });
   const singleTap = Gesture.Tap()
+    .requireExternalGestureToFail(shield)
+    .maxDistance(TAP_SLOP)
     .enabled(Boolean(onOpen))
     .runOnJS(true)
     .onEnd((_e, success) => {
       if (success) onOpen?.(post);
     });
   return (
+    <ShieldContext.Provider value={shield}>
     <GestureDetector gesture={Gesture.Exclusive(doubleTap, singleTap)}>
       <View
         // Screen readers get the same two things as touch: open, and a Like action.
@@ -324,5 +369,6 @@ export function DoubleTapLike<P extends { liked: boolean }>({
         </Animated.View>
       </View>
     </GestureDetector>
+    </ShieldContext.Provider>
   );
 }

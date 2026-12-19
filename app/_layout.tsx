@@ -5,7 +5,7 @@ import {
   BricolageGrotesque_700Bold,
   BricolageGrotesque_800ExtraBold,
 } from '@expo-google-fonts/bricolage-grotesque';
-import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold } from '@expo-google-fonts/inter';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold } from '@expo-google-fonts/inter';
 import { BottomSheetModalProvider } from '@gorhom/bottom-sheet';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { useFonts } from 'expo-font';
@@ -20,6 +20,7 @@ const TextWithDefaults = Text as unknown as { defaultProps?: { maxFontSizeMultip
 TextWithDefaults.defaultProps = { ...TextWithDefaults.defaultProps, maxFontSizeMultiplier: 1.5 };
 import { vars } from 'nativewind';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 import { Onboarding } from '@/components/opening/Onboarding';
 import { useInviteLinks } from '@/hooks/useInviteLinks';
@@ -95,6 +96,7 @@ export default function RootLayout() {
     [fonts.ui]: Inter_400Regular,
     [fonts.uiMedium]: Inter_500Medium,
     [fonts.uiSemibold]: Inter_600SemiBold,
+    [fonts.uiBold]: Inter_700Bold,
     [fonts.poster]: Anton_400Regular,
   });
   useRemoteSync();
@@ -167,6 +169,7 @@ export default function RootLayout() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
+      <KeyboardDismissRoot>
       <View style={[{ flex: 1, backgroundColor: c.bg }, vars(cssVars(c))]}>
         <PersistQueryClientProvider
           client={queryClient}
@@ -211,7 +214,11 @@ export default function RootLayout() {
               <Stack.Screen name="add-friends" options={{ title: 'Find hikers', headerBackTitle: 'Social' }} />
               <Stack.Screen name="friend-requests" options={{ title: 'Friend requests', headerBackTitle: 'Social' }} />
               {/* Photo pagers swipe sideways on these two; back is the edge swipe. */}
-              <Stack.Screen name="friend/[id]" options={{ title: '', headerBackTitle: 'Back', fullScreenGestureEnabled: false }} />
+              <Stack.Screen
+                name="friend/[id]"
+                // See-through, so the profile's topo lines reach the top of the screen.
+                options={{ title: '', headerBackTitle: 'Back', headerTransparent: true, headerStyle: { backgroundColor: 'transparent' }, fullScreenGestureEnabled: false }}
+              />
               <Stack.Screen name="follows/[id]" options={{ title: 'People', headerBackTitle: 'Back' }} />
               <Stack.Screen name="post/[id]" options={{ title: 'Hike', headerBackTitle: 'Home', fullScreenGestureEnabled: false }} />
               <Stack.Screen name="create-group" options={{ title: 'New group', headerBackTitle: 'Social' }} />
@@ -269,6 +276,7 @@ export default function RootLayout() {
           </BottomSheetModalProvider>
         </PersistQueryClientProvider>
       </View>
+      </KeyboardDismissRoot>
     </GestureHandlerRootView>
   );
 }

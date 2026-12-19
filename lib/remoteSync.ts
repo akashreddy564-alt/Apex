@@ -28,6 +28,8 @@ let outboxLoaded = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 /** Hikes deleted this run, so a pull already in flight can't bring one back. */
 const deletedThisRun = new Set<string>();
+/** Trails whose last hike was deleted this run, for the same reason. */
+const unhikedThisRun = new Set<string>();
 
 export interface SyncResult {
   ok: boolean;
@@ -105,27 +107,38 @@ export async function pullRemote(): Promise<SyncResult> {
   if (!uid) return { ok: true, message: 'Signed out' };
   await reidUnsyncedLogs(uid);
 
-  const [trailsRes, logsRes, ranksRes, pairsRes] = await Promise.all([
-    // Your trails and friends' trails. Catalog rows are fetched as needed (023).
+  const [ownRes, sharedRes, logsRes, ranksRes, pairsRes] = await Promise.all([
+    // Your own trails: a quick read by owner.
+    supabase.from('trails_api').select('*').eq('source', 'user').eq('owner_id', uid),
+    // Friends' trails as well. This read can be slow; a failure here must not
+    // stop the sync, or nothing below (merge, uploads) ever runs.
     supabase.from('trails_api').select('*').eq('source', 'user'),
     supabase.from('hike_logs_api').select('*').eq('user_id', uid),
     supabase.from('trail_rankings').select('*').eq('user_id', uid),
     supabase.from('pairwise_comparisons').select('*').eq('user_id', uid),
   ]);
 
-  const error = trailsRes.error || logsRes.error || ranksRes.error || pairsRes.error;
-  if (error) return { ok: false, message: error.message };
+  const error = ownRes.error || logsRes.error || ranksRes.error || pairsRes.error;
+  if (error) {
+    // Hikes and rankings made on this phone still go up.
+    void flushOutbox();
+    return { ok: false, message: error.message };
+  }
 
-  const remoteTrails = (trailsRes.data ?? [])
-    .map((row) => mapTrail(row as Record<string, unknown>))
-    .filter((trail): trail is Trail => trail !== null);
+  const remoteTrails = [
+    ...new Map(
+      [...(ownRes.data ?? []), ...(sharedRes.error ? [] : (sharedRes.data ?? []))]
+        .map((row) => mapTrail(row as Record<string, unknown>))
+        .filter((trail): trail is Trail => trail !== null)
+        .map((trail) => [trail.id, trail] as const),
+    ).values(),
+  ];
   await loadOutbox();
   const dirty = new Set(outbox.map((entry) => `${entry.kind}:${entry.id}`));
   // A hike deleted here whose delete hasn't reached the server yet stays gone.
   const deleted = new Set([...dirtyIds(dirty, 'logDelete'), ...deletedThisRun]);
-  const remoteLogs = (logsRes.data ?? [])
-    .map((row) => mapLog(row as Record<string, unknown>))
-    .filter((log) => !deleted.has(log.id));
+  const serverLogs = (logsRes.data ?? []).map((row) => mapLog(row as Record<string, unknown>));
+  const remoteLogs = serverLogs.filter((log) => !deleted.has(log.id));
   const remoteRanks = (ranksRes.data ?? [])
     .map((row) => mapRanking(row as Record<string, unknown>))
     .filter((row): row is TrailRanking => row !== null);
@@ -137,10 +150,13 @@ export async function pullRemote(): Promise<SyncResult> {
   const dirtyTrails = dirtyIds(dirty, 'trail');
   const logs = mergeById(local.logs, remoteLogs, dirtyIds(dirty, 'log'));
   // A friend's trail goes once they unfriend or block you, unless you hiked it.
+  // Only judged when the friends' read came back; otherwise keep what's here.
   const trails =
     remoteTrails.length === 0
       ? local.trails
-      : dropUnreadableFriendTrails(
+      : sharedRes.error
+        ? mergeById(local.trails, remoteTrails, dirtyTrails)
+        : dropUnreadableFriendTrails(
           mergeById(local.trails, remoteTrails, dirtyTrails),
           new Set(remoteTrails.map((trail) => trail.id)),
           uid,
@@ -162,8 +178,28 @@ export async function pullRemote(): Promise<SyncResult> {
     ),
   });
 
-  // Rankings left behind by a hike deleted on another phone, or before this fix.
-  await dropUnloggedRankings();
+  // A ranking the server still holds stays even with no hike here: the hike may
+  // be waiting to upload from another phone. Only ones the server no longer has,
+  // or whose hike was deleted on this phone, leave the list. The server removes
+  // its own copy when a last hike is deleted (043).
+  const serverRanked = new Set(remoteRanks.map((row) => row.trail_id));
+  const deletedHere = new Set([
+    ...unhikedThisRun,
+    ...serverLogs.filter((log) => deleted.has(log.id)).map((log) => log.trail_id),
+  ]);
+  dropLocalRankings(
+    unloggedRankedTrails(useRankingStore.getState().rankings, useTrailCache.getState().logs).filter(
+      (id) => !serverRanked.has(id) || deletedHere.has(id),
+    ),
+  );
+  // A row carrying your account id came from the server. If it's gone there
+  // while its hike isn't, it was lost, not deleted: send it again.
+  const serverHiked = new Set(remoteLogs.map((log) => log.trail_id));
+  for (const row of useRankingStore.getState().rankings) {
+    if (row.user_id === uid && !serverRanked.has(row.trail_id) && serverHiked.has(row.trail_id)) {
+      enqueue('ranking', row.id);
+    }
+  }
   void flushOutbox();
   await fetchReferencedCatalog();
 
@@ -208,7 +244,7 @@ async function reidUnsyncedLogs(uid: string): Promise<void> {
   for (const id of renamed.values()) enqueue('log', id);
 }
 
-/** Catalog trails a hike or ranking points at but this phone hasn't seen yet. */
+/** Trails a hike or ranking points at but this phone hasn't seen yet: catalog ones, and your own. */
 async function fetchReferencedCatalog(): Promise<void> {
   if (!supabase) return;
   const cache = useTrailCache.getState();
@@ -216,7 +252,18 @@ async function fetchReferencedCatalog(): Promise<void> {
     ...cache.logs.map((log) => log.trail_id),
     ...useRankingStore.getState().rankings.map((row) => row.trail_id),
   ]);
-  const missing = [...ids].filter((id) => isUuid(id) && !cache.getTrail(id));
+  const missingAny = [...ids].filter((id) => isUuid(id) && !cache.getTrail(id));
+  // Your own (or a friend's) trail by id. Without it the hike and its ranking stay hidden.
+  for (let i = 0; i < missingAny.length; i += 200) {
+    const { data, error } = await supabase.from('trails_api').select('*').in('id', missingAny.slice(i, i + 200));
+    if (error || !Array.isArray(data)) break;
+    useTrailCache
+      .getState()
+      .rememberTrails(
+        data.map((row) => mapTrail(row as Record<string, unknown>)).filter((t): t is Trail => t !== null),
+      );
+  }
+  const missing = missingAny.filter((id) => !useTrailCache.getState().getTrail(id));
   for (let i = 0; i < missing.length; i += 200) {
     const { data, error } = await supabase.rpc('catalog_trails', { ids: missing.slice(i, i + 200) });
     if (error || !Array.isArray(data)) return;
@@ -275,6 +322,7 @@ function mapLog(row: Record<string, unknown>): HikeLog {
     hike_type: row.hike_type == null ? null : String(row.hike_type),
     elevation_gain_m: optionalNum(row.elevation_gain_m),
     hidden: row.hidden === true,
+    date_unknown: row.date_unknown === true,
   };
 }
 
@@ -341,9 +389,13 @@ export async function pushLog(log: HikeLog): Promise<void> {
  */
 export async function deleteLog(id: string): Promise<void> {
   deletedThisRun.add(id);
+  const trailId = useTrailCache.getState().logs.find((log) => log.id === id)?.trail_id;
   useTrailCache.getState().removeLog(id);
   // Your last hike of a trail takes the trail off your ranked list too.
-  void dropUnloggedRankings();
+  if (trailId && !useTrailCache.getState().logs.some((log) => log.trail_id === trailId)) {
+    unhikedThisRun.add(trailId);
+    void dropRanking(trailId);
+  }
   await loadOutbox();
   dequeue('log', id);
   dequeue('post', id);
@@ -351,22 +403,29 @@ export async function deleteLog(id: string): Promise<void> {
   else enqueue('logDelete', id);
 }
 
-/**
- * Takes trails you no longer have a hike of off your ranked list: here now, and
- * on the server (a failed delete is retried on the next sync, which runs this too).
- */
-async function dropUnloggedRankings(): Promise<void> {
+/** Takes these trails off the ranked list on this phone only. */
+function dropLocalRankings(trailIds: readonly string[]): TrailRanking[] {
+  if (trailIds.length === 0) return [];
+  const gone = new Set(trailIds);
   const rankings = useRankingStore.getState().rankings;
-  const gone = unloggedRankedTrails(rankings, useTrailCache.getState().logs);
-  if (gone.length === 0) return;
-  const goneSet = new Set(gone);
-  useRankingStore.setState({ rankings: withStoredScores(rankings.filter((r) => !goneSet.has(r.trail_id))) });
+  const dropped = rankings.filter((row) => gone.has(row.trail_id));
+  if (dropped.length === 0) return [];
+  useRankingStore.setState({ rankings: withStoredScores(rankings.filter((row) => !gone.has(row.trail_id))) });
+  for (const row of dropped) dequeue('ranking', row.id);
+  return dropped;
+}
+
+/**
+ * Takes one trail off your ranked list here and on the server, once you delete
+ * your last hike of it. Never call this for a trail that merely has no hike on
+ * this phone: the hike may be on another one, still waiting to upload.
+ */
+async function dropRanking(trailId: string): Promise<void> {
   await loadOutbox();
-  for (const r of rankings) if (goneSet.has(r.trail_id)) dequeue('ranking', r.id);
-  if (!supabase) return;
+  if (dropLocalRankings([trailId]).length === 0 || !supabase || !isUuid(trailId)) return;
   const uid = await userId();
   if (!uid) return;
-  await supabase.from('trail_rankings').delete().eq('user_id', uid).in('trail_id', gone);
+  await supabase.from('trail_rankings').delete().eq('user_id', uid).in('trail_id', [trailId]);
 }
 
 async function sendLogDelete(id: string): Promise<boolean> {
@@ -445,22 +504,29 @@ async function sendLog(log: HikeLog): Promise<boolean> {
     id: log.id,
     user_id: uid,
     trail_id: log.trail_id,
-    duration_seconds: log.duration_seconds,
+    // Every value inside the table's checks, so a send can't be refused forever.
+    duration_seconds: Math.max(0, Math.round(log.duration_seconds || 0)),
     photos: log.photos.filter((photo) => photo.startsWith('sb:')),
     notes: log.notes,
     recorded_path: log.recorded_path ? lineStringToEwkt(log.recorded_path) : null,
     created_at: log.created_at,
-    distance_km: log.distance_km ?? null,
+    distance_km: log.distance_km != null && log.distance_km > 0 ? log.distance_km : null,
     terrain: log.terrain ?? [],
     conditions: log.conditions ?? [],
-    gear: log.gear ?? [],
-    companions: (log.companions ?? []).filter(isUuid),
+    gear: (log.gear ?? []).slice(0, 12),
+    companions: (log.companions ?? []).filter(isUuid).slice(0, 10),
     difficulty: log.difficulty ?? null,
     hike_type: log.hike_type ?? null,
-    elevation_gain_m: log.elevation_gain_m == null ? null : Math.round(log.elevation_gain_m),
+    elevation_gain_m: log.elevation_gain_m == null ? null : Math.max(0, Math.round(log.elevation_gain_m)),
     hidden: log.hidden === true,
+    date_unknown: log.date_unknown === true,
   };
   let { error } = await supabase.from('hike_logs').upsert(row);
+  if (error && /date_unknown/.test(error.message)) {
+    // 046 hasn't run yet. Sync the rest.
+    delete row.date_unknown;
+    ({ error } = await supabase.from('hike_logs').upsert(row));
+  }
   if (error && /hidden/.test(error.message)) {
     // 038 hasn't run yet. Sync the rest.
     delete row.hidden;
@@ -586,7 +652,10 @@ function dequeue(kind: OutboxKind, id: string): void {
 
 function scheduleRetry(): void {
   if (retryTimer || outbox.length === 0) return;
-  const wait = Math.min(30_000, 1000 * 2 ** Math.min(outbox[0]?.attempts ?? 0, 5));
+  // Quick retries for a blip; something refused again and again waits 10 min
+  // instead of hammering the server every 30 s for as long as the app is open.
+  const attempts = Math.min(...outbox.map((entry) => entry.attempts));
+  const wait = attempts >= 8 ? 600_000 : Math.min(30_000, 1000 * 2 ** Math.min(attempts, 5));
   retryTimer = setTimeout(() => {
     retryTimer = null;
     void flushOutbox();
@@ -654,7 +723,7 @@ export async function flushOutbox(): Promise<void> {
  */
 export async function pushPost(logId: string, batch: string[] = []): Promise<void> {
   const log = useTrailCache.getState().logs.find((row) => row.id === logId);
-  if (!log || !shouldPost(log) || log.date_unknown) return;
+  if (!log || !shouldPost(log)) return;
   await loadOutbox();
   if (await sendPost(logId, batch)) dequeue('post', logId);
   else enqueuePost(logId, batch);
@@ -719,7 +788,8 @@ async function sendPost(logId: string, batch: string[] = []): Promise<boolean> {
     bucket: ranking?.bucket ?? null,
     score: ranking ? Math.round(ranking.score * 100) / 100 : null,
     bucket_size: Math.max(1, bucketSize),
-    hiked_at: log.created_at,
+    // No day picked: the post says nothing about when, rather than a made-up day.
+    hiked_at: log.date_unknown ? null : log.created_at,
     list_rank: placement?.rank ?? null,
     list_size: placement?.size ?? null,
     above_trail_id: placement?.aboveTrailId ?? null,

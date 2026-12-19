@@ -6,6 +6,7 @@
 import type { GeoJSONLineString, TrailShape } from '@/types/trail';
 
 import { distanceM, distanceToLineM, type LonLat } from './catalogRoute.ts';
+import { spellMount } from './mountWords.ts';
 
 /** A recording that starts this close to a trailhead suggests that trail. */
 export const MATCH_RADIUS_M = 500;
@@ -67,18 +68,21 @@ export function matchTrails(
   return matches.slice(0, limit);
 }
 
-/** Trails whose name or region contains every typed word. Blank shows none. */
+/** Trails whose name or region contains every typed word, as typed or with "mt" read as "mount". Blank shows none. */
 export function searchTrails<T extends { name: string; region: string }>(
   trails: T[],
   query: string,
   limit = 6,
 ): T[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const wordsOf = (text: string) => text.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = wordsOf(query);
+  const spelled = wordsOf(spellMount(query));
   if (words.length === 0) return [];
   return trails
     .filter((trail) => {
       const text = `${trail.name} ${trail.region}`.toLowerCase();
-      return words.every((word) => text.includes(word));
+      const full = `${spellMount(trail.name)} ${trail.region}`.toLowerCase();
+      return words.every((word) => text.includes(word)) || spelled.every((word) => full.includes(word));
     })
     .slice(0, limit);
 }

@@ -86,4 +86,10 @@ describe('searchTrails', () => {
   it('returns nothing for a blank query', () => {
     assert.deepEqual(searchTrails(trails, '   '), []);
   });
+  it('reads mt as mount and mtn as mountain, both ways', () => {
+    const names = ['Mount Si', 'Mt. Daniel', 'Mahogany Mtn Trail'].map((name) => ({ name, region: 'Helena, MT' }));
+    const found = (text: string) => searchTrails(names, text).map((t) => t.name);
+    assert.deepEqual([found('mt si'), found('mount daniel'), found('mahogany mountain')], [['Mount Si'], ['Mt. Daniel'], ['Mahogany Mtn Trail']]);
+    assert.equal(found('helena mt').length, 3);
+  });
 });

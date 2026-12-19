@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useRef } from 'react';
 import { Alert } from 'react-native';
 
 import { useAuth } from '@/hooks/useAuth';
@@ -71,6 +73,8 @@ export function useFollowCounts(personId: string | null) {
   const query = useQuery({
     queryKey: ['followCounts', uid, personId],
     enabled: uid !== null && supabase !== null && personId != null,
+    // Counts move when anyone follows: always check again when a page shows them.
+    staleTime: 0,
     queryFn: async (): Promise<FollowCounts> => {
       const { data, error } = await supabase!.rpc('follow_counts', { person: personId });
       if (error) throw error;
@@ -83,7 +87,21 @@ export function useFollowCounts(personId: string | null) {
       };
     },
   });
+  useRefetchOnFocus(query.refetch, query.isFetching);
   return { counts: query.data ?? null, loading: uid !== null && query.isPending };
+}
+
+/** Fetches again each time the screen comes back into view (the first view already fetches). */
+function useRefetchOnFocus(refetch: () => unknown, fetching: boolean) {
+  const seen = useRef(false);
+  const latest = useRef({ refetch, fetching });
+  latest.current = { refetch, fetching };
+  useFocusEffect(
+    useCallback(() => {
+      if (seen.current && !latest.current.fetching) void latest.current.refetch();
+      seen.current = true;
+    }, []),
+  );
 }
 
 /** The people who follow `personId`, or whom they follow. */
@@ -93,6 +111,7 @@ export function useFollowList(personId: string, kind: FollowKind) {
   const query = useQuery({
     queryKey: ['followList', uid, personId, kind],
     enabled: uid !== null && supabase !== null,
+    staleTime: 0,
     queryFn: async (): Promise<FollowPerson[]> => {
       const { data, error } = await supabase!.rpc('follow_list', { person: personId, kind, max_rows: 200 });
       if (error) throw error;
@@ -104,6 +123,7 @@ export function useFollowList(personId: string, kind: FollowKind) {
       }));
     },
   });
+  useRefetchOnFocus(query.refetch, query.isFetching);
   return { people: query.data ?? [], loading: uid !== null && query.isPending, refetch: query.refetch };
 }
 
@@ -115,14 +135,46 @@ export function useMyFollowing() {
   return { people: uid ? people : [], ids: new Set(people.map((p) => p.id)), loading, refetch };
 }
 
-/** Follow or unfollow someone; counts, lists and the feed refresh after. */
+type CountsSnapshot = [readonly unknown[], FollowCounts | undefined][];
+
+/**
+ * Moves the numbers the moment you tap: their followers and your following
+ * go up or down by one, and the button flips. The server's answer replaces
+ * them right after. Returns what to put back if the server says no.
+ */
+function bumpCounts(queryClient: QueryClient, uid: string | null, personId: string, follow: boolean): CountsSnapshot {
+  const snapshot = queryClient.getQueriesData<FollowCounts>({ queryKey: ['followCounts'] });
+  const step = follow ? 1 : -1;
+  for (const [key, counts] of snapshot) {
+    if (!counts) continue;
+    const [, viewer, person] = key as [string, string | null, string | null];
+    if (viewer !== uid) continue;
+    let next = counts;
+    if (person === personId && counts.iFollow !== follow) {
+      next = { ...next, followers: Math.max(0, next.followers + step), iFollow: follow };
+    }
+    if (person === uid && uid !== personId) {
+      next = { ...next, following: Math.max(0, next.following + step) };
+    }
+    if (next !== counts) queryClient.setQueryData(key, next);
+  }
+  return snapshot;
+}
+
+/** Follow or unfollow someone; counts move at once, then counts, lists and the feed refresh. */
 export function useFollowToggle() {
   const queryClient = useQueryClient();
+  const { session } = useAuth();
+  const uid = session?.user.id ?? null;
   return useMutation({
     mutationFn: async ({ personId, follow }: { personId: string; follow: boolean }) => {
       if (!supabase) return;
       const { error } = await supabase.rpc(follow ? 'follow_person' : 'unfollow_person', { person: personId });
       if (error) throw error;
+    },
+    onMutate: async ({ personId, follow }) => {
+      await queryClient.cancelQueries({ queryKey: ['followCounts'] });
+      return { snapshot: bumpCounts(queryClient, uid, personId, follow) };
     },
     // Returned, so the button stays on its new state until the counts have refreshed.
     onSettled: () =>
@@ -138,6 +190,9 @@ export function useFollowToggle() {
         queryClient.invalidateQueries({ queryKey: ['friendBoard'] }),
         queryClient.invalidateQueries({ queryKey: ['gamePosts'] }),
       ]),
-    onError: (error) => Alert.alert('Couldn’t update', apiError(error).message),
+    onError: (error, _vars, context) => {
+      for (const [key, counts] of context?.snapshot ?? []) queryClient.setQueryData(key, counts);
+      Alert.alert('Couldn’t update', apiError(error).message);
+    },
   });
 }

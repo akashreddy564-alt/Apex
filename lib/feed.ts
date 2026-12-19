@@ -97,3 +97,14 @@ export async function deleteComment(commentId: string): Promise<void> {
   const { error } = await client().from('post_comments').delete().eq('id', commentId);
   if (error) throw apiError(error);
 }
+
+/** Who liked a post, newest first. */
+export async function fetchPostLikers(postId: string): Promise<{ id: string; username: string; display_name: string; avatar_path: string | null }[]> {
+  const { data, error } = await client().rpc('post_likers', { post: postId });
+  if (error) throw apiError(error);
+  return ((data ?? []) as Record<string, unknown>[]).flatMap((row) =>
+    typeof row.id === 'string' && typeof row.username === 'string'
+      ? [{ id: row.id, username: row.username, display_name: String(row.display_name ?? row.username), avatar_path: typeof row.avatar_path === 'string' ? row.avatar_path : null }]
+      : [],
+  );
+}

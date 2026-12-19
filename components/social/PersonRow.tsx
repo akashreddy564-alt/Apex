@@ -9,7 +9,7 @@ import { fonts } from '@/theme/tokens';
 import { FirstAscentBadge } from '@/components/profile/FirstAscentBadge';
 
 /** Avatar, name and @username. Tapping opens their page; `action` sits on the right. */
-export function PersonRow({ person, action }: { person: PersonSummary; action?: ReactNode }) {
+export function PersonRow({ person, action, onOpen }: { person: PersonSummary; action?: ReactNode; /** Runs before their page opens (a sheet closing itself). */ onOpen?: () => void }) {
   const c = useColors();
   const router = useRouter();
   return (
@@ -17,7 +17,10 @@ export function PersonRow({ person, action }: { person: PersonSummary; action?: 
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${person.display_name}, @${person.username}`}
-        onPress={() => router.push({ pathname: '/friend/[id]', params: { id: person.id } })}
+        onPress={() => {
+          onOpen?.();
+          router.push({ pathname: '/friend/[id]', params: { id: person.id } });
+        }}
         className="flex-1 flex-row items-center gap-3 active:opacity-80"
       >
         <Avatar name={person.display_name} path={person.avatar_path} />
