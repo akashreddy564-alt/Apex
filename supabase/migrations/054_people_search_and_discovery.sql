@@ -7,7 +7,10 @@
 --    Never you, never anyone blocked either way.
 --
 -- 2. discover_people(): People you may know, strongest reason first:
---      invite      you joined with their link, or they joined with yours
+--      invite      the person you named as your inviter. Only that side:
+--                  anyone can name you without your link (039), so "they
+--                  joined with yours" isn't trusted here; they still show
+--                  up as follows_you if they follow you
 --      follows_you they follow you and you don't follow back
 --      mutual      followed by people you follow
 --      group       in one of your groups (members already see each other)
@@ -141,9 +144,6 @@ as $$
   reasons as (
     select i.inviter as id, 'invite'::text as reason, null::text as reason_name, 1000 as weight
       from public.invites i, me where i.invitee = me.uid
-    union all
-    select i.invitee, 'invite', null, 1000
-      from public.invites i, me where i.inviter = me.uid
     union all
     select mf.id, 'follows_you', null, 600 from my_followers mf
     union all

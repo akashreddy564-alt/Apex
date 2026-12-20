@@ -102,7 +102,7 @@ export function SuggestionCard({ p, following, onHide }: { p: Suggestion; follow
 }
 
 /**
- * People you may know (054): who invited you or joined with your link, who
+ * People you may know (054): who invited you, who
  * follows you, who your follows follow, who's in your groups, then the
  * hikers most people follow, so there's always someone. Hidden faces stay
  * hidden on this phone. With no one left, it points you at your invite link.

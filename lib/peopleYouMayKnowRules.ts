@@ -51,7 +51,7 @@ function followedBy(s: Suggestion): string | null {
 export function suggestionReason(s: Suggestion): string {
   switch (s.kind) {
     case 'invite':
-      return 'Invite link';
+      return 'Invited you';
     case 'follows_you':
       return 'Follows you';
     case 'group':

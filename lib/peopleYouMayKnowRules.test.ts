@@ -45,7 +45,7 @@ describe('people you may know', () => {
     const as = (reason: string, reason_name: string | null = null) =>
       suggestionReason(mapSuggestion({ ...row, mutuals: 0, mutual_names: [], reason, reason_name }) as Suggestion);
     assert.equal(base.kind, null);
-    assert.equal(as('invite'), 'Invite link');
+    assert.equal(as('invite'), 'Invited you');
     assert.equal(as('follows_you'), 'Follows you');
     assert.equal(as('group', 'Sunday Summits'), 'In Sunday Summits');
     assert.equal(as('group'), 'In your group');
