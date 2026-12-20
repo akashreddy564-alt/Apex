@@ -4,7 +4,7 @@ How it works: "Find contacts" in People you may know asks for Contacts only on t
 
 ## Status (Dec 20)
 
-054, 055 and 056 are applied. 057 switched matching off: no account can call `match_contacts` until there is an opt-out for being found by email or phone. To switch it back on, run `grant execute on function public.match_contacts(text[], boolean) to authenticated;`. While it's off, the app's "Find contacts" row says it couldn't check.
+054, 055 and 056 are applied. 057 switched matching off: no account can call `match_contacts` until there is an opt-out for being found by email or phone. To switch it back on, run `grant execute on function public.match_contacts(text[], boolean) to authenticated;`. The app hides the "Find contacts" row too (`CONTACT_MATCHING_ON = false` in `lib/findContacts.ts`). 1.0.5 still carries the contacts module and the permission text, so an app update can turn the row on later without a new store build. Until it's on, nothing is collected, so the privacy-label change can wait.
 
 ## Needs the owner's yes
 

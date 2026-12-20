@@ -6,12 +6,19 @@ import { batches, callingCodeFor, contactKeys, type ContactEntry } from '@/lib/c
 import { supabase } from '@/lib/supabase';
 
 /**
+ * Off until hikers can opt out of being found by email or phone: 057 took
+ * match_contacts away on the server, so the row stays hidden. Turn on with
+ * the grant in 057's comment; this is JS, so an update can flip it.
+ */
+const CONTACT_MATCHING_ON = false;
+
+/**
  * Find friends from contacts (055). The contacts module only exists in builds
  * from 1.0.5 on: loading it on an older build throws, so it's loaded only
  * once we know its native side is there, and only when the person taps.
  */
 export function contactsAvailable(): boolean {
-  return Platform.OS !== 'web' && requireOptionalNativeModule('ExpoContactsNext') !== null;
+  return CONTACT_MATCHING_ON && Platform.OS !== 'web' && requireOptionalNativeModule('ExpoContactsNext') !== null;
 }
 
 export type FindContactsResult =
