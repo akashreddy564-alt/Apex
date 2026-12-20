@@ -1,7 +1,12 @@
 import { requireOptionalNativeModule } from 'expo';
 import { AppState, Platform } from 'react-native';
 
-import { weekWidgetTimeline, type WeekWidgetProps } from '@/lib/weekWidget';
+import type { InfiniteData } from '@tanstack/react-query';
+
+import type { FeedPost } from '@/lib/postRules';
+import { queryClient } from '@/lib/queryClient';
+import { friendLine, weekWidgetTimeline, type WeekMood, type WeekWidgetProps } from '@/lib/weekWidget';
+import { ensureWidgetImage, widgetImagePath } from '@/lib/widgetImages';
 import { useGoal } from '@/stores/goalStore';
 import { useTrailCache } from '@/stores/trailCache';
 
@@ -23,13 +28,33 @@ function load(): Widget | null {
   return widget;
 }
 
+const GOATS: Record<WeekMood, number> = {
+  /* eslint-disable @typescript-eslint/no-require-imports */
+  proud: require('@/assets/widgets/goat-proud.png') as number,
+  ready: require('@/assets/widgets/goat-ready.png') as number,
+  nudge: require('@/assets/widgets/goat-nudge.png') as number,
+  /* eslint-enable @typescript-eslint/no-require-imports */
+};
+const goatName = (mood: WeekMood) => `goat-${mood}.png`;
+
+/** Hike posts in the cached following feed, whichever account it's for. */
+function cachedPosts(): FeedPost[] {
+  return queryClient
+    .getQueriesData<InfiniteData<FeedPost[]>>({ queryKey: ['feed'] })
+    .flatMap(([, data]) => data?.pages.flat() ?? []);
+}
+
 let last = '';
 
 function push(): void {
   const w = load();
   if (!w) return;
   const { metric, target } = useGoal.getState();
-  const entries = weekWidgetTimeline(useTrailCache.getState().logs, { metric, target });
+  const now = new Date();
+  const entries = weekWidgetTimeline(useTrailCache.getState().logs, { metric, target }, now, {
+    friend: friendLine(cachedPosts(), now),
+    goatFor: (mood) => widgetImagePath(goatName(mood)),
+  });
   // Only reload the widget when what it shows changed; reloads are budgeted by iOS.
   const key = JSON.stringify(entries.map((e) => e.props));
   if (key === last) return;
@@ -48,6 +73,10 @@ function push(): void {
 export function startWeekWidgetSync(): () => void {
   if (Platform.OS !== 'ios') return () => undefined;
   push();
+  void Promise.all((Object.keys(GOATS) as WeekMood[]).map((m) => ensureWidgetImage(goatName(m), GOATS[m]))).then(push);
+  const offFeed = queryClient.getQueryCache().subscribe((event) => {
+    if (event.type === 'updated' && event.query.queryKey[0] === 'feed') push();
+  });
   const offLogs = useTrailCache.subscribe((s, prev) => {
     if (s.logs !== prev.logs) push();
   });
@@ -61,6 +90,7 @@ export function startWeekWidgetSync(): () => void {
     }
   });
   return () => {
+    offFeed();
     offLogs();
     offGoal();
     app.remove();

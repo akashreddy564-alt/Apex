@@ -127,6 +127,7 @@
               "ios": {
                 "supportedFamilies": [
                   "systemSmall",
+                  "systemMedium",
                   "accessoryCircular"
                 ],
                 "contentMarginsDisabled": false
