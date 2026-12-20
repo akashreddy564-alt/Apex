@@ -1,10 +1,11 @@
 import { useRouter } from 'expo-router';
-import { Flag, Link2, TrendingUp, UserCheck, Users, X, type LucideIcon } from 'lucide-react-native';
+import { BookUser, Flag, Link2, TrendingUp, UserCheck, Users, X, type LucideIcon } from 'lucide-react-native';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
 import { Skeleton } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
+import { FindContactsRow } from '@/components/social/FindContactsRow';
 import { FollowButton } from '@/components/social/FollowButton';
 import { useColors } from '@/hooks/useColors';
 import { useMyFollowing } from '@/hooks/useFollows';
@@ -19,6 +20,8 @@ function reasonIcon(s: Suggestion): LucideIcon {
   switch (s.kind) {
     case 'invite':
       return Link2;
+    case 'contact':
+      return BookUser;
     case 'follows_you':
       return UserCheck;
     case 'group':
@@ -34,8 +37,8 @@ export function SuggestionCard({ p, following, onHide }: { p: Suggestion; follow
   const c = useColors();
   const router = useRouter();
   const Icon = reasonIcon(p);
-  // Personal reasons (an invite, a follow back, a shared group) get the warm color; popular stays quiet.
-  const strong = p.kind === 'invite' || p.kind === 'follows_you' || p.kind === 'group' || (p.kind === null && p.followsMe);
+  // Personal reasons (an invite, a contact, a follow back, a shared group) get the warm color; popular stays quiet.
+  const strong = p.kind === 'invite' || p.kind === 'contact' || p.kind === 'follows_you' || p.kind === 'group' || (p.kind === null && p.followsMe);
   const tint = strong ? c.climb : c.fgMuted;
   return (
     <Animated.View
@@ -102,7 +105,7 @@ export function SuggestionCard({ p, following, onHide }: { p: Suggestion; follow
 }
 
 /**
- * People you may know (054): who invited you, who
+ * People you may know (054, 055): who invited you, who's in your contacts, who
  * follows you, who your follows follow, who's in your groups, then the
  * hikers most people follow, so there's always someone. Hidden faces stay
  * hidden on this phone. With no one left, it points you at your invite link.
@@ -121,6 +124,8 @@ export function PeopleYouMayKnow() {
           <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Search</Text>
         </Pressable>
       </View>
+
+      <FindContactsRow />
 
       {loading ? (
         <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>

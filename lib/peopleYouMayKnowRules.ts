@@ -1,12 +1,13 @@
 /**
  * "People you may know" on Social: rows from discover_people (054), or
  * people_you_may_know (041) before 054 is applied, and why each is suggested.
+ * 055 adds 'contact': someone whose email or number is in your phone.
  */
 
 /** Why the server suggests them (054), strongest first. */
-export type SuggestionKind = 'invite' | 'follows_you' | 'mutual' | 'group' | 'followers' | 'popular';
+export type SuggestionKind = 'invite' | 'contact' | 'follows_you' | 'mutual' | 'group' | 'followers' | 'popular';
 
-const KINDS = new Set<SuggestionKind>(['invite', 'follows_you', 'mutual', 'group', 'followers', 'popular']);
+const KINDS = new Set<SuggestionKind>(['invite', 'contact', 'follows_you', 'mutual', 'group', 'followers', 'popular']);
 
 export interface Suggestion {
   id: string;
@@ -52,6 +53,8 @@ export function suggestionReason(s: Suggestion): string {
   switch (s.kind) {
     case 'invite':
       return 'Invited you';
+    case 'contact':
+      return 'In your contacts';
     case 'follows_you':
       return 'Follows you';
     case 'group':

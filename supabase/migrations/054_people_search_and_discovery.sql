@@ -26,12 +26,13 @@
 -- Only adds functions and indexes; 041's people_you_may_know is left as it
 -- is because build 20 calls it.
 
+-- pg_trgm is already installed (in public on this project); works in either schema.
 create extension if not exists pg_trgm with schema extensions;
 
 create index if not exists profiles_display_name_trgm
-  on public.profiles using gin (lower(display_name) extensions.gin_trgm_ops);
+  on public.profiles using gin (lower(display_name) gin_trgm_ops);
 create index if not exists profiles_username_trgm
-  on public.profiles using gin (username extensions.gin_trgm_ops);
+  on public.profiles using gin (username gin_trgm_ops);
 
 -- ---------------------------------------------------------------------------
 -- 1. Search
