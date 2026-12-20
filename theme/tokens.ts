@@ -296,7 +296,11 @@ export const tabletColumn = {
  * (5 pt padding, 28 pt icon box, 16 pt label line, 5 pt padding) + 6.
  * Shorter, and the navigator squeezes the label and clips it.
  */
-const TAB_BAR_BODY = 68;
+export const TAB_BAR_BODY = 68;
+/** Space above the tab row, the 1 pt top hairline included. */
+export const TAB_BAR_PAD_TOP = 8;
+/** Space under the tab row, before the home indicator inset. */
+export const TAB_BAR_PAD_BOTTOM = 6;
 
 /**
  * The bottom tab bar for a palette. Hidden while a hike is recording.
@@ -314,9 +318,9 @@ export function tabBarStyle(palette: Palette, hidden = false, bottomInset = 0) {
     borderTopColor: palette.raised,
     borderTopWidth: 1,
     height: TAB_BAR_BODY + bottomInset,
-    // 7 + the 1 pt top hairline = 8.
-    paddingTop: 7,
-    paddingBottom: 6 + bottomInset,
+    // Plus the 1 pt top hairline = TAB_BAR_PAD_TOP.
+    paddingTop: TAB_BAR_PAD_TOP - 1,
+    paddingBottom: TAB_BAR_PAD_BOTTOM + bottomInset,
   };
 }
 

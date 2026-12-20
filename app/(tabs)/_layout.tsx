@@ -7,8 +7,8 @@ import { NativeTabs } from 'expo-router/unstable-native-tabs';
 import { useEffect } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { haptics } from '@/components/motion';
 import { TabBarGlass } from '@/components/motion/TabBarGlass';
+import { GlassTabBar, noteTabPress, TabPill } from '@/components/motion/TabPill';
 import { TabIcon } from '@/components/TabIcon';
 import { useColors } from '@/hooks/useColors';
 import { NativeTabsContext } from '@/hooks/useTabBarInset';
@@ -36,14 +36,21 @@ function JsTabsLayout() {
   const insets = useSafeAreaInsets();
   return (
     <Tabs
+      // The stock bar plus a glass pill that slides to the selected tab and follows a drag.
+      tabBar={(props) => <GlassTabBar {...props} />}
       screenOptions={{
         headerStyle: { backgroundColor: c.bg },
         headerTintColor: c.fg,
         headerTitleStyle: { ...navTitle, color: c.fg },
         headerShadowVisible: false,
         tabBarStyle: tabBarStyle(c, false, insets.bottom),
-        // Liquid Glass on iOS 26, frosted blur elsewhere. Content scrolls under it; tab screens pad by its height.
-        tabBarBackground: () => <TabBarGlass />,
+        // Frosted blur, with the selected-tab pill on top of it and under the icons. Content scrolls under it; tab screens pad by its height.
+        tabBarBackground: () => (
+          <>
+            <TabBarGlass />
+            <TabPill />
+          </>
+        ),
         tabBarActiveTintColor: c.fg,
         tabBarInactiveTintColor: c.fgFaint,
         headerShown: false,
@@ -54,11 +61,12 @@ function JsTabsLayout() {
         },
         tabBarButton: (props) => <TabButton {...props} />,
         sceneStyle: { backgroundColor: c.bg },
-        // Screens slide a little in the direction of the tab, instead of cutting.
-        animation: 'shift',
+        // Tabs are peers: screens cut, and only the pill moves. Its landing carries the haptic.
+        animation: 'none',
       }}
       screenListeners={{
-        tabPress: () => haptics.select(),
+        // Marks the switch as the user's, so the pill's landing haptic fires (taps and drags both emit this).
+        tabPress: noteTabPress,
       }}
     >
       <Tabs.Screen
