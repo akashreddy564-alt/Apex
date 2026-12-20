@@ -14,7 +14,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedPath = Animated.createAnimatedComponent(Path);
 
 /** Position along the projected line at a 0..1 fraction. Worklet: reads plain arrays only. */
-function pointAt(xs: number[], ys: number[], cum: number[], fraction: number) {
+export function pointAt(xs: number[], ys: number[], cum: number[], fraction: number) {
   'worklet';
   const total = cum[cum.length - 1];
   const f = Number.isFinite(fraction) ? Math.min(1, Math.max(0, fraction)) : 0;

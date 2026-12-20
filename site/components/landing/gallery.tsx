@@ -11,7 +11,9 @@ import {
   useScroll,
   useTransform,
 } from "motion/react";
-import { type RefObject, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
+
+import { usePhone } from "@/lib/usePhone";
 
 import { Phone, Shot } from "./phone";
 
@@ -205,16 +207,6 @@ function Ring({ spin }: { spin: MotionValue<number> }) {
   );
 }
 
-const PHONE_QUERY = "(max-width: 639px)";
-function subscribePhone(cb: () => void) {
-  const mq = window.matchMedia(PHONE_QUERY);
-  mq.addEventListener("change", cb);
-  return () => mq.removeEventListener("change", cb);
-}
-/** True on a phone-width screen. Server render assumes desktop. */
-function usePhone() {
-  return useSyncExternalStore(subscribePhone, () => window.matchMedia(PHONE_QUERY).matches, () => false);
-}
 
 /**
  * Phones: no pinned ring (it held the page for almost six screens). The

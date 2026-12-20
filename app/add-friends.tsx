@@ -1,13 +1,14 @@
-import { Check, Lock } from 'lucide-react-native';
+import { Check, Lock, Search as SearchIcon } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { PrimaryButton } from '@/components/social/Buttons';
 import { PersonRow } from '@/components/social/PersonRow';
 import { QrCode } from '@/components/social/QrCode';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SignInGate } from '@/components/social/SignInGate';
+import { shareInvite } from '@/components/social/shareInvite';
 import { useAuth } from '@/hooks/useAuth';
 import { useColors } from '@/hooks/useColors';
 import { usePeopleSearch } from '@/hooks/useFriends';
@@ -29,18 +30,18 @@ function Search() {
   return (
     <View>
       <View className="flex-row items-center rounded-xl border border-raised bg-surface px-3">
-        <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 16 }}>@</Text>
+        <SearchIcon size={17} strokeWidth={2} color={c.fgFaint} />
         <TextInput
           value={query}
           maxLength={40}
           onChangeText={setQuery}
           autoCapitalize="none"
           autoCorrect={false}
-          placeholder="Search by username"
+          placeholder="Search by name or username"
           placeholderTextColor={c.fgFaint}
-          accessibilityLabel="Search by username"
+          accessibilityLabel="Search by name or username"
           returnKeyType="search"
-          className="flex-1 py-3 pl-1 text-fg"
+          className="flex-1 py-3 pl-2 text-fg"
           style={{ fontFamily: fonts.ui, fontSize: 16 }}
         />
       </View>
@@ -59,18 +60,12 @@ function Search() {
         ))}
         {typed && !searching && people.length === 0 && !error ? (
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 10 }}>
-            No one with that username yet. Send them your link instead.
+            No one by that name yet. Send them your invite link instead.
           </Text>
         ) : null}
       </View>
     </View>
   );
-}
-
-function shareInvite(profile: Profile, token: string | null) {
-  void Share.share({
-    message: `Hike with me on Apex. I’m @${profile.username}. ${inviteUrl(profile.id, token)}`,
-  });
 }
 
 /**

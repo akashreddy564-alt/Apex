@@ -6,7 +6,7 @@ import { UPDATED } from "@/lib/contact";
 import { Peak } from "./icons";
 
 /** A plain reading page for the privacy policy, terms and support. */
-export function LegalPage({ title, intro, children }: { title: string; intro: string; children: ReactNode }) {
+export function LegalPage({ title, intro, children, updated = UPDATED }: { title: string; intro: string; children: ReactNode; updated?: string }) {
   return (
     <div className="min-h-svh bg-paper text-ink">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-6 sm:px-8">
@@ -22,7 +22,7 @@ export function LegalPage({ title, intro, children }: { title: string; intro: st
       <main className="mx-auto max-w-3xl px-5 pt-10 pb-24 sm:px-8" id="main">
         <h1 className="font-display font-extrabold text-[clamp(2.2rem,6vw,3.6rem)] leading-[1] tracking-[-0.035em]">{title}</h1>
         <p className="mt-5 max-w-[60ch] text-[1.075rem] text-muted-ink leading-relaxed [text-wrap:pretty]">{intro}</p>
-        <p className="mt-3 text-[13px] text-muted-ink">Last updated {UPDATED}</p>
+        <p className="mt-3 text-[13px] text-muted-ink">Last updated {updated}</p>
         <div className="legal mt-12">{children}</div>
       </main>
     </div>

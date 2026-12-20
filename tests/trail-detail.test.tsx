@@ -27,6 +27,7 @@ jest.mock('@/components/trail/TrailMap', () => ({ TrailMap: () => null }));
 jest.mock('@/components/trail/TrailRankings', () => ({ TrailRankings: () => null }));
 jest.mock('@/components/trail/TrailConditions', () => ({ TrailConditions: () => null }));
 jest.mock('@/components/trail/TrailInfo', () => ({ TrailInfo: () => null }));
+jest.mock('@/hooks/useHikerStats', () => ({ useHikerStats: () => ({ data: null }) }));
 
 const mockTrails = [...CATALOG_TRAILS, ...MOCK_TRAILS];
 let mockLogs: unknown[] = [];

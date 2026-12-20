@@ -115,3 +115,12 @@ Recording, ranking and the flyover work without an account.
 ## Export compliance
 
 `ITSAppUsesNonExemptEncryption` is `false` in `app.json` (Apex uses only standard HTTPS), so uploads skip the question.
+
+## After launch (2026-12-03)
+
+Apex went live on 2026-12-03: https://apps.apple.com/app/id6842137776 (Apple ID `6842137776`).
+
+Search only reads the name, subtitle and keywords; Apple counts each word once across all three. Ideas for the next version:
+- The subtitle's "Rank" repeats the name's "Rankings". A subtitle with new words reaches more searches, e.g. `Trail Log & 3D Flyover` (22). If you'd rather keep "Rank every trail you climb" as the brand line, put it in the promotional text, which isn't searched.
+- Keywords: use singular forms (Apple matches plurals) and drop words already in the name or subtitle. Room for `walk,route,nature,trek,park`, plus `trail,climb` if the subtitle changes.
+- Each localization has its own keyword field. ASO tools report that the US store also indexes Spanish (Mexico), but Apple doesn't document it, so check your rankings if you try.

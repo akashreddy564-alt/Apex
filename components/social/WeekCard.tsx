@@ -6,6 +6,7 @@ import { captureRef } from 'react-native-view-shot';
 
 import { ContourTexture, haptics } from '@/components/motion';
 import { useColors } from '@/hooks/useColors';
+import { withStoreLink } from '@/lib/appStore';
 import { formatDistance, formatDuration, formatElevation } from '@/lib/format';
 import { recapMessage, weekRecap } from '@/lib/weekRecap';
 import { useTrailCache } from '@/stores/trailCache';
@@ -38,7 +39,7 @@ export function WeekCard({ name }: { name: string }) {
     if (sharing) return;
     haptics.tapLight();
     setSharing(true);
-    const message = recapMessage(recap, formatElevation, formatDistance);
+    const message = withStoreLink(recapMessage(recap, formatElevation, formatDistance));
     try {
       if (Platform.OS !== 'web' && shot.current && (await Sharing.isAvailableAsync())) {
         const uri = await captureRef(shot, { format: 'png', quality: 1, result: 'tmpfile' });

@@ -101,6 +101,49 @@ export function progressLine(p: InviteProgress): { headline: string; detail: str
   };
 }
 
+/**
+ * The invite bar on Social: one segment per friend the next reward needs,
+ * filled for friends who've hiked, half-lit for friends who joined and
+ * haven't hiked yet.
+ */
+export interface InviteBarState {
+  segments: number;
+  filled: number;
+  pending: number;
+  title: string;
+  detail: string;
+  done: boolean;
+}
+
+export function inviteBarState(p: InviteProgress): InviteBarState {
+  const next = nextReward(p.counted);
+  if (!next) {
+    const top = REWARDS[REWARDS.length - 1]!.friends;
+    return {
+      segments: top,
+      filled: top,
+      pending: 0,
+      title: 'Every reward unlocked',
+      detail: 'Keep inviting the people you hike with',
+      done: true,
+    };
+  }
+  const filled = Math.min(p.counted, next.friends);
+  const pending = Math.min(p.pending, next.friends - filled);
+  const left = next.friends - p.counted;
+  return {
+    segments: next.friends,
+    filled,
+    pending,
+    title: p.counted === 0 ? `Invite a friend, unlock ${next.name}` : `${left} more for ${next.name}`,
+    detail:
+      pending > 0
+        ? `${p.counted} of ${next.friends} hiked · ${pending} joined, not hiked yet`
+        : `${p.counted} of ${next.friends} ${next.friends === 1 ? 'friend' : 'friends'} hiked`,
+    done: false,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Flyover map styles
 // ---------------------------------------------------------------------------
