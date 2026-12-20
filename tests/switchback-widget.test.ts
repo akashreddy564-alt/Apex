@@ -33,6 +33,7 @@ test('today, solved in 17 seconds', () => {
     solved: true,
     time: '0:17',
     streak: 4,
+    words: 8,
   });
 });
 

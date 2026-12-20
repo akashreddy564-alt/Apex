@@ -37,7 +37,11 @@ let chain: Promise<void> = Promise.resolve();
 
 function trailFacts(trailId: string): ActivityTrail {
   const trail = useTrailCache.getState().trails.find((t) => t.id === trailId);
-  return { name: trail?.name ?? 'Hike', distanceM: trail?.distance_km != null ? trail.distance_km * 1000 : null, gainM: trail?.elevation_gain_m ?? null };
+  return {
+    name: trail?.name ?? 'Hike',
+    distanceM: trail?.distance_km != null ? trail.distance_km * 1000 : null,
+    gainM: trail?.elevation_gain_m ?? null,
+  };
 }
 
 function startOf(hike: PersistedHike): ActivityStart | null {

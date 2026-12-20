@@ -71,7 +71,9 @@ function Switchback(props: SwitchbackWidgetProps, environment: WidgetEnvironment
       <Spacer />
       <HStack spacing={5}>
         {solved ? <Image systemName="checkmark.circle.fill" size={14} color={done} /> : null}
-        <Text modifiers={[font({ size: medium ? 19 : 16, weight: 'bold' }), monospacedDigit(), foregroundStyle(cream), lineLimit(1)]}>
+        <Text
+          modifiers={[font({ size: medium ? 19 : 16, weight: 'bold' }), monospacedDigit(), foregroundStyle(cream), lineLimit(1)]}
+        >
           {headline}
         </Text>
       </HStack>
@@ -84,9 +86,11 @@ function Switchback(props: SwitchbackWidgetProps, environment: WidgetEnvironment
       {streak}
       <Spacer />
       <Text modifiers={[font({ size: 13, weight: 'semibold' }), foregroundStyle(cream)]}>
-        {solved ? 'Back tomorrow' : 'Find 6 trail words'}
+        {solved ? 'Back tomorrow' : 'Find ' + String(props.words) + ' trail words'}
       </Text>
-      <Text modifiers={[font({ size: 12, weight: 'medium' }), foregroundStyle(soft)]}>{solved ? 'New landmark at midnight' : 'Tap to play'}</Text>
+      <Text modifiers={[font({ size: 12, weight: 'medium' }), foregroundStyle(soft)]}>
+        {solved ? 'New landmark at midnight' : 'Tap to play'}
+      </Text>
     </VStack>
   ) : null;
 
@@ -100,7 +104,12 @@ function Switchback(props: SwitchbackWidgetProps, environment: WidgetEnvironment
       ) : (
         <Rectangle
           modifiers={[
-            background({ type: 'linearGradient', colors: ['#2B3A33', '#09090B'], startPoint: { x: 0.5, y: 0 }, endPoint: { x: 0.5, y: 1 } }),
+            background({
+              type: 'linearGradient',
+              colors: ['#2B3A33', '#09090B'],
+              startPoint: { x: 0.5, y: 0 },
+              endPoint: { x: 0.5, y: 1 },
+            }),
           ]}
         />
       )}

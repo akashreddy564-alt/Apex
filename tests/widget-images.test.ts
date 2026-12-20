@@ -4,7 +4,8 @@ let mockDir: string | null = 'file:///group/ExpoWidgets/';
 let mockFail = false;
 
 jest.mock('expo', () => ({
-  requireOptionalNativeModule: (name: string) => (name === 'ExpoWidgets' && mockDir != null ? { widgetsDirectory: mockDir } : null),
+  requireOptionalNativeModule: (name: string) =>
+    name === 'ExpoWidgets' && mockDir != null ? { widgetsDirectory: mockDir } : null,
 }));
 
 jest.mock('expo-file-system', () => {

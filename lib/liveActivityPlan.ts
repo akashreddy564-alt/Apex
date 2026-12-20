@@ -68,7 +68,7 @@ export function activityProps(hike: ActivityHike, trail: ActivityTrail, start: A
   const name = trail.name.trim() || 'Hike';
   const length = trail.distanceM != null && trail.distanceM > 0 ? trail.distanceM : null;
   const gain = trail.gainM != null && trail.gainM > 0 ? trail.gainM : null;
-  const sunset = start ? sunsetAt(start.lat, start.lon, new Date(now))?.getTime() ?? null : null;
+  const sunset = start ? (sunsetAt(start.lat, start.lon, new Date(now))?.getTime() ?? null) : null;
   return {
     trail: name.length > 32 ? `${name.slice(0, 31)}…` : name,
     miles: (Math.max(0, hike.distanceM) / METRES_PER_MILE).toFixed(2),

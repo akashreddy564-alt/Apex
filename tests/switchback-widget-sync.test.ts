@@ -49,7 +49,10 @@ describe('Switchback widget sync', () => {
     expect(mockWidget.updateTimeline.mock.calls[0][0][0].props.photo).toBeNull();
     await flush();
     expect(mockEnsure.mock.calls.map((c) => c[0])).toEqual(DAYS.map((d) => `sb-${d}.jpg`));
-    expect(mockPrune).toHaveBeenCalledWith('sb-', DAYS.map((d) => `sb-${d}.jpg`));
+    expect(mockPrune).toHaveBeenCalledWith(
+      'sb-',
+      DAYS.map((d) => `sb-${d}.jpg`),
+    );
     // Saved puzzle state loading from storage may add a push in between.
     const calls = mockWidget.updateTimeline.mock.calls;
     expect(calls[calls.length - 1][0][0].props.photo).toBe('file:///w/sb-2026-12-20.jpg');

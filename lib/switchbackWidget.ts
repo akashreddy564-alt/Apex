@@ -9,7 +9,7 @@ import { LANDMARK_PHOTOS, type LandmarkPhoto } from '../data/landmarkPhotos.ts';
 import { dateKey, switchbackNumber } from './daily/date.ts';
 import { hashDate } from './daily/random.ts';
 import { visibleStreak, type GameRecord } from './daily/record.ts';
-import { formatTime } from './trailwords/puzzle.ts';
+import { formatTime, WORD_COUNT } from './trailwords/puzzle.ts';
 
 export interface SwitchbackWidgetProps {
   /** "2026-12-20" */
@@ -25,6 +25,8 @@ export interface SwitchbackWidgetProps {
   time: string | null;
   /** Days in a row; 0 hides it. */
   streak: number;
+  /** Words hidden in each puzzle. */
+  words: number;
 }
 
 export interface SwitchbackEntry {
@@ -53,15 +55,12 @@ function propsFor(record: GameRecord, day: string, photo: string | null): Switch
     solved,
     time: solved ? formatTime(seconds) : null,
     streak: visibleStreak(record, day),
+    words: WORD_COUNT,
   };
 }
 
 /** Now, then each of the next six local midnights. */
-export function switchbackTimeline(
-  record: GameRecord,
-  now: Date,
-  photoFor: (day: string) => string | null,
-): SwitchbackEntry[] {
+export function switchbackTimeline(record: GameRecord, now: Date, photoFor: (day: string) => string | null): SwitchbackEntry[] {
   const entries: SwitchbackEntry[] = [];
   for (let i = 0; i < 7; i++) {
     const date = i === 0 ? now : new Date(now.getFullYear(), now.getMonth(), now.getDate() + i);
