@@ -3,6 +3,7 @@ import { Platform } from 'react-native';
 
 import { subscribeHike, type PersistedHike } from '@/lib/activeHike';
 import { activityProps, shouldPush, type ActivityProps, type ActivityStart, type ActivityTrail } from '@/lib/liveActivityPlan';
+import { plistSafe } from '@/lib/widgetProps';
 import { useTrailCache } from '@/stores/trailCache';
 import type { HikeActivityProps } from '@/widgets/HikeActivity';
 
@@ -70,14 +71,14 @@ async function sync(hike: PersistedHike | null): Promise<void> {
         instance = existing;
         shown = null;
       } else {
-        instance = live.start(next, 'apex://log');
+        instance = live.start(plistSafe(next), 'apex://log');
         shown = next;
         lastPushAt = now;
         return;
       }
     }
     if (!shouldPush(shown, next, lastPushAt, now)) return;
-    await instance.update(next);
+    await instance.update(plistSafe(next));
     shown = next;
     lastPushAt = now;
   } catch {

@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { dateKey } from '@/lib/daily/date';
 import { landmarkFor, switchbackPhotoName, switchbackTimeline, type SwitchbackWidgetProps } from '@/lib/switchbackWidget';
 import { ensureWidgetImage, pruneWidgetImages, widgetImagePath } from '@/lib/widgetImages';
+import { plistSafe } from '@/lib/widgetProps';
 import { useDailyStore } from '@/stores/dailyStore';
 
 type Widget = import('expo-widgets').Widget<SwitchbackWidgetProps>;
@@ -37,7 +38,7 @@ function push(): void {
   if (key === last) return;
   last = key;
   try {
-    w.updateTimeline(entries);
+    w.updateTimeline(entries.map((e) => ({ date: e.date, props: plistSafe(e.props) })));
   } catch {
     // Widget extension missing or the system declined; the app carries on.
   }

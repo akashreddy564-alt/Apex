@@ -7,6 +7,7 @@ import type { FeedPost } from '@/lib/postRules';
 import { queryClient } from '@/lib/queryClient';
 import { friendLine, weekWidgetTimeline, type WeekMood, type WeekWidgetProps } from '@/lib/weekWidget';
 import { ensureWidgetImage, widgetImagePath } from '@/lib/widgetImages';
+import { plistSafe } from '@/lib/widgetProps';
 import { useGoal } from '@/stores/goalStore';
 import { useTrailCache } from '@/stores/trailCache';
 
@@ -60,7 +61,7 @@ function push(): void {
   if (key === last) return;
   last = key;
   try {
-    w.updateTimeline(entries);
+    w.updateTimeline(entries.map((e) => ({ date: e.date, props: plistSafe(e.props) })));
   } catch {
     // Widget extension missing or the system declined; the app carries on.
   }

@@ -46,7 +46,9 @@ describe('Switchback widget sync', () => {
     const stop = startSwitchbackWidgetSync();
     expect(mockWidget.updateTimeline).toHaveBeenCalledTimes(1);
     expect(mockWidget.updateTimeline.mock.calls[0][0]).toHaveLength(7);
-    expect(mockWidget.updateTimeline.mock.calls[0][0][0].props.photo).toBeNull();
+    expect(mockWidget.updateTimeline.mock.calls[0][0][0].props.photo).toBeUndefined();
+    // iOS can't save null in a widget timeline.
+    for (const entry of mockWidget.updateTimeline.mock.calls[0][0]) expect(Object.values(entry.props)).not.toContain(null);
     await flush();
     expect(mockEnsure.mock.calls.map((c) => c[0])).toEqual(DAYS.map((d) => `sb-${d}.jpg`));
     expect(mockPrune).toHaveBeenCalledWith(
