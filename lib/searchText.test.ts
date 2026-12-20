@@ -228,7 +228,7 @@ describe('explicit: the area was stated', () => {
     }
   });
   it('false when the words could be a name', () => {
-    for (const text of ['Lake Trail', 'Loop Trail', 'Summit', 'waterfalls', 'Twin Lakes', 'Short Hills', 'waterfalls Denver', 'waterfalls Colorado']) {
+    for (const text of ['Lake Trail', 'Loop Trail', 'Summit', 'waterfalls', 'Twin Lakes', 'waterfalls Denver', 'waterfalls Colorado']) {
       assert.equal(parseSearch(text).request?.explicit, false, text);
     }
   });
@@ -341,5 +341,93 @@ describe('messy text', () => {
       assert.ok(parseSearch(text).name.length <= 60);
     }
     assert.equal(parseSearch(`${'x'.repeat(58)}👍🏽 trail`).name, 'x'.repeat(58));
+  });
+});
+
+describe('length, climb and time (055)', () => {
+  const f = (text: string) => parseSearch(text).request?.filters;
+  const mi = (n: number) => Math.round(n * 1609.344);
+
+  it('reads at most, at least, between and about', () => {
+    assert.deepEqual(f('easy hikes under 5 miles near Denver'), { effort: 'easier', lengthM: { max: mi(5) } });
+    assert.deepEqual(f('hikes over 10 miles near Boulder')?.lengthM, { min: mi(10) });
+    assert.deepEqual(f('trails less than 2 miles')?.lengthM, { max: mi(2) });
+    assert.deepEqual(f('hikes 3-5 miles near Denver')?.lengthM, { min: mi(3), max: mi(5) });
+    assert.deepEqual(f('hikes between 4 and 6 mi near Seattle')?.lengthM, { min: mi(4), max: mi(6) });
+    assert.deepEqual(f('5+ mile hikes near Seattle')?.lengthM, { min: mi(5) });
+    assert.deepEqual(f('hikes under 8 km')?.lengthM, { max: 8000 });
+  });
+
+  it('reads "a 5 mile hike" as about 5 miles', () => {
+    assert.deepEqual(f('5 mile hikes near Seattle')?.lengthM, { min: mi(4), max: mi(6) });
+    assert.deepEqual(f('5-mile loop near Portland'), { shape: 'loop', lengthM: { min: mi(4), max: mi(6) } });
+  });
+
+  it('keeps "within" and "miles from" as the radius', () => {
+    const within = parseSearch('waterfalls within 20 miles of Boulder').request;
+    assert.equal(within?.radiusM, mi(20));
+    assert.equal(within?.filters.lengthM, undefined);
+    assert.equal(f('hikes 10 miles from Denver')?.lengthM, undefined);
+  });
+
+  it('reads climb in feet, with or without "gain"', () => {
+    assert.deepEqual(f('hikes with 2000 ft elevation gain')?.gainM, { min: 457, max: 762 });
+    assert.deepEqual(f('hikes over 2,000 ft of climb near Denver')?.gainM, { min: 610 });
+    assert.deepEqual(f('hikes over 2k ft near Denver')?.gainM, { min: 610 });
+    assert.deepEqual(f('under 500 feet of gain near Atlanta')?.gainM, { max: 152 });
+    assert.deepEqual(f('flat trails near Atlanta')?.gainM, { max: 100 });
+  });
+
+  it('reads time', () => {
+    assert.deepEqual(f('2 hour hike near Denver')?.minutes, { min: 90, max: 150 });
+    assert.deepEqual(f('hikes under 3 hours near Seattle')?.minutes, { max: 180 });
+    assert.deepEqual(f('hikes under two hours')?.minutes, { max: 120 });
+    assert.deepEqual(f('half day hike near Boulder')?.minutes, { min: 180, max: 330 });
+    assert.deepEqual(f('quick hike near me')?.minutes, { max: 90 });
+  });
+
+  it('reads difficulty and order words', () => {
+    assert.equal(f('moderate hikes near Seattle')?.effort, 'moderate');
+    assert.equal(f('strenuous hikes near Denver')?.effort, 'harder');
+    assert.equal(f('longest hikes near Denver')?.sort, 'longest');
+    assert.equal(f('closest waterfalls')?.sort, 'closest');
+  });
+
+  it('leaves numbers out of the place and the name text', () => {
+    const p = parseSearch('easy loop under 3 miles near Boulder');
+    assert.equal(p.request?.place, 'boulder');
+    assert.equal(p.typed, 'easy loop near boulder');
+    assert.equal(parseSearch('short and easy hikes near Boulder').request?.place, 'boulder');
+  });
+
+  it('never reads a place or trail name as a size', () => {
+    for (const name of ['Long Lake', 'Long Beach', 'Short Hills', 'Flat Rock', 'Great Falls', 'Ten Mile Trail', 'Lakeside']) {
+      const p = parseSearch(name);
+      assert.equal(p.request, null, name);
+      assert.deepEqual(p.unsupported, [], name);
+    }
+    assert.equal(parseSearch('long hikes near Boulder').request?.filters.lengthM?.min, mi(8));
+  });
+});
+
+describe('scenery Apex has no data on yet', () => {
+  it('notes it and keeps the place', () => {
+    for (const [text, kind, place] of [
+      ['scenic hikes near Denver', 'views', 'denver'],
+      ['hikes with views near Seattle', 'views', 'seattle'],
+      ['canyon hikes in Utah', 'terrain', 'utah'],
+      ['beach hikes near San Francisco', 'water', 'san francisco'],
+      ['wildflower hikes', 'season', ''],
+    ] as const) {
+      const p = parseSearch(text);
+      assert.deepEqual(p.unsupported, [kind], text);
+      assert.equal(p.typed, place, text);
+    }
+  });
+  it('a singular word in a name stays a name', () => {
+    for (const name of ['Bear Canyon Trail', 'Snow Lake', 'Sunrise', 'Indiana Dunes', 'Glacier National Park', 'Mammoth Cave', 'Hot Springs, AR']) {
+      assert.deepEqual(parseSearch(name).unsupported, [], name);
+    }
+    assert.equal(parseSearch('Indiana Dunes').typed, 'indiana dunes');
   });
 });

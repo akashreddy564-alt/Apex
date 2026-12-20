@@ -852,3 +852,41 @@ describe('an area that didn’t load', () => {
     expect((await search('waterfalls near me', { near: DENVER })).areaDown).toBe(true);
   });
 });
+
+describe('length, climb and time (055)', () => {
+  function sized(findTrails: Reply) {
+    mockRpc.mockImplementation(async (fn, args) => {
+      if (fn === 'find_trails') return findTrails;
+      if (fn === 'trails_by_place') return ok(args.known === true ? [] : [row('t1', { lon: -105, lat: 39.7 })]);
+      return ok([]);
+    });
+  }
+
+  it('asks find_trails for the size and says what it shows', async () => {
+    mapbox(town('Denver', 'CO'));
+    sized(ok([row('s1', { lon: -105.1, lat: 39.7, hike_km: 6.2, gain_m: 120, minutes: 86 })]));
+    const r = await search('easy hikes under 5 miles near Denver');
+    const args = calls('find_trails');
+    expect(args.length).toBeGreaterThan(0);
+    expect(args[0]).toMatchObject({ effort: 'easier', max_km: 8.047, min_km: null, sort: null });
+    expect(calls('trails_by_place')).toHaveLength(0);
+    expect(everyId(r)).toContain('s1');
+    expect(r.notes).toContain('Under 5 mi. Lengths and times are estimates.');
+  });
+
+  it('before 055: the area without the size, and says so', async () => {
+    mapbox(town('Denver', 'CO'));
+    sized(MISSING);
+    const r = await search('moderate hikes under 3 hours near Denver');
+    expect(calls('trails_by_place')[0]).toMatchObject({ effort: null });
+    expect(everyId(r)).toContain('t1');
+    expect(r.notes.some((note) => note.startsWith('Filtering by length, climb and time comes with the next Apex update'))).toBe(true);
+  });
+
+  it('a search without a size never calls find_trails', async () => {
+    mapbox(town('Denver', 'CO'));
+    sized(ok([]));
+    await search('easy hikes near Denver');
+    expect(calls('find_trails')).toHaveLength(0);
+  });
+});

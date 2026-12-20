@@ -6,7 +6,7 @@
 import { distanceM } from './catalogRoute.ts';
 import { spellMount } from './mountWords.ts';
 import { choosePlace, isNamed, statePlace, type SearchPlace } from './searchPlaces.ts';
-import type { Feature, Filters, ParsedSearch, SearchRequest, Unsupported } from './searchText.ts';
+import type { Feature, Filters, ParsedSearch, Range, SearchRequest, Sort, Unsupported } from './searchText.ts';
 
 export interface TrailHit {
   id: string;
@@ -37,11 +37,19 @@ const UNSUPPORTED_NOTES: Record<Unsupported, string> = {
   kids: 'Apex doesn’t know which trails suit kids yet.',
   shade: 'Apex doesn’t know which trails have shade yet.',
   parking: 'Apex doesn’t have parking details yet.',
+  views: 'Apex can’t tell which trails have the best views yet, so these are the best trails there.',
+  water: 'Apex can’t filter by beaches, rivers or creeks yet, so these are the best trails there.',
+  terrain: 'Apex can’t filter by canyons, forests or caves yet, so these are the best trails there.',
+  season: 'Apex doesn’t know about wildflowers, fall colors or snow yet.',
+  access: 'Apex doesn’t know which trails are paved or accessible yet.',
+  activity: 'Apex doesn’t have camping, biking or other activity details yet.',
+  crowds: 'Apex doesn’t know how busy trails are yet.',
 };
 export const FOREIGN_NOTE = 'Apex covers US trails for now.';
 
 /** Notes about the request itself. Any other note says an area has no trails. */
-export const isGeneralNote = (note: string): boolean => note === FOREIGN_NOTE || Object.values(UNSUPPORTED_NOTES).includes(note);
+export const isGeneralNote = (note: string): boolean =>
+  note === FOREIGN_NOTE || note === SIZE_LATER_NOTE || Object.values(UNSUPPORTED_NOTES).includes(note) || /estimates\.$|first\.$|moderate\.$/.test(note);
 
 export const unsupportedNotes = (words: Unsupported[]): string[] => words.map((word) => UNSUPPORTED_NOTES[word]);
 
@@ -305,12 +313,60 @@ export function awayLabel(awayM: number | null): string | null {
 }
 
 /** Why an area shows no trails. No place means near the hiker. */
+const FEET_PER_METRE = 3.28084;
+
+function rounded(n: number): string {
+  return n >= 10 ? String(Math.round(n)) : String(Number(n.toFixed(1)));
+}
+
+function rangeText(range: Range, unit: (n: number) => string): string | null {
+  const { min, max } = range;
+  if (min !== undefined && max !== undefined) return `${unit(min)}–${unit(max)}`.replace(/ ([a-z]+)–/, '–');
+  if (max !== undefined) return `under ${unit(max)}`;
+  if (min !== undefined) return `over ${unit(min)}`;
+  return null;
+}
+
+const miles = (m: number) => `${rounded(m / METRES_PER_MILE)} mi`;
+const feet = (m: number) => `${(Math.round((m * FEET_PER_METRE) / 50) * 50).toLocaleString('en-US')} ft`;
+const hours = (min: number) => (min < 90 ? `${Math.round(min)} min` : `${rounded(min / 60)} hr`);
+
+const SORT_WORDS: Record<Sort, string> = { closest: 'closest first', shortest: 'shortest first', longest: 'longest first', climb: 'most climb first' };
+
+/**
+ * The length, climb and time asked for, in a hiker's words: ["under 5 mi",
+ * "over 2,000 ft of climb", "about 2 hr"]. Empty when none was.
+ */
+export function sizeWords(filters: Filters): string[] {
+  const out: string[] = [];
+  const length = filters.lengthM && rangeText(filters.lengthM, miles);
+  const gain = filters.gainM && (filters.gainM.max !== undefined && filters.gainM.max <= 150 && filters.gainM.min === undefined ? 'flat' : rangeText(filters.gainM, feet));
+  const time = filters.minutes && rangeText(filters.minutes, hours);
+  if (length) out.push(length);
+  if (gain) out.push(gain === 'flat' ? 'flat' : `${gain} of climb`);
+  if (time) out.push(`${time} of hiking`);
+  return out;
+}
+
+/** "Under 5 mi · moderate · longest first. Lengths and times are Apex’s estimates." Null with nothing to say. */
+export function sizeNote(filters: Filters): string | null {
+  const parts = [...sizeWords(filters), ...(filters.effort === 'moderate' ? ['moderate'] : []), ...(filters.sort ? [SORT_WORDS[filters.sort]] : [])];
+  if (parts.length === 0) return null;
+  const line = parts.join(' · ');
+  const estimate = filters.lengthM || filters.gainM || filters.minutes ? ' Lengths and times are estimates.' : '';
+  return `${line[0]!.toUpperCase()}${line.slice(1)}.${estimate}`;
+}
+
+/** When the server can't filter by size yet: said once, and the area's trails show without it. */
+export const SIZE_LATER_NOTE = 'Filtering by length, climb and time comes with the next Apex update, so these are all the trails there.';
+
 export function emptyNote(filters: Filters, place: SearchPlace | null, radiusM: number): string {
   const miles = Number((radiusM / METRES_PER_MILE).toFixed(1));
   const within = `within ${miles} ${miles === 1 ? 'mile' : 'miles'}`;
   const inState = place?.kind === 'state' ? `in ${place.label} yet` : null;
   const wanted = [filters.effort, filters.shape, filters.feature].filter(Boolean).join(' ');
-  if (wanted) return `No ${wanted} trails ${inState ?? within}.`;
+  const size = sizeWords(filters);
+  if (wanted || size.length > 0) return `No ${wanted ? `${wanted} ` : ''}trails${size.length > 0 ? ` ${size.join(', ')}` : ''} ${inState ?? within}.`;
   return `No trails in Apex ${inState ?? `${within} of ${place ? place.label : 'you'} yet`}.`;
 }
 
