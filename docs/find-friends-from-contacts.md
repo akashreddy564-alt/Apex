@@ -2,6 +2,10 @@
 
 How it works: "Find contacts" in People you may know asks for Contacts only on tap. The phone reads emails and phone numbers, normalizes them, and SHA-256 hashes each one. It sends only the hashes to `match_contacts`. The server compares them with hashes of confirmed emails and phones in `auth.users`. It keeps only who matched (`contact_matches`), never the hashes, and returns a count. Matches show as "In your contacts", ranked below "Invited you" and above "Follows you".
 
+## Status (Dec 20)
+
+054, 055 and 056 are applied. 057 switched matching off: no account can call `match_contacts` until there is an opt-out for being found by email or phone. To switch it back on, run `grant execute on function public.match_contacts(text[], boolean) to authenticated;`. While it's off, the app's "Find contacts" row says it couldn't check.
+
 ## Needs the owner's yes
 
 1. **Apply `055_find_friends_from_contacts.sql`.** Apply it after 054, because it redefines `discover_people`. Until 055 is live, the button gets an error ("Couldn't check your contacts").
