@@ -131,6 +131,19 @@
                 ],
                 "contentMarginsDisabled": false
               }
+            },
+            {
+              "name": "Switchback",
+              "displayName": "Switchback",
+              "description": "Today's trail puzzle on a new landmark photo.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryRectangular"
+                ],
+                "contentMarginsDisabled": true
+              }
             }
           ]
         }
