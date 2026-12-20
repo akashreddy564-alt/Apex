@@ -1,4 +1,4 @@
--- 055: search trails by length, climb, time and difficulty, and sort them.
+-- 055: search trails by length, climb, time and difficulty, and sort them. (Applied Dec 20.)
 --
 -- "easy hikes under 5 miles near Denver", "10 mile loop", "2 hour hike",
 -- "2000 ft of gain", "flat trails", "moderate hikes", "longest hikes".
