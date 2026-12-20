@@ -13,6 +13,8 @@ import { GroupsSection } from '@/components/groups/GroupsSection';
 import { FriendsBoard } from '@/components/social/FriendsBoard';
 import { OrganizationsSection } from '@/components/social/OrganizationsSection';
 import { PeopleYouMayKnow } from '@/components/social/PeopleYouMayKnow';
+import { InviteBar } from '@/components/social/InviteBar';
+import type { Profile } from '@/lib/profile';
 import { Avatar } from '@/components/social/Avatar';
 import { SignInGate } from '@/components/social/SignInGate';
 import { ChallengesCard } from '@/components/home/ChallengesCard';
@@ -95,7 +97,7 @@ function Pills({ value, onChange }: { value: Tab; onChange: (tab: Tab) => void }
  * Instagram-style row up top, suggestions under it, then one tab at a time
  * (leaderboard, challenges, groups, school and work) instead of a long stack.
  */
-function FriendsSection() {
+function FriendsSection({ profile }: { profile: Profile }) {
   const c = useColors();
   const router = useRouter();
   const { people, loading } = useMyFollowing();
@@ -104,6 +106,9 @@ function FriendsSection() {
 
   return (
     <View>
+      {/* Invites, where there's room: a glass bar toward the next reward. */}
+      <InviteBar profile={profile} />
+
       <View className="mt-6">
         <SectionHead title="Following" count={people.length} action="Find hikers" onAction={() => router.push('/add-friends')} />
       </View>
@@ -171,7 +176,7 @@ function FriendsSection() {
         </Text>
       ) : null}
 
-      {/* Instagram's "Suggested for you": people your follows follow, and people who follow you. */}
+      {/* Instagram's "Suggested for you": invites, follows, groups, then popular hikers (054). */}
       <PeopleYouMayKnow />
 
       <View className="mt-8" style={{ borderTopWidth: 1, borderTopColor: c.raised, paddingTop: 16 }}>
@@ -220,7 +225,7 @@ export default function SocialScreen() {
         Social
       </Text>
       <SignInGate why="follow hikers and join groups">
-        {() => <FriendsSection />}
+        {(profile) => <FriendsSection profile={profile} />}
       </SignInGate>
     </Animated.ScrollView>
   );

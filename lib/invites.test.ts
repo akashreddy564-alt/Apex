@@ -5,6 +5,7 @@ import {
   archiveDays,
   canClaimInviter,
   effectiveStyle,
+  inviteBarState,
   inviteFromUrl,
   inviteUrl,
   isArchiveDay,
@@ -150,5 +151,27 @@ describe('Switchback archive', () => {
     assert.equal(isArchiveDay('2026-12-06', '2026-12-06'), false);
     assert.equal(isArchiveDay('2025-12-31', '2026-12-06'), false);
     assert.equal(isArchiveDay('nope', '2026-12-06'), false);
+  });
+});
+
+describe('invite bar', () => {
+  it('starts at the first reward', () => {
+    const s = inviteBarState({ counted: 0, pending: 0, invitedBy: null });
+    assert.deepEqual([s.segments, s.filled, s.pending, s.done], [1, 0, 0, false]);
+    assert.equal(s.title, 'Invite a friend, unlock Topo flyovers');
+    assert.equal(s.detail, '0 of 1 friend hiked');
+  });
+
+  it('counts toward the next reward and shows who joined but has not hiked', () => {
+    const s = inviteBarState({ counted: 1, pending: 4, invitedBy: null });
+    assert.deepEqual([s.segments, s.filled, s.pending], [3, 1, 2]);
+    assert.equal(s.title, '2 more for Dusk and Night flyovers');
+    assert.equal(s.detail, '1 of 3 hiked · 2 joined, not hiked yet');
+  });
+
+  it('fills up once everything is unlocked', () => {
+    const s = inviteBarState({ counted: 7, pending: 1, invitedBy: null });
+    assert.deepEqual([s.segments, s.filled, s.pending, s.done], [5, 5, 0, true]);
+    assert.equal(s.title, 'Every reward unlocked');
   });
 });
