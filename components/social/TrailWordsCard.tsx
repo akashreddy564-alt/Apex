@@ -6,21 +6,15 @@ import { Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
 import { PressScale } from '@/components/motion';
-import { LANDMARK_PHOTOS } from '@/data/landmarkPhotos';
 import { useColors } from '@/hooks/useColors';
 import { useDailyGame } from '@/hooks/useDaily';
 import { switchbackNumber } from '@/lib/daily/date';
-import { hashDate } from '@/lib/daily/random';
+import { landmarkFor } from '@/lib/switchbackWidget';
 import { buildPuzzle, formatTime } from '@/lib/trailwords/puzzle';
 import { fonts, numericStyle } from '@/theme/tokens';
 
 const CREAM = '#F4F1EA';
 const INK = '#151816';
-
-/** Today's backdrop: one of 265 natural landmarks, a different one each day. */
-function placeFor(date: string) {
-  return LANDMARK_PHOTOS[hashDate(`trailwords-photo:${date}`) % LANDMARK_PHOTOS.length]!;
-}
 
 /**
  * Home's daily game: a wide photo banner (a new landmark every day) with the
@@ -31,7 +25,7 @@ export function TrailWordsCard() {
   const router = useRouter();
   const game = useDailyGame('trailwords');
   const puzzle = useMemo(() => buildPuzzle(game.today), [game.today]);
-  const place = useMemo(() => placeFor(game.today), [game.today]);
+  const place = useMemo(() => landmarkFor(game.today), [game.today]);
   const total = puzzle.words.length;
   const solved = game.best != null;
   const draft = game.draft as { found?: unknown } | null;
