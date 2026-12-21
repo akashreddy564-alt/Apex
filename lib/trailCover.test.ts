@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { encodePolyline, mapCoverUrl, trailCover } from './trailCover.ts';
+import { coverFrame, encodePolyline, framedMapUrl, mapCoverUrl, projectOnCover, trailCover } from './trailCover.ts';
 
 const path = {
   type: 'LineString' as const,
@@ -71,5 +71,57 @@ describe('trailCover', () => {
   it('falls back to the satellite route image, then to nothing', () => {
     assert.equal(trailCover('t1', path, [], 'pk.test')?.kind, 'map');
     assert.equal(trailCover('t1', path, [], undefined), null);
+  });
+});
+
+describe('framed covers', () => {
+  const size = { width: 400, height: 480 };
+  const trail = {
+    type: 'LineString' as const,
+    coordinates: [
+      [-112.951, 37.259],
+      [-112.948, 37.266],
+      [-112.946, 37.27],
+    ] as [number, number][],
+  };
+
+  it('fits every point inside the padding', () => {
+    const frame = coverFrame(trail, size, 60)!;
+    const points = projectOnCover(trail.coordinates, frame);
+    for (const p of points) {
+      assert.ok(p.x >= 60 - 0.5 && p.x <= 340 + 0.5, `x ${p.x}`);
+      assert.ok(p.y >= 60 - 0.5 && p.y <= 420 + 0.5, `y ${p.y}`);
+    }
+    // The tighter side touches the padding: the route fills the frame.
+    const ys = points.map((p) => p.y);
+    assert.ok(Math.abs(Math.min(...ys) - 60) < 0.5 && Math.abs(Math.max(...ys) - 420) < 0.5);
+  });
+
+  it('puts north at the top', () => {
+    const frame = coverFrame(trail, size)!;
+    const [start, , end] = projectOnCover(trail.coordinates, frame);
+    assert.ok(end.y < start.y);
+  });
+
+  it('caps the zoom for a tiny route and needs two points', () => {
+    const tiny = { type: 'LineString' as const, coordinates: [[-112.95, 37.26], [-112.95, 37.26001]] as [number, number][] };
+    assert.equal(coverFrame(tiny, size)!.zoom, 17);
+    assert.equal(coverFrame({ type: 'LineString', coordinates: [[-112.95, 37.26]] }, size), null);
+  });
+
+  it('asks Mapbox for that exact center and zoom', () => {
+    const frame = coverFrame(trail, size)!;
+    const url = framedMapUrl(trail, 'pk.test', frame)!;
+    assert.match(url, new RegExp(`/${frame.lng.toFixed(6)},${frame.lat.toFixed(6)},${frame.zoom.toFixed(3)}/400x480@2x`));
+    assert.ok(!url.includes('/auto/'));
+    assert.equal(framedMapUrl(trail, undefined, frame), null);
+  });
+
+  it('trailCover returns the frame only when asked', () => {
+    const framed = trailCover('t1', trail, [], 'pk.test', size, { framed: true });
+    assert.equal(framed?.kind, 'map');
+    assert.ok(framed?.kind === 'map' && framed.frame);
+    const plain = trailCover('t1', trail, [], 'pk.test', size);
+    assert.ok(plain?.kind === 'map' && !plain.frame);
   });
 });

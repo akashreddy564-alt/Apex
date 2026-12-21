@@ -1,7 +1,7 @@
 import { isOffline } from '@/lib/apiError';
 import { askCatalog } from '@/lib/catalogRemote';
 import { foreignMatch, mapboxPlaces, outdoorPlaces, type SearchPlace } from '@/lib/searchPlaces';
-import { parseSearch, type Filters, type ParsedSearch } from '@/lib/searchText';
+import { hasSizeFilter, parseSearch, type Filters, type ParsedSearch } from '@/lib/searchText';
 import { supabase } from '@/lib/supabase';
 import { searchTrails } from '@/lib/trailMatch';
 import {
@@ -10,6 +10,8 @@ import {
   containing,
   dedupeHits,
   emptyNote,
+  SIZE_LATER_NOTE,
+  sizeNote,
   exactHits,
   FOREIGN_NOTE,
   isFarFetched,
@@ -222,21 +224,42 @@ interface Area {
   state: string | null;
 }
 
+/** Set when this phone asked for a size filter and the server can't do it yet (before 055). */
+interface SizedAnswer extends HitAnswer {
+  sizeDropped?: boolean;
+}
+
 async function trailsIn(
   area: Area, radiusM: number, known: true | null, filters: Filters, limit: number, signal?: AbortSignal,
-): Promise<HitAnswer> {
-  const answer = await callServer('trails_by_place', {
+): Promise<SizedAnswer> {
+  const base = {
     lon: area.point?.[0] ?? null,
     lat: area.point?.[1] ?? null,
     radius_m: radiusM,
     st: area.state,
     known,
     feature: filters.feature ?? null,
-    effort: filters.effort ?? null,
     shape: filters.shape ?? null,
     lim: limit,
-  }, signal);
-  return { hits: trailHits(answer.data), state: answer.state };
+  };
+  if (hasSizeFilter(filters)) {
+    const sized = await callServer('find_trails', {
+      ...base,
+      effort: filters.effort ?? null,
+      min_km: filters.lengthM?.min != null ? filters.lengthM.min / 1000 : null,
+      max_km: filters.lengthM?.max != null ? filters.lengthM.max / 1000 : null,
+      min_gain_m: filters.gainM?.min ?? null,
+      max_gain_m: filters.gainM?.max ?? null,
+      min_minutes: filters.minutes?.min ?? null,
+      max_minutes: filters.minutes?.max ?? null,
+      sort: filters.sort ?? null,
+    }, signal);
+    if (sized.state !== 'missing') return { hits: trailHits(sized.data), state: sized.state };
+  }
+  // trails_by_place (053) knows only easier and harder.
+  const effort = filters.effort === 'moderate' ? null : filters.effort ?? null;
+  const answer = await callServer('trails_by_place', { ...base, effort }, signal);
+  return { hits: trailHits(answer.data), state: answer.state, sizeDropped: hasSizeFilter(filters) };
 }
 
 // --- Lookups ----------------------------------------------------------------
@@ -312,12 +335,15 @@ async function lookUpArea(
   const rest = withinRadius(restAnswer.hits, reachM);
   const found = known.length + rest.length > 0;
   const complete = restAnswer.state === 'ok';
+  const dropped = knownAnswer.sizeDropped === true || restAnswer.sizeDropped === true;
+  // What the size words asked for, said above the list; or that this server can't do them yet.
+  const said = found ? (dropped ? SIZE_LATER_NOTE : sizeNote(filters)) : null;
   return {
     known,
     rest,
     states: complete ? ['ok'] : [knownAnswer.state, restAnswer.state],
     down: !found && !complete,
-    note: !found && complete ? emptyNote(filters, place, reachM) : null,
+    note: !found && complete ? emptyNote(filters, place, reachM) : said,
   };
 }
 
@@ -396,7 +422,7 @@ function savedNear(parsed: ParsedSearch, options: SearchOptions): TrailHit[] {
   const radiusM = radiusOf(request?.radiusM, options) ?? MAX_RADIUS_M;
   const saved = trails.filter((trail) => trail.source !== 'user').map(savedHit);
   const named = maybeName ? exactHits(name, measured(saved, near)) : [];
-  const filtered = filters.feature || filters.effort || filters.shape;
+  const filtered = filters.feature || filters.effort || filters.shape || hasSizeFilter(filters);
   const nearby = near && !filtered ? nearestHits(saved, near, radiusM, SAVED_MAX) : [];
   return dedupeHits([...named, ...nearby]).slice(0, SAVED_MAX);
 }

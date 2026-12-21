@@ -10,7 +10,11 @@ type LineString = { type: 'LineString'; coordinates: Coordinate[] };
 
 type CoverLog = { trail_id: string; photos: string[]; created_at: string };
 
-export type TrailCover = { kind: 'photo'; uri: string } | { kind: 'map'; uri: string };
+/** Where a framed map image looks: its logical size, center and Mapbox zoom (512 px tiles). */
+export type CoverFrame = { width: number; height: number; lng: number; lat: number; zoom: number };
+
+/** `frame` is set when the image was framed by `coverFrame`, so points can be placed on it. */
+export type TrailCover = { kind: 'photo'; uri: string } | { kind: 'map'; uri: string; frame?: CoverFrame };
 
 /** Route colour on the satellite image (Bone). */
 const ROUTE_COLOR = 'EDE6D6';
@@ -66,12 +70,76 @@ export function mapCoverUrl(
   );
 }
 
+const TILE = 512;
+/** Closest zoom a framed cover uses: a very short route still shows its surroundings. */
+const MAX_ZOOM = 17;
+
+/** Web Mercator, 0..1 across the world. */
+function mercator(lng: number, lat: number): { x: number; y: number } {
+  const clamped = Math.max(-85.05112878, Math.min(85.05112878, lat));
+  const rad = (clamped * Math.PI) / 180;
+  return { x: (lng + 180) / 360, y: (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2 };
+}
+
+/**
+ * The center and zoom that fit the route inside `size` with `padding` on every
+ * side, computed here rather than left to Mapbox's `auto`, so the app knows
+ * exactly where each point of the route lands on the image.
+ */
+export function coverFrame(path: LineString, size: CoverSize, padding = 60): CoverFrame | null {
+  if (path.coordinates.length < 2) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const [lng, lat] of path.coordinates) {
+    const p = mercator(lng, lat);
+    minX = Math.min(minX, p.x);
+    maxX = Math.max(maxX, p.x);
+    minY = Math.min(minY, p.y);
+    maxY = Math.max(maxY, p.y);
+  }
+  const roomX = Math.max(1, size.width - padding * 2);
+  const roomY = Math.max(1, size.height - padding * 2);
+  const fit = Math.min(roomX / Math.max(maxX - minX, 1e-12), roomY / Math.max(maxY - minY, 1e-12));
+  const zoom = Math.max(0, Math.min(MAX_ZOOM, Math.log2(fit / TILE)));
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const lng = cx * 360 - 180;
+  const lat = (Math.atan(Math.sinh(Math.PI * (1 - 2 * cy))) * 180) / Math.PI;
+  return { width: size.width, height: size.height, lng, lat, zoom };
+}
+
+/** Each [lng, lat] as logical pixels on an image framed by `frame`. */
+export function projectOnCover(coordinates: Coordinate[], frame: CoverFrame): { x: number; y: number }[] {
+  const center = mercator(frame.lng, frame.lat);
+  const scale = TILE * 2 ** frame.zoom;
+  return coordinates.map(([lng, lat]) => {
+    const p = mercator(lng, lat);
+    return { x: frame.width / 2 + (p.x - center.x) * scale, y: frame.height / 2 + (p.y - center.y) * scale };
+  });
+}
+
+/** A satellite image of `frame` with the route drawn on it. */
+export function framedMapUrl(path: LineString, token: string | undefined, frame: CoverFrame): string | null {
+  if (!token || path.coordinates.length < 2) return null;
+  const line = encodeURIComponent(encodePolyline(thin(path.coordinates)));
+  const at = `${frame.lng.toFixed(6)},${frame.lat.toFixed(6)},${frame.zoom.toFixed(3)}`;
+  return (
+    'https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/' +
+    `path-4+${ROUTE_COLOR}-0.9(${line})/${at}/${frame.width}x${frame.height}@2x` +
+    `?access_token=${token}`
+  );
+}
+
 export function trailCover(
   trailId: string,
   path: LineString,
   logs: CoverLog[],
   token: string | undefined,
   size: CoverSize = CARD_SIZE,
+  /** Frame the map here instead of with Mapbox's `auto`, so the caller can place points on it. */
+  options: { framed?: boolean } = {},
 ): TrailCover | null {
   let newest: CoverLog | null = null;
   for (const log of logs) {
@@ -81,6 +149,11 @@ export function trailCover(
   }
   const photo = newest?.photos.find((p) => !p.startsWith('sb:'));
   if (photo) return { kind: 'photo', uri: photo };
+  if (options.framed) {
+    const frame = coverFrame(path, size);
+    const framed = frame ? framedMapUrl(path, token, frame) : null;
+    return framed && frame ? { kind: 'map', uri: framed, frame } : null;
+  }
   const map = mapCoverUrl(path, token, size);
   return map ? { kind: 'map', uri: map } : null;
 }

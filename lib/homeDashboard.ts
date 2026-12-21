@@ -18,6 +18,10 @@ export interface WeekCard {
   /** This week's distance whatever the goal metric, from each hike's own measurement. */
   distanceKm: number;
   streakWeeks: number;
+  /** Monday to Sunday: each day's goal metric in stored units, from each hike's own measurement. */
+  days: number[];
+  /** 0 (Monday) to 6 (Sunday): where today falls in `days`. */
+  today: number;
 }
 
 export function weekCard(
@@ -30,11 +34,14 @@ export function weekCard(
   const start = weekStart(now).getTime();
   const nowMs = now.getTime();
   let distanceKm = 0;
+  const days = [0, 0, 0, 0, 0, 0, 0];
   for (const log of logs) {
     const at = Date.parse(log.created_at);
     if (!Number.isFinite(at) || at < start || at > nowMs) continue;
     const km = log.distance_km;
     if (km != null && Number.isFinite(km) && km > 0) distanceKm += km;
+    const value = goal.metric === 'distance' ? log.distance_km : log.elevation_gain_m;
+    if (value != null && Number.isFinite(value) && value > 0) days[(new Date(at).getDay() + 6) % 7] += value;
   }
   return {
     metric: goal.metric,
@@ -47,6 +54,8 @@ export function weekCard(
       logs.map((log) => log.created_at),
       now,
     ).weeks,
+    days,
+    today: (now.getDay() + 6) % 7,
   };
 }
 

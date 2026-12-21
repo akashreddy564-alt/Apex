@@ -4,7 +4,8 @@ import { describe, it } from 'node:test';
 import type { SearchPlace } from './searchPlaces.ts';
 import { parseSearch } from './searchText.ts';
 import {
-  arrange, awayLabel, bestHit, containing, dedupeHits, emptyNote, exactHits, meansNearMe, nearestHits, pickKnown, resolveSearch, statusOf, trailHits,
+  arrange, awayLabel, bestHit, containing, dedupeHits, emptyNote, exactHits, isGeneralNote, meansNearMe, nearestHits, pickKnown, resolveSearch,
+  SIZE_LATER_NOTE, sizeNote, sizeWords, statusOf, trailHits,
   type TrailHit,
 } from './trailSearchRules.ts';
 
@@ -261,5 +262,29 @@ describe('mt and mtn in trail names', () => {
     assert.equal(bestHit('mahogany mountain', [mahogany]), mahogany);
     assert.equal(bestHit('mt si', [hit('s', { name: 'Mount Si' })])?.id, 's');
     assert.deepEqual(containing(['mahogany mountain'], [mahogany, daniel]), [mahogany]);
+  });
+});
+
+describe('size words and notes', () => {
+  const mi = (n: number) => Math.round(n * 1609.344);
+  it('says what was asked in a hiker\'s words', () => {
+    assert.deepEqual(sizeWords({ lengthM: { max: mi(5) } }), ['under 5 mi']);
+    assert.deepEqual(sizeWords({ lengthM: { min: mi(4), max: mi(6) } }), ['4–6 mi']);
+    assert.deepEqual(sizeWords({ gainM: { min: 610 } }), ['over 2,000 ft of climb']);
+    assert.deepEqual(sizeWords({ gainM: { max: 100 } }), ['flat']);
+    assert.deepEqual(sizeWords({ minutes: { min: 90, max: 150 } }), ['1.5–2.5 hr of hiking']);
+    assert.deepEqual(sizeWords({ minutes: { max: 60 } }), ['under 60 min of hiking']);
+    assert.deepEqual(sizeWords({ effort: 'easier' }), []);
+  });
+  it('a note above the list, honest about estimates', () => {
+    assert.equal(sizeNote({ lengthM: { max: mi(5) }, effort: 'easier' }), 'Under 5 mi. Lengths and times are estimates.');
+    assert.equal(sizeNote({ effort: 'moderate' }), 'Moderate.');
+    assert.equal(sizeNote({ sort: 'longest' }), 'Longest first.');
+    assert.equal(sizeNote({}), null);
+    assert.ok(isGeneralNote(sizeNote({ lengthM: { max: 1000 } })!));
+    assert.ok(isGeneralNote(SIZE_LATER_NOTE));
+  });
+  it('an empty area says what it looked for', () => {
+    assert.equal(emptyNote({ effort: 'easier', lengthM: { max: mi(3) } }, null, mi(60)), 'No easier trails under 3 mi within 60 miles.');
   });
 });

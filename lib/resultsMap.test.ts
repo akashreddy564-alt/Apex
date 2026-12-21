@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { mapPins, PINS_MAX, readMapMessage, resultsMapHtml, type MapColors } from './resultsMap.ts';
+import { mapPins, PINS_MAX, pinsMessage, pinsScript, readMapMessage, resultsMapHtml, type MapColors } from './resultsMap.ts';
 import type { TrailHit } from './trailSearchRules.ts';
 
 const hit = (id: string, point: [number, number] | null, name = `Trail ${id}`): TrailHit => ({
@@ -42,5 +42,26 @@ describe('results map', () => {
   it('uses the light outdoors map, or a dark one', () => {
     assert.match(resultsMapHtml('pk', [], [-105, 39], colors, false), /outdoors-v12/);
     assert.match(resultsMapHtml('pk', [], [-105, 39], colors, true), /dark-v11/);
+  });
+});
+
+describe('moving pins without a reload', () => {
+  const pins = [{ id: 't1', name: 'Mist </script> Trail', region: 'CA', lon: -119.5, lat: 37.7, wellKnown: true }];
+  it('posts a message the page reads', () => {
+    const msg = JSON.parse(pinsMessage(pins, [-119.6, 37.8]));
+    assert.equal(msg.type, 'pins');
+    assert.equal(msg.pins[0].id, 't1');
+    assert.deepEqual(msg.center, [-119.6, 37.8]);
+  });
+  it('injects a call that is safe to run', () => {
+    const js = pinsScript(pins, null);
+    assert.ok(js.startsWith('window.__apexSetPins && window.__apexSetPins('));
+    assert.ok(!js.includes('</script>'));
+    assert.ok(js.trim().endsWith('true;'));
+  });
+  it('the page listens for both', () => {
+    const html = resultsMapHtml('tok', pins, null, { known: '#a', other: '#b', center: '#c', bg: '#d', card: '#e', text: '#f', muted: '#0' }, false);
+    assert.ok(html.includes('window.__apexSetPins = setPins'));
+    assert.ok(html.includes("msg.type === 'pins'"));
   });
 });

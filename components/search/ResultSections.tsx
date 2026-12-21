@@ -11,6 +11,7 @@ import type { Here } from '@/hooks/useHere';
 import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useTrailOwnerLabels } from '@/hooks/useTrailOwnerLabel';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
+import { useSearchMap } from '@/stores/searchMapStore';
 import { anyChipSet, chipOn, type Chip, type Chips } from '@/lib/searchChips';
 import type { ResultView } from '@/lib/searchLabels';
 import type { SearchPlace } from '@/lib/searchPlaces';
@@ -75,10 +76,17 @@ export function ResultSections({ result, view, chips, shownChips, locationNote, 
   const closest = chips.closest && place?.kind !== 'state';
   const nearest = closest ? [...known, ...more].sort(byDistance) : [];
   const closestTitle = place ? `Closest to ${place.label}` : 'Closest to you';
-  const [mapOpen, setMapOpen] = useState(false);
+  const mapChoice = useSearchMap((s) => s.open);
+  const setMapChoice = useSearchMap((s) => s.setOpen);
+  // One trail on the map isn't worth opening it for: only by hand, for this result.
+  const [oneOpen, setOneOpen] = useState(false);
   const center = place?.point ?? (result.nearMe ? here.near ?? null : null);
   const mapTrails = closest ? nearest : [...(best ? [best] : []), ...known, ...more];
-  const mapReady = canShowMap && view.heading !== null && mapTrails.some((trail) => trail.point);
+  const pinned = mapTrails.filter((trail) => trail.point).length;
+  const mapReady = canShowMap && view.heading !== null && pinned > 0;
+  // Open by itself for an area's trails (two or more pins), as the hiker last left it.
+  const many = pinned >= 2;
+  const mapOpen = mapReady && (many ? mapChoice : oneOpen);
   const anyOn = chipList.some(({ chip }) => chipOn(chip, asked, chips));
   const showChips = status === 'offline' ? anyOn : touched || (view.heading !== null && view.answered);
   // A chip's answer is right under it. For a guess ("Chicago Lakes"), the trails of that name come first.
@@ -105,13 +113,21 @@ export function ResultSections({ result, view, chips, shownChips, locationNote, 
       {view.heading ? <PlaceHeading title={view.heading} also={result.also} onPick={onPick} /> : null}
       {showChips ? (
         <ChipRow>
-          {mapReady ? <SearchChip label="Map" pin on={mapOpen} onPress={() => setMapOpen((open) => !open)} /> : null}
+          {mapReady ? <SearchChip
+              label="Map"
+              pin
+              on={mapOpen}
+              onPress={() => {
+                if (many) setMapChoice(!mapOpen);
+                else setOneOpen(!mapOpen);
+              }}
+            /> : null}
           {chipList.map(({ chip, label }) => (
             <SearchChip key={chip} label={label} on={chipOn(chip, asked, chips)} onPress={() => onChip(chip)} />
           ))}
         </ChipRow>
       ) : null}
-      {mapReady && mapOpen ? <ResultsMap trails={mapTrails} center={center} onOpen={onOpen} /> : null}
+      {mapOpen ? <ResultsMap trails={mapTrails} center={center} onOpen={onOpen} compact /> : null}
       {noteFirst ? emptyNotes : null}
       {view.heading && closest ? section(closestTitle, nearest) : null}
       {view.heading && !closest ? section(view.knownTitle, known) : null}

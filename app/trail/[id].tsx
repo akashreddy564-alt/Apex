@@ -15,6 +15,7 @@ import { ElevationScrubber } from '@/components/craft/ElevationScrubber';
 import { RouteTracer } from '@/components/craft/RouteTracer';
 import { Eyebrow, PressScale, SlideToStart } from '@/components/motion';
 import { TrailConditions } from '@/components/trail/TrailConditions';
+import { TrailGlance } from '@/components/trail/TrailGlance';
 import { TrailInfo } from '@/components/trail/TrailInfo';
 import { TrailTasteLine } from '@/components/home/TastePicks';
 import { TrailRankings } from '@/components/trail/TrailRankings';
@@ -127,10 +128,15 @@ export default function TrailDetailScreen() {
   }
 
   const notes = trailNotes(trail.id);
-  const cover = trailCover(trail.id, recorded ?? trail.path, logs, MAPBOX_TOKEN, {
-    width: Math.min(640, Math.round(width)),
-    height: Math.min(640, heroHeight(windowHeight)),
-  });
+  const coverPath = recorded ?? trail.path;
+  const cover = trailCover(
+    trail.id,
+    coverPath,
+    logs,
+    MAPBOX_TOKEN,
+    { width: Math.min(640, Math.round(width)), height: Math.min(640, heroHeight(windowHeight)) },
+    { framed: true },
+  );
   // A little more air above the home indicator than the bare inset.
   const sliderBottom = Math.max(insets.bottom, 12) + SLIDER_GAP;
   const showSlider = tracker.hydrated && !tracker.isTracking;
@@ -167,9 +173,11 @@ export default function TrailDetailScreen() {
           }
           top={placement?.ordinal === 1 && placement.ranking.bucket === 'loved'}
           scrollY={scrollY}
+          route={{ path: coverPath, along }}
         />
 
         <Animated.View style={[entranceStyle, { gap: 12, paddingHorizontal: 16, paddingTop: 14 }]}>
+          <TrailGlance trailId={trail.id} yours={yours} />
           <TrailPlaceField key={trail.id} trail={trail} />
           <ElevationScrubber profile={trail.elevation_profile} shape={trail.shape} progress={along} />
 

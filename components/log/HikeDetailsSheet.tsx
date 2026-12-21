@@ -10,6 +10,9 @@ import { pushLog, setHikeHidden } from '@/lib/remoteSync';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts } from '@/theme/tokens';
 import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
+import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
+import { ChevronRight } from 'lucide-react-native';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
 const EMPTY: HikeDetails = { chips: [], gear: [], companions: [] };
 
@@ -26,6 +29,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
   const [value, setValue] = useState<HikeDetails>(EMPTY);
   const [photos, setPhotos] = useState<string[]>([]);
   const [hidden, setHidden] = useState(false);
+  const [sharing, setSharing] = useState(false);
 
   useEffect(() => {
     if (!log) return;
@@ -77,6 +81,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
             Optional. Shows on your post.
           </Text>
           <ScrollView style={{ marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
+            <ShareRow onPress={() => setSharing(true)} />
             <View style={{ paddingVertical: 10 }}>
               <HikePhotosField photos={photos} onChange={setPhotos} />
             </View>
@@ -107,6 +112,50 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
         </View>
       </View>
       </KeyboardDismissRoot>
+      <ShareHikeSheet logId={sharing ? logId : null} onClose={() => setSharing(false)} />
     </Modal>
+  );
+}
+
+/** Opens the poster. A sliver of the alpenglow so it reads as the card. */
+function ShareRow({ onPress }: { onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Share your hike as a poster"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        marginTop: 10,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+        padding: 10,
+        paddingRight: 14,
+        borderRadius: 18,
+        backgroundColor: '#15161B',
+        opacity: pressed ? 0.85 : 1,
+      })}
+    >
+      <View style={{ borderRadius: 8, overflow: 'hidden' }}>
+      <Svg width={40} height={56} viewBox="0 0 40 56">
+        <Defs>
+          <LinearGradient id="mini" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor="#F7CF9E" />
+            <Stop offset="0.35" stopColor="#ECA273" />
+            <Stop offset="0.6" stopColor="#BD6A5C" />
+            <Stop offset="1" stopColor="#5B3443" />
+          </LinearGradient>
+        </Defs>
+        <Rect width={40} height={56} fill="url(#mini)" />
+        <Path d="M0 44 C8 42 14 36 20 30 S30 22 40 24 V56 H0 Z" fill="#121318" />
+        <Path d="M0 44 C8 42 14 36 20 30 S30 22 40 24" stroke="#EDE6D6" strokeWidth={1.6} fill="none" />
+      </Svg>
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={{ color: '#F4F1EA', fontFamily: fonts.uiSemibold, fontSize: 15 }}>Share your hike</Text>
+        <Text style={{ color: '#A3A69E', fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>A poster sized for your story</Text>
+      </View>
+      <ChevronRight size={18} strokeWidth={2} color="#A3A69E" />
+    </Pressable>
   );
 }

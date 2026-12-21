@@ -22,18 +22,29 @@ export async function fetchFriendships(): Promise<Friendship[]> {
     .filter((row): row is Friendship => row !== null);
 }
 
+/**
+ * People by first name, last name or username (054's search_people): "naveen"
+ * finds Naveen Reddy even when he's @navreddy, and a near miss still lands.
+ * Before 054 is applied it falls back to the old username-prefix search.
+ */
 export async function searchPeople(query: string, myId: string): Promise<PersonSummary[]> {
-  const pattern = usernamePrefixPattern(query);
+  const term = query.trim();
+  if (!term) return [];
+  const { data, error } = await client().rpc('search_people', { q: term, max_rows: 20 });
+  if (!error) return ((data ?? []) as PersonSummary[]).filter((p) => p.id !== myId);
+  if (error.code !== 'PGRST202' && error.code !== '42883') throw apiError(error);
+
+  const pattern = usernamePrefixPattern(term);
   if (!pattern) return [];
-  const { data, error } = await client()
+  const old = await client()
     .from('profiles')
     .select('id, username, display_name, avatar_path')
     .like('username', pattern)
     .neq('id', myId)
     .order('username')
     .limit(20);
-  if (error) throw apiError(error);
-  return (data ?? []) as PersonSummary[];
+  if (old.error) throw apiError(old.error);
+  return (old.data ?? []) as PersonSummary[];
 }
 
 export async function fetchPerson(id: string): Promise<PersonSummary | null> {
