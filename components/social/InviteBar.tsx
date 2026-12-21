@@ -307,10 +307,10 @@ export function InviteBar({ profile }: { profile: Profile }) {
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
             <GoatBadge dark={dark} />
             <View style={{ flex: 1 }}>
-              <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>
+              <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15, lineHeight: 19 }}>
                 {state.title}
               </Text>
-              <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
+              <Text numberOfLines={2} maxFontSizeMultiplier={1.3} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, lineHeight: 17, marginTop: 2 }}>
                 {state.detail}
               </Text>
             </View>
