@@ -52,6 +52,8 @@ describe('hike live activity', () => {
       expect.objectContaining({ trail: 'Raven Cliff Falls', miles: '1.00', climbFt: '328', paused: false }),
       'apex://log',
     );
+    // ActivityKit can't encode null: trail facts unknown here, so those fields are left out.
+    expect(Object.values(mockFactory.start.mock.calls[0]![0] as object)).not.toContain(null);
     mockListener!(hike({ distanceM: 1700 }));
     await flush();
     expect(mockActivity.update).not.toHaveBeenCalled();

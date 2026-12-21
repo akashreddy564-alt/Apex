@@ -2,7 +2,8 @@ import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 import { subscribeHike, type PersistedHike } from '@/lib/activeHike';
-import { activityProps, shouldPush, type ActivityProps } from '@/lib/liveActivityPlan';
+import { activityProps, shouldPush, type ActivityProps, type ActivityStart, type ActivityTrail } from '@/lib/liveActivityPlan';
+import { plistSafe } from '@/lib/widgetProps';
 import { useTrailCache } from '@/stores/trailCache';
 import type { HikeActivityProps } from '@/widgets/HikeActivity';
 
@@ -35,8 +36,18 @@ let shown: ActivityProps | null = null;
 let lastPushAt = 0;
 let chain: Promise<void> = Promise.resolve();
 
-function trailName(trailId: string): string {
-  return useTrailCache.getState().trails.find((t) => t.id === trailId)?.name ?? 'Hike';
+function trailFacts(trailId: string): ActivityTrail {
+  const trail = useTrailCache.getState().trails.find((t) => t.id === trailId);
+  return {
+    name: trail?.name ?? 'Hike',
+    distanceM: trail?.distance_km != null ? trail.distance_km * 1000 : null,
+    gainM: trail?.elevation_gain_m ?? null,
+  };
+}
+
+function startOf(hike: PersistedHike): ActivityStart | null {
+  const first = hike.points?.[0];
+  return first ? { lat: first.latitude, lon: first.longitude } : null;
 }
 
 async function sync(hike: PersistedHike | null): Promise<void> {
@@ -51,7 +62,7 @@ async function sync(hike: PersistedHike | null): Promise<void> {
       return;
     }
     const now = Date.now();
-    const next = activityProps(hike, trailName(hike.trailId), now);
+    const next = activityProps(hike, trailFacts(hike.trailId), startOf(hike), now);
     if (!instance) {
       // After a restart mid-hike, pick the running one back up instead of starting a second.
       const [existing, ...extra] = live.getInstances();
@@ -60,14 +71,14 @@ async function sync(hike: PersistedHike | null): Promise<void> {
         instance = existing;
         shown = null;
       } else {
-        instance = live.start(next, 'apex://log');
+        instance = live.start(plistSafe(next), 'apex://log');
         shown = next;
         lastPushAt = now;
         return;
       }
     }
     if (!shouldPush(shown, next, lastPushAt, now)) return;
-    await instance.update(next);
+    await instance.update(plistSafe(next));
     shown = next;
     lastPushAt = now;
   } catch {

@@ -23,8 +23,10 @@ test('first entry is this week as it stands', () => {
   assert.equal(first.props.streak, 2);
 });
 
-test('second entry starts an empty ring at next Monday midnight', () => {
-  const [, second] = weekWidgetTimeline(logs, goal, now);
+test('the last entry starts an empty ring at next Monday midnight', () => {
+  const entries = weekWidgetTimeline(logs, goal, now);
+  const second = entries[entries.length - 1]!;
+  assert.equal(entries.length, 6, 'now, then Thu, Fri, Sat, Sun and Mon midnights');
   assert.equal(second.date.getDay(), 1);
   assert.equal(second.date.getHours(), 0);
   assert.equal(second.date.getDate(), 30);
