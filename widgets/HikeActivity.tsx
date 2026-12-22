@@ -1,5 +1,5 @@
 import { HStack, Image, ProgressView, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { font, foregroundStyle, monospacedDigit, padding, progressViewStyle, tint } from '@expo/ui/swift-ui/modifiers';
+import { activityBackgroundTint, font, foregroundStyle, monospacedDigit, padding, progressViewStyle, tint } from '@expo/ui/swift-ui/modifiers';
 import { createLiveActivity, type LiveActivityEnvironment } from 'expo-widgets';
 
 /** What the Lock Screen and Dynamic Island show while a hike records. Built by lib/liveActivityPlan. */
@@ -27,12 +27,16 @@ export interface HikeActivityProps {
 /**
  * Runs inside the widget extension, not the app: no imports, hooks, or
  * outside values. Everything it needs comes in through props.
+ *
+ * The Dynamic Island is black in Light and Dark, and the Lock Screen banner is
+ * tinted to match, so the ink is always light. Following the phone's
+ * appearance here put a near-black clock on black.
  */
-function HikeActivity(props: HikeActivityProps, environment: LiveActivityEnvironment) {
+function HikeActivity(props: HikeActivityProps, _environment: LiveActivityEnvironment) {
   'widget';
-  const dark = environment.colorScheme === 'dark';
-  const fg = dark ? '#F4F1EA' : '#151816';
-  const muted = dark ? '#A3A69E' : '#5E625C';
+  const fg = '#F4F1EA';
+  const muted = '#B9BCB4';
+  const panel = '#121513';
   const climb = '#C08552';
   const distance = '#6FA9D8';
   const clock = props.paused ? (
@@ -92,7 +96,7 @@ function HikeActivity(props: HikeActivityProps, environment: LiveActivityEnviron
     ) : null;
   return {
     banner: (
-      <VStack alignment="leading" spacing={10} modifiers={[padding({ horizontal: 18, vertical: 14 })]}>
+      <VStack alignment="leading" spacing={10} modifiers={[padding({ horizontal: 18, vertical: 14 }), activityBackgroundTint(panel)]}>
         <HStack spacing={12}>
           <VStack alignment="leading" spacing={4}>
             <HStack spacing={6}>

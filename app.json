@@ -19,7 +19,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.apex.trails",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "Apex saves your hike poster to your photos when you tap Save Image."
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
