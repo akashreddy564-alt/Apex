@@ -1,5 +1,7 @@
 import { generateKeyBetween } from 'fractional-indexing';
 
+import { MOCK_USER_ID } from '../data/mockTrails.ts';
+
 /** Ranking lists. A past hike stores one of these ids, not a separate label set. */
 export const HIKE_TYPES = ['hike'] as const;
 export type HikeTypeId = (typeof HIKE_TYPES)[number];
@@ -249,6 +251,19 @@ function rankingKey(row: { user_id: string; hike_type: string; trail_id: string 
 }
 
 /**
+ * Whose ranking a row is. New placements carry the placeholder id until a sync
+ * brings them back with the account's, so on a signed-in phone one hiker's list
+ * holds both. The placeholder counts as that account; with two accounts' rows
+ * here it can't be told, and stays apart.
+ */
+export function rankerOf(rows: readonly { user_id: string }[]): (row: { user_id: string }) => string {
+  const accounts = new Set(rows.map((row) => row.user_id));
+  accounts.delete(MOCK_USER_ID);
+  const only = accounts.size === 1 ? [...accounts][0]! : MOCK_USER_ID;
+  return (row) => (row.user_id === MOCK_USER_ID ? only : row.user_id);
+}
+
+/**
  * Write a band score onto every row from its position in that hike type and bucket.
  * One placement refreshes the whole bucket. The previous score is not reused.
  */
@@ -256,8 +271,9 @@ export function withStoredScores<T extends Omit<StoredRanking, 'score'> & { scor
   rows: T[],
 ): (T & { score: number })[] {
   const groups = new Map<string, T[]>();
+  const ranker = rankerOf(rows);
   for (const row of rows) {
-    const key = `${row.user_id}\0${row.hike_type}\0${row.bucket}`;
+    const key = `${ranker(row)}\0${row.hike_type}\0${row.bucket}`;
     const list = groups.get(key);
     if (list) list.push(row);
     else groups.set(key, [row]);
@@ -404,10 +420,11 @@ export function describePlacement(
     (row) => row.trail_id === trailId && row.hike_type === hikeType,
   );
   if (!ranking) return null;
+  const ranker = rankerOf(rankings);
   const group = sortByPosition(
     rankings.filter(
       (row) =>
-        row.user_id === ranking.user_id &&
+        ranker(row) === ranker(ranking) &&
         row.bucket === ranking.bucket &&
         row.hike_type === hikeType,
     ),

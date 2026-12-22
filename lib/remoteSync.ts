@@ -21,8 +21,12 @@ interface OutboxEntry {
   attempts: number;
   /** A post's batch: the other past hikes logged with it. */
   batch?: string[];
-  /** The account signed in when it was queued. Missing when signed out, or queued by an older version. */
-  uid?: string;
+  /**
+   * The account signed in when it was queued; null when signed out. Missing
+   * only on entries queued before this was kept, which send as they always did:
+   * holding them back would strand hikes already waiting on a phone.
+   */
+  uid?: string | null;
 }
 
 let outbox: OutboxEntry[] = [];
@@ -655,7 +659,7 @@ function enqueue(kind: OutboxKind, id: string): void {
 async function stampOwner(entry: OutboxEntry): Promise<void> {
   await saveOutbox();
   const uid = await userId().catch(() => null);
-  if (!uid || entry.uid) return;
+  if (entry.uid) return;
   entry.uid = uid;
   await saveOutbox();
 }
@@ -721,10 +725,14 @@ export async function uploadLocalOnce(): Promise<void> {
 
 export async function flushOutbox(): Promise<void> {
   await loadOutbox();
-  const uid = await userId().catch(() => null);
+  const claimedBy = await AsyncStorage.getItem(LOCAL_OWNER_KEY).catch(() => null);
   for (const entry of [...outbox]) {
-    // Another account's, waiting for them to sign back in. Counted as a try, so retries slow down.
-    const ok = entry.uid && entry.uid !== uid ? false : await sendOutboxEntry(entry);
+    // Read again for each one: the account can change partway through.
+    const uid = await userId().catch(() => null);
+    // Made signed out: it belongs to whoever claimed this phone's hikes, as in `uploadLocalOnce`.
+    const theirs = entry.uid !== undefined && (uid === null || (entry.uid ?? claimedBy) !== uid);
+    // Another account's waits for them to sign back in. Counted as a try, so retries slow down.
+    const ok = theirs ? false : await sendOutboxEntry(entry);
     if (ok) {
       dequeue(entry.kind, entry.id);
     } else {
