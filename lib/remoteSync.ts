@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { dropUnreadableFriendTrails, isFriendTrail } from '@/lib/friendTrails';
-import { asLineString, isUuid, lineStringToEwkt, newId } from '@/lib/geo';
+import { asLineString, isUuid, keepAltitude, lineStringToEwkt, newId } from '@/lib/geo';
 import { isMissingNeighbour, listPlacement, serverListRows } from '@/lib/listPlace';
 import { shouldPost } from '@/lib/postRules';
 import { DEFAULT_HIKE_TYPE, withStoredScores } from '@/lib/ranking';
@@ -148,7 +148,12 @@ export async function pullRemote(): Promise<SyncResult> {
 
   const local = useTrailCache.getState();
   const dirtyTrails = dirtyIds(dirty, 'trail');
-  const logs = mergeById(local.logs, remoteLogs, dirtyIds(dirty, 'log'));
+  const localLogs = new Map(local.logs.map((log) => [log.id, log]));
+  const logs = mergeById(
+    local.logs,
+    remoteLogs.map((log) => ({ ...log, recorded_path: keepAltitude(localLogs.get(log.id)?.recorded_path, log.recorded_path) })),
+    dirtyIds(dirty, 'log'),
+  );
   // A friend's trail goes once they unfriend or block you, unless you hiked it.
   // Only judged when the friends' read came back; otherwise keep what's here.
   const trails =
@@ -716,6 +721,14 @@ export async function flushOutbox(): Promise<void> {
   scheduleRetry();
 }
 
+const postListeners = new Set<() => void>();
+
+/** Called each time one of your hikes reaches the feed, so Home can show it at once. */
+export function onPosted(listener: () => void): () => void {
+  postListeners.add(listener);
+  return () => postListeners.delete(listener);
+}
+
 /**
  * Posts a hike to friends' feeds, ranked or not, once its ranking step is
  * over. The post id is the hike's id, and it keeps the score from now.
@@ -723,10 +736,51 @@ export async function flushOutbox(): Promise<void> {
  */
 export async function pushPost(logId: string, batch: string[] = []): Promise<void> {
   const log = useTrailCache.getState().logs.find((row) => row.id === logId);
-  if (!log || !shouldPost(log)) return;
-  await loadOutbox();
-  if (await sendPost(logId, batch)) dequeue('post', logId);
-  else enqueuePost(logId, batch);
+  if (log && shouldPost(log)) {
+    await loadOutbox();
+    if (await sendPost(logId, batch)) dequeue('post', logId);
+    else enqueuePost(logId, batch);
+  }
+  // Sent or safely in the outbox: nothing left to remember.
+  heldThisRun.delete(logId);
+  await releaseHeld(logId);
+}
+
+const HELD_POSTS_KEY = 'apex-held-posts';
+/** Held since this launch: their ranking step may still be open. */
+const heldThisRun = new Set<string>();
+
+async function readHeld(): Promise<string[]> {
+  try {
+    const parsed: unknown = JSON.parse((await AsyncStorage.getItem(HELD_POSTS_KEY)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Remembers hikes whose post waits for the details and ranking steps, so
+ * closing the app halfway through can't keep them off the feed for good.
+ */
+export async function holdPosts(ids: string[]): Promise<void> {
+  for (const id of ids) heldThisRun.add(id);
+  const held = await readHeld();
+  await AsyncStorage.setItem(HELD_POSTS_KEY, JSON.stringify([...new Set([...held, ...ids])])).catch(() => undefined);
+}
+
+async function releaseHeld(id: string): Promise<void> {
+  const held = await readHeld();
+  if (!held.includes(id)) return;
+  await AsyncStorage.setItem(HELD_POSTS_KEY, JSON.stringify(held.filter((other) => other !== id))).catch(() => undefined);
+}
+
+/** Posts hikes an earlier run held and never got to post. */
+export async function postHeldHikes(): Promise<void> {
+  for (const id of await readHeld()) {
+    if (heldThisRun.has(id)) continue;
+    await pushPost(id);
+  }
 }
 
 function enqueuePost(id: string, batch: string[]): void {
@@ -803,6 +857,7 @@ async function sendPost(logId: string, batch: string[] = []): Promise<boolean> {
   // not hold the post back forever: keep the rank, drop the neighbours.
   if (isMissingNeighbour(error)) ({ error } = await send({ ...row, above_trail_id: null, below_trail_id: null }));
   // Without a profile yet (no username), this fails and retries until there is one.
+  if (!error) postListeners.forEach((listener) => listener());
   return !error;
 }
 

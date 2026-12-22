@@ -47,15 +47,32 @@ export function newId(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-/** PostGIS EWKT. GeoJSON positions are [lon, lat, alt?]. */
+/**
+ * PostGIS EWKT, [lon, lat] only. The server's route columns are 2D and refuse
+ * the whole row when a point carries altitude ("Geometry has Z dimension but
+ * column does not"), which kept every GPS hike off the server and the feed.
+ * Altitude stays on the phone, and the climb goes up as its own number.
+ */
 export function lineStringToEwkt(line: GeoJSONLineString): string {
-  const body = line.coordinates
-    .map((position) => {
-      const [lon, lat, alt] = position;
-      return alt == null ? `${lon} ${lat}` : `${lon} ${lat} ${alt}`;
-    })
-    .join(', ');
+  const body = line.coordinates.map(([lon, lat]) => `${lon} ${lat}`).join(', ');
   return `SRID=4326;LINESTRING(${body})`;
+}
+
+/**
+ * The route to keep after a pull: the phone's own when it has altitudes and
+ * the server's is the same line without them, otherwise the server's.
+ */
+export function keepAltitude(
+  local: GeoJSONLineString | null | undefined,
+  remote: GeoJSONLineString | null,
+): GeoJSONLineString | null {
+  if (!local || !remote || local.coordinates.length !== remote.coordinates.length) return remote;
+  if (!local.coordinates.some((point) => point.length > 2)) return remote;
+  const same = local.coordinates.every((point, i) => {
+    const other = remote.coordinates[i]!;
+    return Math.abs(point[0] - other[0]) < 1e-6 && Math.abs(point[1] - other[1]) < 1e-6;
+  });
+  return same ? local : remote;
 }
 
 export function asLineString(value: unknown): GeoJSONLineString | null {
