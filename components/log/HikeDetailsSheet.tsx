@@ -1,53 +1,39 @@
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { ChevronRight } from 'lucide-react-native';
+import { useState } from 'react';
+import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
-import { HikeDetailsFields, type HikeDetails } from '@/components/log/HikeDetailsFields';
+import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
+import { HideFromFeedRow } from '@/components/log/HideFromFeedRow';
+import { HikeDetailsFields } from '@/components/log/HikeDetailsFields';
+import { HikeNotesField } from '@/components/log/HikeNotesField';
 import { HikePhotosField } from '@/components/log/HikePhotosField';
+import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
 import { useColors } from '@/hooks/useColors';
-import { splitChips } from '@/lib/hikeDetails';
+import { useHikeDetailsForm } from '@/hooks/useHikeDetailsForm';
+import { useScreenshotShare } from '@/hooks/useScreenshotShare';
 import { pushLog, setHikeHidden } from '@/lib/remoteSync';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts } from '@/theme/tokens';
-import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
-import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
-import { ChevronRight } from 'lucide-react-native';
-import Svg, { Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
-
-const EMPTY: HikeDetails = { chips: [], gear: [], companions: [] };
 
 /**
- * After a recorded hike is ranked, or from a hike in Log history: photos,
- * terrain and conditions, who you hiked with, gear, and whether it shows in
- * the feed. All optional; Skip closes it. Saves onto the hike and
- * syncs (tagged people are notified once it's posted).
+ * Opened from a hike in Log history: photos, notes, terrain and conditions, who
+ * you hiked with, gear, and whether it shows in the feed. Saves onto the hike
+ * and syncs (tagged people are notified once it's posted).
  */
 export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onClose: () => void }) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const log = useTrailCache((s) => (logId ? s.logs.find((l) => l.id === logId) ?? null : null));
-  const [value, setValue] = useState<HikeDetails>(EMPTY);
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [hidden, setHidden] = useState(false);
+  const form = useHikeDetailsForm(logId);
+  const { log, hidden } = form;
   const [sharing, setSharing] = useState(false);
-
-  useEffect(() => {
-    if (!log) return;
-    setValue({
-      chips: [...(log.terrain ?? []), ...(log.conditions ?? [])],
-      gear: log.gear ?? [],
-      companions: log.companions ?? [],
-    });
-    setPhotos(log.photos ?? []);
-    setHidden(log.hidden === true);
-    // Only when a different hike opens; edits stay local until Save.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [logId]);
+  // A screenshot of your hike is a try at sharing it.
+  useScreenshotShare(logId !== null && log !== null && !sharing, () => setSharing(true));
 
   const save = () => {
     if (log) {
-      const { terrain, conditions } = splitChips(value.chips);
-      const patch = { terrain, conditions, gear: value.gear, companions: value.companions, photos };
+      const patch = form.patch();
       useTrailCache.getState().updateLog(log.id, patch);
       if (hidden !== (log.hidden === true)) void setHikeHidden(log.id, hidden);
       else void pushLog({ ...log, ...patch });
@@ -73,34 +59,21 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
             <Text style={{ flex: 1, color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 24, lineHeight: 28 }} accessibilityRole="header">
               Hike details
             </Text>
-            <Pressable accessibilityRole="button" accessibilityLabel="Skip hike details" onPress={onClose} hitSlop={10}>
-              <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 15 }}>Skip</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close without saving" onPress={onClose} hitSlop={10}>
+              <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 15 }}>Cancel</Text>
             </Pressable>
           </View>
           <Text style={{ paddingHorizontal: 20, marginTop: 4, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 }}>
-            Optional. Shows on your post.
+            Shows on your post.
           </Text>
           <ScrollView style={{ marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
             <ShareRow onPress={() => setSharing(true)} />
-            <View style={{ paddingVertical: 10 }}>
-              <HikePhotosField photos={photos} onChange={setPhotos} />
+            <View style={{ paddingTop: 12, paddingBottom: 14, gap: 12 }}>
+              <HikePhotosField photos={form.photos} onChange={form.setPhotos} large />
+              <HikeNotesField value={form.notes} onChange={form.setNotes} />
             </View>
-            <HikeDetailsFields value={value} onChange={setValue} />
-            {/* Only the post: streaks, boards and your stats still count the hike. */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14, marginTop: 6, borderTopWidth: 1, borderTopColor: c.raised }}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Hide from feed</Text>
-                <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
-                  Friends won’t see a post. It still counts toward your stats.
-                </Text>
-              </View>
-              <Switch
-                accessibilityLabel="Hide from feed"
-                value={hidden}
-                onValueChange={setHidden}
-                trackColor={{ true: c.accent, false: c.raised }}
-              />
-            </View>
+            <HikeDetailsFields value={form.value} onChange={form.setValue} />
+            <HideFromFeedRow hidden={hidden} onChange={form.setHidden} />
           </ScrollView>
           <View style={{ paddingHorizontal: 20, paddingTop: 8 }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Save hike details" onPress={save}>
@@ -124,18 +97,9 @@ function ShareRow({ onPress }: { onPress: () => void }) {
       accessibilityRole="button"
       accessibilityLabel="Share your hike as a poster"
       onPress={onPress}
-      style={({ pressed }) => ({
-        marginTop: 10,
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        padding: 10,
-        paddingRight: 14,
-        borderRadius: 18,
-        backgroundColor: '#15161B',
-        opacity: pressed ? 0.85 : 1,
-      })}
     >
+      {/* Layout on a plain View: NativeWind drops function styles on Pressable on iOS. */}
+      <View style={{ marginTop: 10, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, paddingRight: 14, borderRadius: 18, backgroundColor: '#15161B' }}>
       <View style={{ borderRadius: 8, overflow: 'hidden' }}>
       <Svg width={40} height={56} viewBox="0 0 40 56">
         <Defs>
@@ -156,6 +120,7 @@ function ShareRow({ onPress }: { onPress: () => void }) {
         <Text style={{ color: '#A3A69E', fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>A poster sized for your story</Text>
       </View>
       <ChevronRight size={18} strokeWidth={2} color="#A3A69E" />
+      </View>
     </Pressable>
   );
 }

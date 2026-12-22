@@ -1,4 +1,4 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { useHeaderHeight } from 'expo-router/build/react-navigation/elements';
 import { SendHorizontal, Trash2 } from 'lucide-react-native';
 import { useRef, useState } from 'react';
@@ -19,10 +19,13 @@ import { PostCard } from '@/components/feed/PostCard';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { Avatar } from '@/components/social/Avatar';
 import { SignInGate } from '@/components/social/SignInGate';
+import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
 import { useColors } from '@/hooks/useColors';
+import { useScreenshotShare } from '@/hooks/useScreenshotShare';
 import { useComments, useLike, usePost, type ShownComment } from '@/hooks/useFeed';
 import { useMyRankedTrails } from '@/hooks/useMyRankedTrails';
 import { COMMENT_MAX, hikeDayLabel } from '@/lib/feed';
+import { useTrailCache } from '@/stores/trailCache';
 import { fonts } from '@/theme/tokens';
 
 function CommentRow({
@@ -89,6 +92,11 @@ function PostPage({ id, focusComment }: { id: string; focusComment: boolean }) {
   const { uid, comments, loading: commentsLoading, add, remove } = useComments(id);
   const [draft, setDraft] = useState('');
   const input = useRef<TextInput>(null);
+  // A post's id is its hike's id. Your own hike only: a screenshot of it offers the poster.
+  const onPhone = useTrailCache((s) => s.logs.some((log) => log.id === id));
+  const [sharing, setSharing] = useState(false);
+  const focused = useIsFocused();
+  useScreenshotShare(focused && post?.isMine === true && onPhone && !sharing, () => setSharing(true));
 
   // The feed already holds this post, so this only shows for a cold link.
   if (loading) {
@@ -185,6 +193,7 @@ function PostPage({ id, focusComment }: { id: string; focusComment: boolean }) {
           <SendHorizontal size={18} strokeWidth={1.8} color={c.onAccent} />
         </Pressable>
       </View>
+      <ShareHikeSheet logId={sharing ? id : null} onClose={() => setSharing(false)} />
     </KeyboardAvoidingView>
   );
 }

@@ -77,3 +77,29 @@ it('leaves a hike alone while its ranking step is still open', async () => {
   expect(mockWrites).toEqual([]);
   expect(JSON.parse((await AsyncStorage.getItem('apex-held-posts')) ?? '[]')).toEqual([{ id: LOG, uid: ME }]);
 });
+
+it('leaves an upload queued by another account for them', async () => {
+  // It stays queued, so its retry timer would keep the run open.
+  jest.useFakeTimers();
+  await jest.isolateModulesAsync(async () => {
+    const storage = require('@react-native-async-storage/async-storage');
+    await storage.setItem('apex-sync-outbox', JSON.stringify([
+      { kind: 'post', id: LOG, attempts: 0, uid: '99999999-9999-4999-8999-999999999999' },
+    ]));
+    require('@/stores/trailCache').useTrailCache.setState({ logs: [log], trails: [] });
+    await require('@/lib/remoteSync').flushOutbox();
+    expect(JSON.parse(await storage.getItem('apex-sync-outbox'))).toHaveLength(1);
+  });
+  jest.useRealTimers();
+  expect(mockWrites).toEqual([]);
+});
+
+it('sends one queued by this account', async () => {
+  await jest.isolateModulesAsync(async () => {
+    const storage = require('@react-native-async-storage/async-storage');
+    await storage.setItem('apex-sync-outbox', JSON.stringify([{ kind: 'post', id: LOG, attempts: 0, uid: ME }]));
+    require('@/stores/trailCache').useTrailCache.setState({ logs: [log], trails: [] });
+    await require('@/lib/remoteSync').flushOutbox();
+  });
+  expect(mockWrites.map((w) => w.table)).toEqual(['hike_logs', 'posts']);
+});

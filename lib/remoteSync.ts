@@ -21,6 +21,8 @@ interface OutboxEntry {
   attempts: number;
   /** A post's batch: the other past hikes logged with it. */
   batch?: string[];
+  /** The account signed in when it was queued. Missing when signed out, or queued by an older version. */
+  uid?: string;
 }
 
 let outbox: OutboxEntry[] = [];
@@ -643,9 +645,19 @@ function enqueue(kind: OutboxKind, id: string): void {
     scheduleRetry();
     return;
   }
-  outbox.push({ kind, id, attempts: 0 });
-  void saveOutbox();
+  const entry: OutboxEntry = { kind, id, attempts: 0 };
+  outbox.push(entry);
+  void stampOwner(entry);
   scheduleRetry();
+}
+
+/** Marks a queued upload as this account's, so the next one to sign in here never sends it. */
+async function stampOwner(entry: OutboxEntry): Promise<void> {
+  await saveOutbox();
+  const uid = await userId().catch(() => null);
+  if (!uid || entry.uid) return;
+  entry.uid = uid;
+  await saveOutbox();
 }
 
 function dequeue(kind: OutboxKind, id: string): void {
@@ -709,8 +721,10 @@ export async function uploadLocalOnce(): Promise<void> {
 
 export async function flushOutbox(): Promise<void> {
   await loadOutbox();
+  const uid = await userId().catch(() => null);
   for (const entry of [...outbox]) {
-    const ok = await sendOutboxEntry(entry);
+    // Another account's, waiting for them to sign back in. Counted as a try, so retries slow down.
+    const ok = entry.uid && entry.uid !== uid ? false : await sendOutboxEntry(entry);
     if (ok) {
       dequeue(entry.kind, entry.id);
     } else {
@@ -801,8 +815,9 @@ export async function postHeldHikes(): Promise<void> {
 
 function enqueuePost(id: string, batch: string[]): void {
   if (!outbox.some((entry) => entry.kind === 'post' && entry.id === id)) {
-    outbox.push({ kind: 'post', id, attempts: 0, batch });
-    void saveOutbox();
+    const entry: OutboxEntry = { kind: 'post', id, attempts: 0, batch };
+    outbox.push(entry);
+    void stampOwner(entry);
   }
   scheduleRetry();
 }

@@ -40,6 +40,13 @@ export interface PosterFacts {
   stats: PosterStat[];
 }
 
+/** Your ranking on the poster: a score like 7.17, or the word until the group has three hikes. */
+export interface PosterScore {
+  bucket: 'loved' | 'fine' | 'disliked';
+  value: string | null;
+  label: string;
+}
+
 /** Heights in metres, smallest first. Climbs below the first get no line. */
 const LANDMARKS: [number, string][] = [
   [93, 'the Statue of Liberty'],

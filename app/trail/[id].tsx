@@ -1,6 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
 import { Play } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   useAnimatedScrollHandler,
@@ -14,6 +14,7 @@ import { DifficultyCard } from '@/components/craft/DifficultyCard';
 import { ElevationScrubber } from '@/components/craft/ElevationScrubber';
 import { RouteTracer } from '@/components/craft/RouteTracer';
 import { Eyebrow, PressScale, SlideToStart } from '@/components/motion';
+import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
 import { TrailConditions } from '@/components/trail/TrailConditions';
 import { TrailGlance } from '@/components/trail/TrailGlance';
 import { TrailInfo } from '@/components/trail/TrailInfo';
@@ -25,6 +26,7 @@ import { TrailMap } from '@/components/trail/TrailMap';
 import { TrailPlaceField } from '@/components/trail/TrailPlaceField';
 import { trailNotes } from '@/data/trailNotes';
 import { useColors } from '@/hooks/useColors';
+import { useScreenshotShare } from '@/hooks/useScreenshotShare';
 import { withAlpha } from '@/theme/color';
 import { useTrailOwnerLabels } from '@/hooks/useTrailOwnerLabel';
 import { useYourTrailStats } from '@/hooks/useYourTrailStats';
@@ -32,6 +34,7 @@ import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { CATALOG_CREDIT, isCatalogTrail } from '@/lib/catalog';
 import { ensureTrail } from '@/lib/catalogRemote';
 import { formatDistance } from '@/lib/format';
+import { newestLog } from '@/lib/logRegister';
 import { describePlacement, placementScoreLabel } from '@/lib/ranking';
 import { trailCover } from '@/lib/trailCover';
 import { useRankingStore } from '@/stores/rankingStore';
@@ -97,6 +100,11 @@ export default function TrailDetailScreen() {
     return id;
   });
   const logs = useTrailCache((s) => s.logs);
+  // Your newest hike here: a screenshot of this page offers its poster.
+  const myLogId = useMemo(() => newestLog(logs.filter((entry) => entry.trail_id === String(id)))?.id ?? null, [logs, id]);
+  const [sharing, setSharing] = useState(false);
+  const focused = useIsFocused();
+  useScreenshotShare(focused && myLogId !== null && !sharing, () => setSharing(true));
   const rankings = useRankingStore((s) => s.rankings);
   const placement = describePlacement(rankings, String(id));
   const { width, height: windowHeight } = useWindowDimensions();
@@ -312,6 +320,7 @@ export default function TrailDetailScreen() {
           />
         </View>
       ) : null}
+      <ShareHikeSheet logId={sharing ? myLogId : null} onClose={() => setSharing(false)} />
     </View>
   );
 }
