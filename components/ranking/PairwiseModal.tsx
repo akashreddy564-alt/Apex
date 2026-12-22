@@ -155,7 +155,7 @@ function PhotoHero({ stored }: { stored: string }) {
   const c = useColors();
   const uri = usePhotoUri(stored);
   return (
-    <Animated.View entering={FadeIn.duration(260)} style={{ height: 210, borderRadius: 22, overflow: 'hidden', backgroundColor: c.raised, marginBottom: 20 }}>
+    <Animated.View entering={FadeIn.duration(260)} style={{ height: 280, borderRadius: 22, overflow: 'hidden', backgroundColor: c.raised, marginBottom: 20 }}>
       {uri ? <Image source={{ uri }} accessibilityLabel="Your photo of this hike" contentFit="cover" transition={150} style={{ flex: 1 }} /> : null}
     </Animated.View>
   );
@@ -341,7 +341,7 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
                 </FlowIconButton>
               }
             />
-            <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
+            <ScrollView contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
               <Text
                 style={{
                   marginTop: 22,
@@ -369,6 +369,8 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
                   </Text>
                 ) : null}
               </View>
+              {/* In the middle of what's left, where a thumb reaches. */}
+              <View style={{ flex: 1, justifyContent: 'center', paddingBottom: 24 }}>
               <Animated.View key={round.opponent.id} entering={FadeIn.duration(220)} style={{ marginTop: 18, flexDirection: 'row', justifyContent: 'center', gap: 10 }}>
                 <HikeCard trail={round.challenger} logId={logId} width={cardWidth} onPress={() => pick('challenger')} />
                 <HikeCard trail={round.opponent} width={cardWidth} onPress={() => pick('opponent')} />
@@ -386,6 +388,7 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
                 <Pressable accessibilityRole="button" onPress={() => pick('skip')} hitSlop={8} style={{ minHeight: 40, justifyContent: 'center' }}>
                   <Text style={{ fontSize: 14, color: c.fgMuted, fontFamily: fonts.uiMedium }}>Skip</Text>
                 </Pressable>
+              </View>
               </View>
             </ScrollView>
           </View>

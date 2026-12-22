@@ -15,24 +15,17 @@ export function useScreenshotShare(active: boolean, onShot: () => void): void {
   latest.current = onShot;
   useEffect(() => {
     if (!active || Platform.OS !== 'ios' || requireOptionalNativeModule('ExpoScreenCapture') === null) return;
-    let live = true;
+    // Loaded only when the native side is there: it throws without it.
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { addScreenshotListener } = require('expo-screen-capture') as typeof import('expo-screen-capture');
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let remove: (() => void) | undefined;
-    // Loaded only when the native side is there: the import throws without it.
-    void import('expo-screen-capture')
-      .then(({ addScreenshotListener }) => {
-        if (!live) return;
-        const sub = addScreenshotListener(() => {
-          clearTimeout(timer);
-          timer = setTimeout(() => latest.current(), AFTER_SHOT_MS);
-        });
-        remove = () => sub.remove();
-      })
-      .catch(() => undefined);
-    return () => {
-      live = false;
+    const sub = addScreenshotListener(() => {
       clearTimeout(timer);
-      remove?.();
+      timer = setTimeout(() => latest.current(), AFTER_SHOT_MS);
+    });
+    return () => {
+      clearTimeout(timer);
+      sub.remove();
     };
   }, [active]);
 }
