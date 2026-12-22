@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import type { HikeLog } from '@/types/trail';
 
+const ME = '11111111-1111-4111-8111-111111111111';
 const LOG = '44444444-4444-4444-8444-444444444444';
 const TRAIL = '22222222-2222-4222-8222-222222222222';
 
@@ -56,15 +57,23 @@ it('sends a GPS hike with altitude, then its feed post', async () => {
 
 it('posts a hike whose ranking was cut off by closing the app', async () => {
   // Written by an earlier run, so this run isn't still ranking it.
-  await AsyncStorage.setItem('apex-held-posts', JSON.stringify([LOG]));
+  await AsyncStorage.setItem('apex-held-posts', JSON.stringify([{ id: LOG, uid: ME }]));
   await postHeldHikes();
   expect(mockWrites.map((w) => w.table)).toContain('posts');
   expect(JSON.parse((await AsyncStorage.getItem('apex-held-posts')) ?? '[]')).toEqual([]);
+});
+
+it('never posts another account’s held hike', async () => {
+  const other = JSON.stringify([{ id: LOG, uid: '99999999-9999-4999-8999-999999999999' }, { id: LOG, uid: null }]);
+  await AsyncStorage.setItem('apex-held-posts', other);
+  await postHeldHikes();
+  expect(mockWrites).toEqual([]);
+  expect(await AsyncStorage.getItem('apex-held-posts')).toBe(other);
 });
 
 it('leaves a hike alone while its ranking step is still open', async () => {
   await holdPosts([LOG]);
   await postHeldHikes();
   expect(mockWrites).toEqual([]);
-  expect(JSON.parse((await AsyncStorage.getItem('apex-held-posts')) ?? '[]')).toEqual([LOG]);
+  expect(JSON.parse((await AsyncStorage.getItem('apex-held-posts')) ?? '[]')).toEqual([{ id: LOG, uid: ME }]);
 });
