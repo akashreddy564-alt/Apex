@@ -1,7 +1,8 @@
-import { Check, Undo2, X } from 'lucide-react-native';
+import { Image } from 'expo-image';
+import { Check, Undo2 } from 'lucide-react-native';
 import { scheduleOnRN } from 'react-native-worklets';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, ScrollView, Text, View } from 'react-native';
+import { Modal, Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ContourLoader, haptics, PressScale } from '@/components/motion';
@@ -11,30 +12,40 @@ import { useColors } from '@/hooks/useColors';
 import { LeaderboardReveal } from '@/components/ranking/LeaderboardReveal';
 import { markRankArrival } from '@/components/ranking/rankArrival';
 import { HikeTile } from '@/components/ranking/HikeTile';
-import { ElevationStrip } from '@/components/ranking/RouteFigure';
+import { FlowHeader, FlowIconButton, type FlowStep } from '@/components/flow/FlowHeader';
+import { HikeDetailsStep, type HikeDetailsStepHandle } from '@/components/log/HikeDetailsStep';
+import { HikeShareView, SHARE_BG } from '@/components/share/HikeShareView';
+import { usePhotoUri } from '@/hooks/usePhotoUri';
 import { lacksPlace } from '@/lib/placeLabel';
 import type { UseTrailComparisonResult } from '@/hooks/useTrailComparison';
 import {
   DISTANCE_UNIT,
   ELEVATION_UNIT,
   formatDuration,
-  formatElevationRange,
-  MISSING_METRIC,
   toFeet,
   toMiles,
 } from '@/lib/format';
-import { BUCKET_BANDS, BUCKETS, type Bucket } from '@/lib/ranking';
+import { BUCKET_BANDS, BUCKETS, DEFAULT_HIKE_TYPE, type Bucket } from '@/lib/ranking';
 import { yourTrailStats } from '@/lib/yourTrailStats';
-import { resolveRoute, routeSourceLabel } from '@/lib/routeSource';
+import { resolveRoute } from '@/lib/routeSource';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
+import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts, numericStyle, type Palette } from '@/theme/tokens';
-import type { ElevationSample, HikeLog, Trail } from '@/types/trail';
+import type { HikeLog, Trail } from '@/types/trail';
 
 interface PairwiseModalProps {
   visible: boolean;
   comparison: UseTrailComparisonResult;
   onClose: () => void;
+  /** The hike being ranked. With it, the poster follows the ranking. */
+  logId?: string | null;
+  /** Start with photos, notes and who came, before any rating. */
+  details?: boolean;
+  /** The ranking is saved. Runs before the poster shows, so the post never waits on it. */
+  onRanked?: () => void;
+  /** Leaves for the 3D flyover of this hike. */
+  onFlyover?: (logId: string) => void;
   /** Set while a past-hike batch is being ranked. Next hike saves and continues. */
   batch?: { index: number; total: number; onAdvance: () => void } | null;
 }
@@ -53,12 +64,6 @@ function hikeWhen(iso: string | null): string {
   return today ? 'today' : `${MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
-function rangeLabel(samples: ElevationSample[] | null): string {
-  if (!samples || samples.length < 2) return 'No elevation data';
-  const values = samples.map((sample) => sample.elevation_m);
-  return formatElevationRange(Math.min(...values), Math.max(...values));
-}
-
 function latestLog(logs: HikeLog[], trailId: string, recordedOnly = false): HikeLog | null {
   let best: HikeLog | null = null;
   let bestTime = Number.NEGATIVE_INFINITY;
@@ -75,138 +80,104 @@ function latestLog(logs: HikeLog[], trailId: string, recordedOnly = false): Hike
   return best;
 }
 
-function Stat({ label, value, unit, tone }: { label: string; value: string; unit?: string; tone?: string }) {
+/** Your photo of a trail: this hike's own first, else the newest one there. */
+function photoOf(logs: HikeLog[], trailId: string, logId?: string | null): string | null {
+  const own = logId ? logs.find((row) => row.id === logId)?.photos[0] : undefined;
+  if (own) return own;
+  return logs
+    .filter((row) => row.trail_id === trailId && row.photos.length > 0)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]?.photos[0] ?? null;
+}
+
+function Stat({ value, unit, tone }: { value: string; unit?: string; tone?: string }) {
   const c = useColors();
   return (
-    <View>
-      <Text style={{ fontSize: 12, color: c.fgMuted, fontFamily: fonts.ui }}>{label}</Text>
-      <Text style={{ marginTop: 2, fontSize: 17, color: tone ?? c.fg, ...numericStyle('semibold') }}>
-        {value}
-        {unit ? (
-          <Text style={{ fontSize: 12, color: c.fgMuted, ...numericStyle('medium') }}> {unit}</Text>
-        ) : null}
-      </Text>
-    </View>
+    <Text numberOfLines={1} style={{ fontSize: 14, color: tone ?? c.fg2, ...numericStyle('semibold') }}>
+      {value}
+      {unit ? <Text style={{ fontSize: 12, color: c.fgMuted, ...numericStyle('medium') }}> {unit}</Text> : null}
+    </Text>
   );
 }
 
-function HikePanel({
-  trail,
-  onPress,
-}: {
-  trail: Trail;
-  onPress: () => void;
-}) {
+/**
+ * One of the two hikes, side by side so neither reads as the default: the
+ * picture first, then the name and your own numbers. The whole card is the button.
+ */
+function HikeCard({ trail, logId, width, onPress }: { trail: Trail; logId?: string | null; width: number; onPress: () => void }) {
   const c = useColors();
   const logs = useTrailCache((state) => state.logs);
   const log = latestLog(logs, trail.id);
-  const recorded = latestLog(logs, trail.id, true)?.recorded_path ?? null;
   const shape = resolveRoute({
-    recorded,
+    recorded: latestLog(logs, trail.id, true)?.recorded_path ?? null,
     trailPath: trail.path,
     trailElevation: trail.elevation_profile,
     osm: null,
   });
-  const missing = shape.origin === 'none' || shape.coordinates.length < 2;
   const when = log?.date_unknown ? '' : hikeWhen(log?.created_at ?? null);
   const place = lacksPlace(trail) ? null : trail.region;
-  // Your newest photo of this trail, if you added one.
-  const photo = [...logs]
-    .filter((row) => row.trail_id === trail.id && row.photos.length > 0)
-    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0]?.photos[0] ?? null;
   // Your own hike's numbers, never the catalog's.
   const yours = yourTrailStats(trail.id, logs);
   const km = yours?.distanceKm ?? null;
   const gainM = yours?.elevationGainM ?? null;
-  const duration = yours?.durationSeconds ? formatDuration(yours.durationSeconds) : MISSING_METRIC;
-  const [stripWidth, setStripWidth] = useState(280);
 
   return (
-    <Pressable
+    <PressScale
+      to={0.97}
+      haptic={false}
       accessibilityRole="button"
+      accessibilityLabel={`${trail.name} was better`}
       onPress={onPress}
+      style={{ width, borderRadius: 22, padding: 6, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised }}
     >
-      {/* Plain View for layout: NativeWind drops function styles on Pressable on iOS. */}
-      {({ pressed }) => (
-        <View
-          style={{
-            borderRadius: 22,
-            overflow: 'hidden',
-            backgroundColor: c.surface,
-            borderWidth: 1,
-            borderColor: c.raised,
-            paddingHorizontal: 20,
-            paddingTop: 14,
-            paddingBottom: 12,
-            transform: [{ scale: pressed ? 0.98 : 1 }],
-          }}
-        >
-          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
-            <View style={{ flex: 1, alignSelf: 'flex-start', paddingRight: 4 }}>
-              <Text
-                style={{
-                  color: c.fg,
-                  fontFamily: fonts.displayExtraBold,
-                  fontWeight: 'normal',
-                  fontSize: 22,
-                  lineHeight: 24,
-                }}
-              >
-                {trail.name}
-              </Text>
-              {place || when ? (
-                <Text style={{ marginTop: 5, fontSize: 13, color: c.fgMuted, fontFamily: fonts.ui }}>
-                  {[place, when].filter(Boolean).join(' · ')}
-                </Text>
-              ) : null}
-              {/* Only what you know: no row of dashes. */}
-              <View style={{ flexDirection: 'row', gap: 14, marginTop: 12 }}>
-                {km != null ? <Stat label="Distance" value={toMiles(km).toFixed(1)} unit={DISTANCE_UNIT} tone={c.distance} /> : null}
-                {gainM != null ? <Stat label="Gain" value={String(Math.round(toFeet(gainM)))} unit={ELEVATION_UNIT} tone={c.climb} /> : null}
-                {duration !== MISSING_METRIC ? <Stat label="Time" value={duration} /> : null}
-              </View>
-              {missing && log?.notes ? (
-                <Text numberOfLines={3} style={{ marginTop: 12, fontSize: 14, lineHeight: 19, color: c.fg2, fontFamily: fonts.ui, fontStyle: 'italic' }}>
-                  “{log.notes}”
-                </Text>
-              ) : null}
-            </View>
-            <HikeTile photo={photo} shape={shape} seed={trail.id} place={place} />
-          </View>
-          {missing ? null : (
-          <>
-          <View
-            style={{ marginTop: 12 }}
-            onLayout={(event) => {
-              const next = Math.round(event.nativeEvent.layout.width);
-              if (next > 0 && next !== stripWidth) setStripWidth(next);
-            }}
-          >
-            <ElevationStrip
-              samples={missing ? null : shape.elevation}
-              width={stripWidth}
-              caption={missing ? log?.notes ?? null : null}
-            />
-          </View>
-          <View style={{ marginTop: 8, flexDirection: 'row', justifyContent: 'space-between', gap: 12 }}>
-            <Text style={{ flex: 1, fontSize: 11, color: c.fgMuted, fontFamily: fonts.ui }}>
-              {routeSourceLabel(shape.origin)}
-            </Text>
-            <Text style={{ fontSize: 11, color: c.fgMuted, ...numericStyle() }}>
-              {rangeLabel(shape.elevation)}
-            </Text>
-          </View>
-          </>
-          )}
+      <HikeTile photo={photoOf(logs, trail.id, logId)} shape={shape} seed={trail.id} place={place} size={width - 14} />
+      <View style={{ paddingHorizontal: 8, paddingTop: 12, paddingBottom: 10, minHeight: 132 }}>
+        <Text numberOfLines={2} style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontWeight: 'normal', fontSize: 19, lineHeight: 22 }}>
+          {trail.name}
+        </Text>
+        {place || when ? (
+          <Text numberOfLines={2} style={{ marginTop: 4, fontSize: 13, lineHeight: 17, color: c.fgMuted, fontFamily: fonts.ui }}>
+            {[place, when].filter(Boolean).join(' · ')}
+          </Text>
+        ) : null}
+        {/* Only what you know: no row of dashes. */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 10, rowGap: 2, marginTop: 8 }}>
+          {km != null ? <Stat value={toMiles(km).toFixed(1)} unit={DISTANCE_UNIT} tone={c.distance} /> : null}
+          {gainM != null ? <Stat value={String(Math.round(toFeet(gainM)))} unit={ELEVATION_UNIT} tone={c.climb} /> : null}
+          {yours?.durationSeconds ? <Stat value={formatDuration(yours.durationSeconds)} /> : null}
         </View>
-      )}
-    </Pressable>
+      </View>
+    </PressScale>
   );
 }
 
-export function PairwiseModal({ visible, comparison, onClose, batch = null }: PairwiseModalProps) {
+/** Your photo across the top of the rating, so you rate the day and not a name. */
+function PhotoHero({ stored }: { stored: string }) {
+  const c = useColors();
+  const uri = usePhotoUri(stored);
+  return (
+    <Animated.View entering={FadeIn.duration(260)} style={{ height: 210, borderRadius: 22, overflow: 'hidden', backgroundColor: c.raised, marginBottom: 20 }}>
+      {uri ? <Image source={{ uri }} accessibilityLabel="Your photo of this hike" contentFit="cover" transition={150} style={{ flex: 1 }} /> : null}
+    </Animated.View>
+  );
+}
+
+/**
+ * Everything after a hike, in one sheet: Details, Rank, Share. One Modal for
+ * all of it, because iOS can drop touches when sheets close and open back to back.
+ */
+export function PairwiseModal({ visible, comparison, onClose, logId = null, details = false, onRanked, onFlyover, batch = null }: PairwiseModalProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const [step, setStep] = useState<FlowStep>('rank');
+  const [wasVisible, setWasVisible] = useState(false);
+  if (visible !== wasVisible) {
+    setWasVisible(visible);
+    if (visible) setStep(details && logId ? 'details' : 'rank');
+  }
+  const steps: FlowStep[] = [...(details && logId ? (['details'] as const) : []), 'rank', ...(logId && !batch ? (['share'] as const) : [])];
+  const detailsStep = useRef<HikeDetailsStepHandle>(null);
+  const rankedCount = useRef(0);
   const {
     phase,
     trailId,
@@ -230,7 +201,7 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
   // The loader should only flash between phases. If it lingers (no round can be built),
   // close instead of hanging: App Review treats an endless spinner as a broken app.
   const loading =
-    visible && phase !== 'bucket' && !(phase === 'preview' && preview) && !round;
+    visible && step === 'rank' && phase !== 'bucket' && !(phase === 'preview' && preview) && !round;
   const discardRef = useRef(discard);
   discardRef.current = discard;
   useEffect(() => {
@@ -242,7 +213,8 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
   // Your difficulty rating, picked above the buckets and saved with the ranking.
   const [difficulty, setDifficulty] = useState<number | null>(null);
   useEffect(() => {
-    setDifficulty(null);
+    // Cleared once ranking ends too, so it can't carry over to the next hike.
+    setDifficulty(trailId ? (useRankingStore.getState().getRanking(trailId, DEFAULT_HIKE_TYPE)?.difficulty ?? null) : null);
   }, [trailId]);
 
   const finish = (advance: boolean) => {
@@ -257,8 +229,19 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
       batch.onAdvance();
       return;
     }
+    onRanked?.();
+    if (advance && steps.includes('share')) {
+      rankedCount.current = ranked;
+      setStep('share');
+      return;
+    }
     onClose();
     void maybeAskForReview(ranked);
+  };
+
+  const leaveShare = () => {
+    onClose();
+    void maybeAskForReview(rankedCount.current);
   };
 
   const pick = (choice: 'challenger' | 'opponent' | 'too_close' | 'skip') => {
@@ -268,12 +251,35 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
 
   const trailName = useTrailCache((s) => s.trails.find((t) => t.id === trailId)?.name ?? 'this hike');
   // Leaving the result screen keeps the ranking; anywhere earlier, nothing is saved.
-  const close = phase === 'preview' && preview ? () => finish(false) : discard;
+  const close =
+    step === 'share' ? leaveShare
+    : step === 'details' ? () => { detailsStep.current?.save(); discard(); }
+    : phase === 'preview' && preview ? () => finish(false)
+    : discard;
+  const heroPhoto = useTrailCache((s) => (trailId ? photoOf(s.logs, trailId, logId) : null));
+  const cardWidth = Math.min(260, Math.floor((screenWidth - 32 - 10) / 2));
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={close}>
-      <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + 6 }}>
-        {phase === 'preview' && preview ? (
+      <View style={{ flex: 1, backgroundColor: step === 'share' ? SHARE_BG : c.bg, paddingTop: insets.top + 6 }}>
+        {step === 'share' && logId ? (
+          <HikeShareView
+            logId={logId}
+            headerHeight={56}
+            header={
+              <View style={{ height: 56, justifyContent: 'center', alignItems: 'center' }}>
+                <Text accessibilityRole="header" style={{ color: '#F4F1EA', fontFamily: fonts.uiSemibold, fontSize: 17 }}>Share your hike</Text>
+              </View>
+            }
+            onDone={leaveShare}
+            onFlyover={onFlyover ? () => { onClose(); onFlyover(logId); } : undefined}
+          />
+        ) : step === 'details' && logId ? (
+          <>
+            <FlowHeader steps={steps} step="details" onClose={close} />
+            <HikeDetailsStep ref={detailsStep} logId={logId} difficulty={difficulty} onDifficulty={setDifficulty} onNext={() => setStep('rank')} />
+          </>
+        ) : phase === 'preview' && preview ? (
           <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
             <LeaderboardReveal
               key={trailId ?? 'place'}
@@ -286,32 +292,26 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
               onBack={undo}
               onDone={() => finish(true)}
               onDismiss={batch ? () => finish(false) : undefined}
-              doneLabel={batch && batch.index < batch.total - 1 ? 'Next hike' : 'Done'}
+              doneLabel={batch && batch.index < batch.total - 1 ? 'Next hike' : steps.includes('share') ? 'Next: share it' : 'Done'}
+              header={
+                steps.length > 1 ? (
+                  <View style={{ marginHorizontal: -16, marginBottom: 14 }}>
+                    <FlowHeader steps={steps} step="rank" onClose={() => finish(false)} />
+                  </View>
+                ) : undefined
+              }
               progressLabel={batch && batch.total > 1 ? `${batch.index + 1} of ${batch.total}` : undefined}
               difficulty={difficulty}
-              onDifficulty={setDifficulty}
+              onDifficulty={details ? undefined : setDifficulty}
             />
           </View>
         ) : phase === 'bucket' ? (
           <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
-            <View style={{ marginBottom: 22, flexDirection: 'row', alignItems: 'center' }}>
-              <Pressable
-                accessibilityLabel="Close"
-                onPress={discard}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 14,
-                  backgroundColor: c.surface,
-                  borderWidth: 1,
-                  borderColor: c.raised,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <X size={18} strokeWidth={1.75} color={c.fgMuted} />
-              </Pressable>
+            <View style={{ marginHorizontal: -16, marginBottom: 20 }}>
+              <FlowHeader steps={steps} step="rank" onClose={discard} onBack={details && logId ? () => setStep('details') : undefined} />
             </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+            {heroPhoto ? <PhotoHero stored={heroPhoto} /> : null}
             <Animated.Text
               entering={FadeIn.duration(260)}
               accessibilityRole="header"
@@ -327,53 +327,20 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
                 </Animated.View>
               ))}
             </View>
+            </ScrollView>
           </View>
         ) : round ? (
           <View style={{ flex: 1 }}>
-            <View style={{ paddingHorizontal: 16, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Pressable
-                accessibilityLabel="Close"
-                onPress={discard}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 14,
-                  backgroundColor: c.surface,
-                  borderWidth: 1,
-                  borderColor: c.raised,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <X size={18} strokeWidth={1.75} color={c.fgMuted} />
-              </Pressable>
-              <Progress
-                step={progress?.step ?? 1}
-                estimate={progress?.estimate ?? 1}
-                remaining={progress?.remaining ?? 1}
-                tone={bucket ? c[bucket] : c.fg}
-              />
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Undo last pick"
-                onPress={undo}
-                disabled={!canUndo}
-                hitSlop={6}
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: 14,
-                  backgroundColor: c.surface,
-                  borderWidth: 1,
-                  borderColor: c.raised,
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  opacity: canUndo ? 1 : 0.4,
-                }}
-              >
-                <Undo2 size={17} strokeWidth={2} color={c.fgMuted} />
-              </Pressable>
-            </View>
+            <FlowHeader
+              steps={steps}
+              step="rank"
+              onClose={discard}
+              right={
+                <FlowIconButton label="Undo last pick" onPress={undo} disabled={!canUndo}>
+                  <Undo2 size={17} strokeWidth={2} color={c.fgMuted} />
+                </FlowIconButton>
+              }
+            />
             <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
               <Text
                 style={{
@@ -388,20 +355,29 @@ export function PairwiseModal({ visible, comparison, onClose, batch = null }: Pa
               >
                 Which hike was better?
               </Text>
-              {progress ? (
-                <Text style={{ marginTop: 8, paddingHorizontal: 4, color: c.fgMuted, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2 }}>
-                  {batch && batch.total > 1 ? `${batch.index + 1} of ${batch.total} · ` : ''}
-                  {progress.remaining <= 1 ? 'Last comparison' : `${progress.remaining} left`}
-                </Text>
-              ) : null}
-              <Animated.View key={round.opponent.id} entering={FadeIn.duration(220)} style={{ marginTop: 16 }}>
-                <HikePanel trail={round.challenger} onPress={() => pick('challenger')} />
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 8, paddingHorizontal: 8 }}>
-                  <View style={{ flex: 1, height: 1, backgroundColor: c.raised }} />
-                  <Text style={{ color: c.fgFaint, fontFamily: fonts.mono, fontSize: 11, letterSpacing: 1.2 }}>OR</Text>
-                  <View style={{ flex: 1, height: 1, backgroundColor: c.raised }} />
+              <View style={{ marginTop: 12, paddingHorizontal: 4, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                <Progress
+                  step={progress?.step ?? 1}
+                  estimate={progress?.estimate ?? 1}
+                  remaining={progress?.remaining ?? 1}
+                  tone={bucket ? c[bucket] : c.fg}
+                />
+                {progress ? (
+                  <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>
+                    {batch && batch.total > 1 ? `Hike ${batch.index + 1} of ${batch.total} · ` : ''}
+                    {progress.remaining <= 1 ? 'Last one' : `${progress.remaining} left`}
+                  </Text>
+                ) : null}
+              </View>
+              <Animated.View key={round.opponent.id} entering={FadeIn.duration(220)} style={{ marginTop: 18, flexDirection: 'row', justifyContent: 'center', gap: 10 }}>
+                <HikeCard trail={round.challenger} logId={logId} width={cardWidth} onPress={() => pick('challenger')} />
+                <HikeCard trail={round.opponent} width={cardWidth} onPress={() => pick('opponent')} />
+                {/* On the seam of the two pictures. */}
+                <View pointerEvents="none" style={{ position: 'absolute', top: cardWidth / 2 - 18, left: 0, right: 0, alignItems: 'center' }}>
+                  <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: c.bg, borderWidth: 1, borderColor: c.raised, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={{ color: c.fgMuted, fontFamily: fonts.uiSemibold, fontSize: 13 }}>or</Text>
+                  </View>
                 </View>
-                <HikePanel trail={round.opponent} onPress={() => pick('opponent')} />
               </Animated.View>
               <View style={{ marginTop: 18, flexDirection: 'row', justifyContent: 'center', gap: 28 }}>
                 <Pressable accessibilityRole="button" onPress={() => pick('too_close')} hitSlop={8} style={{ minHeight: 40, justifyContent: 'center' }}>
@@ -506,7 +482,7 @@ function Progress({ step, estimate, remaining, tone }: { step: number; estimate:
   return (
     <View
       accessibilityLabel={label}
-      style={{ flex: 1, flexDirection: 'row', gap: 4, marginHorizontal: 14 }}
+      style={{ flex: 1, flexDirection: 'row', gap: 4 }}
     >
       {Array.from({ length: total }, (_, i) => (
         <Segment key={i} on={i < step} tone={tone} track={c.raised} />

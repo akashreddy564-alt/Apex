@@ -1,5 +1,6 @@
+import { Image } from 'expo-image';
 import { forwardRef, useEffect, useMemo } from 'react';
-import { Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
   useAnimatedProps,
@@ -12,8 +13,8 @@ import Animated, {
 import Svg, { Circle, Defs, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
 
 import { posterLineEm, posterLayout, posterLineStyle } from '@/lib/posterFit';
-import { fallbackRidge, type PosterFacts } from '@/lib/shareHike';
-import { fonts } from '@/theme/tokens';
+import { fallbackRidge, type PosterFacts, type PosterScore } from '@/lib/shareHike';
+import { fonts, numericStyle } from '@/theme/tokens';
 
 /** Drawn at 358 × 636 (about 9:16, a story) and scaled to `width`. */
 export const POSTER_W = 358;
@@ -27,6 +28,9 @@ const NIGHT = '#121318';
 const INK = '#2A1512';
 const INK_SOFT = '#3A1F1A';
 const GLOW = '#F6C795';
+/** The rating colors as they read on the poster's dark foot. */
+const TONES = { loved: '#5BBE84', fine: '#E0B04A', disliked: '#E2675A' } as const;
+const DISC = 72;
 
 /** The foreground ridge's top: low at 430, the high point at 280, clear of the numbers below. */
 const RIDGE_BASE = 430;
@@ -70,14 +74,57 @@ function ridgeGeometry(heights: number[]) {
   return { line, fill, summit: points[top]!, length: Math.ceil(length * 1.08) };
 }
 
+/** Your score in a ring of its rating color: green, yellow or red. */
+function ScoreRing({ score, s }: { score: PosterScore; s: number }) {
+  const tone = TONES[score.bucket];
+  const size = DISC * s;
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderRadius: size / 2,
+        borderWidth: 4 * s,
+        borderColor: tone,
+        backgroundColor: 'rgba(12,13,17,0.82)',
+        alignItems: 'center',
+        justifyContent: 'center',
+      }}
+    >
+      <Text
+        allowFontScaling={false}
+        numberOfLines={1}
+        style={score.value
+          ? { ...numericStyle('semibold'), color: '#F4F1EA', fontSize: 23 * s, letterSpacing: -0.4 * s }
+          : { fontFamily: fonts.uiSemibold, color: tone, fontSize: 15 * s }}
+      >
+        {score.value ?? score.label}
+      </Text>
+    </View>
+  );
+}
+
+interface HikePosterProps {
+  facts: PosterFacts;
+  heights: number[] | null;
+  width: number;
+  play?: boolean;
+  /** Your ranking of the trail, in the bottom corner. */
+  score?: PosterScore | null;
+  /** Your own photo behind it all, instead of the drawn sky. */
+  photo?: string | null;
+}
+
 /**
- * The after-hike share card: an alpenglow sky, two far ridges, and the
- * hike's own elevation as the near ridge, its route traced in bone with the
- * high point marked. The trail name and the big number are in Anton.
- * `play` runs the trace; the picture is complete once it settles.
+ * The after-hike share card: your photo, or an alpenglow sky and two far
+ * ridges, with the hike's own elevation as the near ridge, its route traced in
+ * bone and the high point marked. The trail name and the big number are in
+ * Anton; your score sits across from the number. `play` runs the trace; the
+ * picture is complete once it settles. Square corners: whoever shows it rounds
+ * them, so the shared picture fills a story to the edge.
  */
-export const HikePoster = forwardRef<View, { facts: PosterFacts; heights: number[] | null; width: number; play?: boolean }>(
-  function HikePoster({ facts, heights, width, play = true }, ref) {
+export const HikePoster = forwardRef<View, HikePosterProps>(
+  function HikePoster({ facts, heights, width, play = true, score = null, photo = null }, ref) {
     const s = width / POSTER_W;
     const height = POSTER_H * s;
     const reduce = useReducedMotion();
@@ -103,15 +150,20 @@ export const HikePoster = forwardRef<View, { facts: PosterFacts; heights: number
     const inner = width - side * 2;
     const title = posterLayout(facts.title, inner);
     const titleSize = Math.min(title.fontSize, Math.round(60 * s));
-    const heroSize = Math.min(Math.round(66 * s), Math.floor((inner * 0.96) / posterLineEm(facts.hero.value)));
+    // The number leaves room for the score across from it.
+    const heroRoom = inner - (score ? (DISC + 12) * s : 0);
+    const heroSize = Math.min(Math.round(66 * s), Math.floor((heroRoom * 0.96) / posterLineEm(facts.hero.value)));
+    const ink = photo ? '#FFFFFF' : INK;
+    const inkSoft = photo ? 'rgba(255,255,255,0.92)' : INK_SOFT;
     const sentence = facts.hero.label ? `${[facts.hero.label, facts.tagline].filter(Boolean).join(', ')}.` : null;
 
     return (
       <View
         ref={ref}
         collapsable={false}
-        style={{ width, height, borderRadius: 26 * s, overflow: 'hidden', backgroundColor: NIGHT }}
+        style={{ width, height, overflow: 'hidden', backgroundColor: NIGHT }}
       >
+        {photo ? <Image source={{ uri: photo }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} /> : null}
         <Svg width={width} height={height} viewBox={`0 0 ${POSTER_W} ${POSTER_H}`} style={{ position: 'absolute' }}>
           <Defs>
             <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
@@ -131,7 +183,19 @@ export const HikePoster = forwardRef<View, { facts: PosterFacts; heights: number
               <Stop offset="0" stopColor="#24202A" />
               <Stop offset="0.35" stopColor={NIGHT} />
             </LinearGradient>
+            {/* Shades that hold the words on any photo and leave its middle alone. */}
+            <LinearGradient id="photoShade" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0" stopColor="#0B0C10" stopOpacity="0.72" />
+              <Stop offset="0.3" stopColor="#0B0C10" stopOpacity="0.12" />
+              <Stop offset="0.5" stopColor="#0B0C10" stopOpacity="0" />
+              <Stop offset="0.74" stopColor="#0B0C10" stopOpacity="0.72" />
+              <Stop offset="1" stopColor="#0B0C10" stopOpacity="0.94" />
+            </LinearGradient>
           </Defs>
+          {photo ? (
+            <Path d={`M0 0 H${POSTER_W} V${POSTER_H} H0 Z`} fill="url(#photoShade)" />
+          ) : (
+            <>
           <Path d={`M0 0 H${POSTER_W} V${POSTER_H} H0 Z`} fill="url(#sky)" />
           <Circle cx={268} cy={168} r={120} fill="url(#sun)" />
           <Circle cx={268} cy={168} r={28} fill="#FFF3E2" fillOpacity={0.7} />
@@ -146,6 +210,8 @@ export const HikePoster = forwardRef<View, { facts: PosterFacts; heights: number
             fillOpacity={0.88}
           />
           <Path d={ridge.fill} fill="url(#near)" />
+            </>
+          )}
           <AnimatedPath
             d={ridge.line}
             fill="none"
@@ -177,11 +243,11 @@ export const HikePoster = forwardRef<View, { facts: PosterFacts; heights: number
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
             <Text
               numberOfLines={1}
-              style={{ flex: 1, fontFamily: fonts.mono, fontSize: 11 * s, letterSpacing: 1.6 * s, color: INK_SOFT }}
+              style={{ flex: 1, fontFamily: fonts.mono, fontSize: 11 * s, letterSpacing: 1.6 * s, color: inkSoft }}
             >
               {facts.eyebrow ?? ''}
             </Text>
-            <Text style={{ fontFamily: fonts.uiSemibold, fontSize: 13 * s, color: INK_SOFT, marginLeft: 8 }}>Apex</Text>
+            <Text style={{ fontFamily: fonts.uiSemibold, fontSize: 13 * s, color: inkSoft, marginLeft: 8 }}>Apex</Text>
           </View>
           <View style={{ marginTop: 12 * s }}>
             {title.lines.map((line, index) => (
@@ -189,7 +255,7 @@ export const HikePoster = forwardRef<View, { facts: PosterFacts; heights: number
                 key={index}
                 numberOfLines={1}
                 style={[
-                  { fontFamily: fonts.poster, fontSize: titleSize, color: INK, letterSpacing: 0.5 },
+                  { fontFamily: fonts.poster, fontSize: titleSize, color: ink, letterSpacing: 0.5 },
                   posterLineStyle(titleSize, index, 0.98, index === title.lines.length - 1),
                 ]}
               >
@@ -200,17 +266,22 @@ export const HikePoster = forwardRef<View, { facts: PosterFacts; heights: number
         </View>
 
         <View style={{ position: 'absolute', left: side, right: side, bottom: side }}>
-          <Text
-            numberOfLines={1}
-            style={[{ fontFamily: fonts.poster, fontSize: heroSize, color: GLOW }, posterLineStyle(heroSize, 0, 0.98, true)]}
-          >
-            {facts.hero.value}
-          </Text>
-          {sentence ? (
-            <Text style={{ marginTop: 6 * s, fontFamily: fonts.ui, fontSize: 14 * s, lineHeight: 19 * s, color: '#D9D4C8' }}>
-              {sentence}
-            </Text>
-          ) : null}
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+            <View style={{ flex: 1 }}>
+              <Text
+                numberOfLines={1}
+                style={[{ fontFamily: fonts.poster, fontSize: heroSize, color: GLOW }, posterLineStyle(heroSize, 0, 0.98, true)]}
+              >
+                {facts.hero.value}
+              </Text>
+              {sentence ? (
+                <Text style={{ marginTop: 6 * s, fontFamily: fonts.ui, fontSize: 14 * s, lineHeight: 19 * s, color: '#D9D4C8' }}>
+                  {sentence}
+                </Text>
+              ) : null}
+            </View>
+            {score ? <ScoreRing score={score} s={s} /> : null}
+          </View>
           {facts.stats.length > 0 ? (
             <View
               style={{

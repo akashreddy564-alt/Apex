@@ -1,0 +1,93 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { Text, TextInput } from 'react-native';
+
+import { PairwiseModal } from '@/components/ranking/PairwiseModal';
+import { useTrailComparison, type UseTrailComparisonResult } from '@/hooks/useTrailComparison';
+import { useRankingStore } from '@/stores/rankingStore';
+import { useTrailCache } from '@/stores/trailCache';
+
+jest.mock('@/lib/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
+jest.mock('@/lib/reviewPrompt', () => ({ maybeAskForReview: jest.fn(() => Promise.resolve()) }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: () => undefined }));
+jest.mock('react-native-safe-area-context', () => ({
+  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
+}));
+
+const client = new QueryClient();
+let comparison!: UseTrailComparisonResult;
+const onClose = jest.fn();
+const onRanked = jest.fn();
+
+function Harness({ visible, details }: { visible: boolean; details: boolean }) {
+  comparison = useTrailComparison();
+  return (
+    <QueryClientProvider client={client}>
+      <PairwiseModal visible={visible} comparison={comparison} onClose={onClose} onRanked={onRanked} logId="log-1" details={details} />
+    </QueryClientProvider>
+  );
+}
+
+const words = (tree: ReactTestRenderer) => tree.root.findAllByType(Text).map((n) => [n.props.children].flat(3).join('')).join(' | ');
+const button = (tree: ReactTestRenderer, label: string | RegExp): ReactTestInstance =>
+  tree.root.findAll((n) => typeof n.props.onPress === 'function' && (typeof label === 'string' ? n.props.accessibilityLabel === label : label.test(n.props.accessibilityLabel ?? '')))[0]!;
+const log = () => useTrailCache.getState().logs.find((l) => l.id === 'log-1')!;
+
+function open(details = true) {
+  let tree!: ReactTestRenderer;
+  act(() => { tree = create(<Harness visible={false} details={details} />); });
+  act(() => comparison.start(log().trail_id, 'log-1'));
+  act(() => tree.update(<Harness visible details={details} />));
+  return tree;
+}
+
+beforeEach(() => {
+  jest.useFakeTimers();
+  onClose.mockClear();
+  onRanked.mockClear();
+  const trail = useTrailCache.getState().trails[0]!;
+  useRankingStore.getState().setRankings([]);
+  useTrailCache.setState({
+    logs: [{ id: 'log-1', user_id: 'me', trail_id: trail.id, duration_seconds: 600, photos: [], notes: null, recorded_path: null, created_at: '2026-12-21T22:00:00.000Z' }],
+  });
+});
+afterEach(() => jest.useRealTimers());
+
+it('asks for details, then ranks, then shares', () => {
+  const tree = open();
+  expect(words(tree)).toContain('Next: rank it');
+  act(() => tree.root.findByType(TextInput).props.onChangeText('Icy near the top'));
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  expect(log().notes).toBe('Icy near the top');
+  expect(words(tree)).toMatch(/How was/);
+
+  act(() => button(tree, /loved/i).props.onPress());
+  act(() => { jest.advanceTimersByTime(2000); });
+  expect(words(tree)).toContain('Next: share it');
+  act(() => button(tree, /share it/i).props.onPress());
+
+  // Posted before the poster shows, and the sheet is still open on it.
+  expect(onRanked).toHaveBeenCalledTimes(1);
+  expect(onClose).not.toHaveBeenCalled();
+  expect(words(tree)).toContain('Share your hike');
+  expect(useRankingStore.getState().rankings).toHaveLength(1);
+  act(() => button(tree, 'Done').props.onPress());
+  expect(onClose).toHaveBeenCalledTimes(1);
+  act(() => tree.unmount());
+});
+
+it('keeps what you typed when you close on the details step', () => {
+  const tree = open();
+  act(() => tree.root.findByType(TextInput).props.onChangeText('Muddy'));
+  act(() => button(tree, 'Close').props.onPress());
+  expect(log().notes).toBe('Muddy');
+  expect(onClose).toHaveBeenCalledTimes(1);
+  expect(useRankingStore.getState().rankings).toHaveLength(0);
+  act(() => tree.unmount());
+});
+
+it('goes straight to the rating when the details were already given', () => {
+  const tree = open(false);
+  expect(words(tree)).toMatch(/How was/);
+  act(() => tree.unmount());
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,11 +18,11 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { CountUp, haptics, PressScale } from '@/components/motion';
 import { PeakMark } from '@/components/ranking/PeakMark';
-import { useColors, useResolvedAppearance } from '@/hooks/useColors';
-import { DIFFICULTY_LABELS } from '@/lib/difficulty';
+import { useColors } from '@/hooks/useColors';
+import { DifficultyBar } from '@/components/ranking/DifficultyBar';
 import { BUCKET_BANDS, formatRankScore, type Bucket } from '@/lib/ranking';
 import { withAlpha } from '@/theme/color';
-import { difficultyRamp, fonts, numericStyle } from '@/theme/tokens';
+import { fonts, numericStyle } from '@/theme/tokens';
 import type { LeaderboardEntry } from '@/types/trail';
 
 const SPRING = { damping: 18, stiffness: 260, mass: 0.7 };
@@ -56,81 +56,16 @@ interface LeaderboardRevealProps {
   onDone: () => void;
   /** Your difficulty rating (1–5), optional; saved with the ranking on Done. */
   difficulty: number | null;
-  onDifficulty: (value: number | null) => void;
+  /** Left out when the details step already asked. */
+  onDifficulty?: (value: number | null) => void;
   /** Primary button. Defaults to Done. A batch uses Next hike until the last one. */
   doneLabel?: string;
   /** Quiet line above the score, such as "3 of 12". */
   progressLabel?: string;
   /** Close control. Defaults to the same save as Done. */
   onDismiss?: () => void;
-}
-
-/**
- * How hard it was, as the site's segmented pill: five steps from forest green
- * to red-brown, filled up to the pick, which is ringed in ink. Tap a step to
- * pick it (tap it again to clear); only the picked step's name shows, so long
- * names never wrap.
- */
-const PILL = 10;
-function DifficultyBar({ value, onChange }: { value: number | null; onChange: (v: number | null) => void }) {
-  const c = useColors();
-  const ramp = difficultyRamp[useResolvedAppearance()];
-  return (
-    <View>
-      <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' }}>
-        <Text style={{ color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>HOW HARD WAS IT?</Text>
-        <Text style={{ color: value ? ramp[value - 1] : c.fgFaint, fontFamily: fonts.uiSemibold, fontSize: 13 }}>
-          {value ? DIFFICULTY_LABELS[value - 1] : 'Optional'}
-        </Text>
-      </View>
-      <View accessibilityRole="adjustable" accessibilityLabel="Difficulty" style={{ flexDirection: 'row', gap: 3 }}>
-        {DIFFICULTY_LABELS.map((label, i) => {
-          const step = i + 1;
-          const on = value != null && step <= value;
-          const picked = value === step;
-          return (
-            <Pressable
-              key={label}
-              accessibilityRole="button"
-              accessibilityState={{ selected: picked }}
-              accessibilityLabel={label}
-              onPress={() => {
-                haptics.select();
-                onChange(picked ? null : step);
-              }}
-              // A 44 pt tall target around a thin bar.
-              style={{ flex: 1, height: 44, justifyContent: 'center' }}
-            >
-              <View
-                style={{
-                  borderWidth: 2,
-                  borderColor: picked ? c.fg : 'transparent',
-                  borderRadius: 4,
-                  padding: 1,
-                  marginVertical: -3,
-                }}
-              >
-                <View
-                  style={{
-                    height: PILL,
-                    backgroundColor: on ? ramp[i] : c.raised,
-                    borderTopLeftRadius: i === 0 ? PILL / 2 : 0,
-                    borderBottomLeftRadius: i === 0 ? PILL / 2 : 0,
-                    borderTopRightRadius: i === 4 ? PILL / 2 : 0,
-                    borderBottomRightRadius: i === 4 ? PILL / 2 : 0,
-                  }}
-                />
-              </View>
-            </Pressable>
-          );
-        })}
-      </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 }}>
-        <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Easy</Text>
-        <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Very strenuous</Text>
-      </View>
-    </View>
-  );
+  /** Replaces the plain X, for the stepped flow. */
+  header?: ReactNode;
 }
 
 function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: number; count: number; tone: string }) {
@@ -280,6 +215,7 @@ export function LeaderboardReveal({
   doneLabel = 'Done',
   progressLabel,
   onDismiss,
+  header,
 }: LeaderboardRevealProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
@@ -299,7 +235,7 @@ export function LeaderboardReveal({
   return (
     <View style={{ flex: 1 }}>
       {/* Always a way out: closing here keeps the ranking, like Done. */}
-      <Pressable
+      {header ?? <Pressable
         accessibilityRole="button"
         accessibilityLabel={onDismiss ? 'Save and stop' : 'Close and save'}
         onPress={onDismiss ?? onDone}
@@ -316,7 +252,7 @@ export function LeaderboardReveal({
         }}
       >
         <X size={18} strokeWidth={1.75} color={c.fgMuted} />
-      </Pressable>
+      </Pressable>}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
       <View style={{ alignItems: 'center', paddingTop: 4 }}>
         {progressLabel ? (
@@ -361,9 +297,11 @@ export function LeaderboardReveal({
 
       </ScrollView>
       {/* Pinned, so Done never scrolls off however long the list is. */}
-      <View style={{ paddingTop: 12, paddingBottom: Math.max(4, insets.bottom > 0 ? 0 : 8), borderTopWidth: 1, borderTopColor: c.raised }}>
-        <DifficultyBar value={difficulty} onChange={onDifficulty} />
-      </View>
+      {onDifficulty ? (
+        <View style={{ paddingTop: 12, paddingBottom: Math.max(4, insets.bottom > 0 ? 0 : 8), borderTopWidth: 1, borderTopColor: c.raised }}>
+          <DifficultyBar value={difficulty} onChange={onDifficulty} />
+        </View>
+      ) : null}
       <PressScale
         to={0.97}
         haptic={false}
