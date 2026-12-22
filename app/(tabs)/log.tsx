@@ -156,8 +156,9 @@ export default function LogScreen() {
   const startComparison = comparison.start;
   /** Details, Rank, Share for one hike. */
   const openAfterHike = useCallback(
-    (log: { id: string; trail_id: string }, details: boolean) => {
-      waitToPost([log.id]);
+    (log: { id: string; trail_id: string }, { details, post }: { details: boolean; post: boolean }) => {
+      // Ranking an older hike never puts it on the feed; only a new one posts.
+      if (post) waitToPost([log.id]);
       startComparison(log.trail_id, log.id);
       setAfterHike({ logId: log.id, details });
       // Never in the same instant as another sheet's dismiss: iOS can leave an invisible layer.
@@ -315,7 +316,7 @@ export default function LogScreen() {
     setRecording(false);
     if (!log) return;
     haptics.success();
-    openAfterHike(log, true);
+    openAfterHike(log, { details: true, post: true });
   };
 
   const finish = () => {
@@ -433,7 +434,7 @@ export default function LogScreen() {
     setDetailOpen(false);
     setPastOpen(false);
     // This form already asked for the photos and notes.
-    openAfterHike(log, false);
+    openAfterHike(log, { details: false, post: true });
   };
 
   const commitPast = () => {
@@ -684,7 +685,7 @@ export default function LogScreen() {
               onOpenTrail={(id) => router.push(`/trail/${id}`)}
               unranked={unranked}
               onRank={(hike) => {
-                openAfterHike({ id: hike.logId, trail_id: hike.trailId }, true);
+                openAfterHike({ id: hike.logId, trail_id: hike.trailId }, { details: true, post: false });
               }}
             />
           </>
