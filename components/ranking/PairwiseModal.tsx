@@ -154,8 +154,10 @@ function HikeCard({ trail, logId, width, onPress }: { trail: Trail; logId?: stri
 function PhotoHero({ stored }: { stored: string }) {
   const c = useColors();
   const uri = usePhotoUri(stored);
+  const { height } = useWindowDimensions();
   return (
-    <Animated.View entering={FadeIn.duration(260)} style={{ height: 280, borderRadius: 22, overflow: 'hidden', backgroundColor: c.raised, marginBottom: 20 }}>
+    // A third of the screen at most, so all three answers fit under it.
+    <Animated.View entering={FadeIn.duration(260)} style={{ height: Math.min(280, Math.round(height * 0.32)), borderRadius: 22, overflow: 'hidden', backgroundColor: c.raised, marginBottom: 20 }}>
       {uri ? <Image source={{ uri }} accessibilityLabel="Your photo of this hike" contentFit="cover" transition={150} style={{ flex: 1 }} /> : null}
     </Animated.View>
   );

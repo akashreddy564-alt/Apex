@@ -23,8 +23,9 @@ interface OutboxEntry {
   batch?: string[];
   /**
    * The account signed in when it was queued; null when signed out. Missing
-   * only on entries queued before this was kept, which send as they always did:
-   * holding them back would strand hikes already waiting on a phone.
+   * only on entries queued before this was kept: the account signed in at the
+   * first flush after the update takes those, so hikes already waiting on a
+   * phone still go up, and from then on nothing is without an owner.
    */
   uid?: string | null;
 }
@@ -102,9 +103,14 @@ export function mapTrail(row: Record<string, unknown>): Trail | null {
 
 async function userId(): Promise<string | null> {
   if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user.id ?? null;
+  const { data, error } = await supabase.auth.getSession();
+  const uid = data.session?.user.id ?? null;
+  // A failed refresh isn't a sign-out: what's queued now is still that account's.
+  if (uid || !error) lastKnownUid = uid;
+  return uid;
 }
+/** Who `userId` last found, so an upload can be marked the moment it's queued. Null when signed out. */
+let lastKnownUid: string | null = null;
 
 /** Pull trails, logs, rankings, and comparisons. No-ops without a session. */
 export async function pullRemote(): Promise<SyncResult> {
@@ -649,19 +655,10 @@ function enqueue(kind: OutboxKind, id: string): void {
     scheduleRetry();
     return;
   }
-  const entry: OutboxEntry = { kind, id, attempts: 0 };
-  outbox.push(entry);
-  void stampOwner(entry);
+  // Every push asks who's signed in before it can fail and queue.
+  outbox.push({ kind, id, attempts: 0, uid: lastKnownUid });
+  void saveOutbox();
   scheduleRetry();
-}
-
-/** Marks a queued upload as this account's, so the next one to sign in here never sends it. */
-async function stampOwner(entry: OutboxEntry): Promise<void> {
-  await saveOutbox();
-  const uid = await userId().catch(() => null);
-  if (entry.uid) return;
-  entry.uid = uid;
-  await saveOutbox();
 }
 
 function dequeue(kind: OutboxKind, id: string): void {
@@ -715,7 +712,7 @@ export async function uploadLocalOnce(): Promise<void> {
   for (const [kind, ids] of queued) {
     for (const id of ids) {
       if (!outbox.some((entry) => entry.kind === kind && entry.id === id)) {
-        outbox.push({ kind, id, attempts: 0 });
+        outbox.push({ kind, id, attempts: 0, uid });
       }
     }
   }
@@ -729,8 +726,9 @@ export async function flushOutbox(): Promise<void> {
   for (const entry of [...outbox]) {
     // Read again for each one: the account can change partway through.
     const uid = await userId().catch(() => null);
+    if (entry.uid === undefined && uid) entry.uid = uid;
     // Made signed out: it belongs to whoever claimed this phone's hikes, as in `uploadLocalOnce`.
-    const theirs = entry.uid !== undefined && (uid === null || (entry.uid ?? claimedBy) !== uid);
+    const theirs = uid === null || (entry.uid ?? claimedBy) !== uid;
     // Another account's waits for them to sign back in. Counted as a try, so retries slow down.
     const ok = theirs ? false : await sendOutboxEntry(entry);
     if (ok) {
@@ -823,9 +821,8 @@ export async function postHeldHikes(): Promise<void> {
 
 function enqueuePost(id: string, batch: string[]): void {
   if (!outbox.some((entry) => entry.kind === 'post' && entry.id === id)) {
-    const entry: OutboxEntry = { kind: 'post', id, attempts: 0, batch };
-    outbox.push(entry);
-    void stampOwner(entry);
+    outbox.push({ kind: 'post', id, attempts: 0, batch, uid: lastKnownUid });
+    void saveOutbox();
   }
   scheduleRetry();
 }
