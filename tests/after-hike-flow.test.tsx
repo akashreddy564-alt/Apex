@@ -9,6 +9,15 @@ import { useTrailCache } from '@/stores/trailCache';
 
 jest.mock('@/lib/supabase', () => ({ supabase: null, isSupabaseConfigured: false }));
 jest.mock('@/lib/reviewPrompt', () => ({ maybeAskForReview: jest.fn(() => Promise.resolve()) }));
+jest.mock('expo-image-picker', () => ({
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: false, assets: [{ uri: 'file:///a.jpg' }, { uri: 'file:///b.jpg' }] })),
+}));
+const mockUploads: ((stored: string) => void)[] = [];
+jest.mock('@/lib/hikePhotos', () => ({
+  persistHikePhoto: () => new Promise((resolve) => mockUploads.push(resolve)),
+  isStoragePhotoRef: () => false,
+  resolvePhotoUri: async (stored: string) => stored,
+}));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }), useFocusEffect: () => undefined }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
@@ -89,5 +98,16 @@ it('keeps what you typed when you close on the details step', () => {
 it('goes straight to the rating when the details were already given', () => {
   const tree = open(false);
   expect(words(tree)).toMatch(/How was/);
+  act(() => tree.unmount());
+});
+
+it('keeps photos that finish uploading after you moved on to ranking', async () => {
+  const tree = open();
+  await act(async () => button(tree, 'Add photos').props.onPress());
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  expect(words(tree)).toMatch(/How was/);
+  await act(async () => mockUploads.shift()!('one.jpg'));
+  await act(async () => mockUploads.shift()!('two.jpg'));
+  expect(log().photos).toEqual(['one.jpg', 'two.jpg']);
   act(() => tree.unmount());
 });

@@ -53,6 +53,13 @@ export function HikeDetailsStep({
     // The post itself waits for the ranking step; hiding one already up takes it down on the server.
     void pushLog({ ...log, ...patch });
   };
+  // Straight onto the hike: an upload can finish after this step is gone.
+  const keepPhotos = (photos: string[]) => {
+    form.setPhotos(photos);
+    useTrailCache.getState().updateLog(logId, { photos });
+    const now = useTrailCache.getState().logs.find((l) => l.id === logId);
+    if (now) void pushLog(now);
+  };
   useImperativeHandle(ref, () => ({ save }));
 
   const facts = [
@@ -77,7 +84,7 @@ export function HikeDetailsStep({
         </Text>
 
         <View style={{ marginTop: 18, gap: 12 }}>
-          <HikePhotosField photos={form.photos} onChange={form.setPhotos} large />
+          <HikePhotosField photos={form.photos} onChange={keepPhotos} large />
           <HikeNotesField value={form.notes} onChange={form.setNotes} />
         </View>
 
