@@ -103,3 +103,15 @@ it('sends one queued by this account', async () => {
   });
   expect(mockWrites.map((w) => w.table)).toEqual(['hike_logs', 'posts']);
 });
+
+it('sends one an older version queued, like a hike already stuck on a phone', async () => {
+  await jest.isolateModulesAsync(async () => {
+    const storage = require('@react-native-async-storage/async-storage');
+    // Another account claimed this phone first; the stuck hike still has to go up.
+    await storage.setItem('apex-local-owner', '99999999-9999-4999-8999-999999999999');
+    await storage.setItem('apex-sync-outbox', JSON.stringify([{ kind: 'post', id: LOG, attempts: 185 }]));
+    require('@/stores/trailCache').useTrailCache.setState({ logs: [log], trails: [] });
+    await require('@/lib/remoteSync').flushOutbox();
+  });
+  expect(mockWrites.map((w) => w.table)).toEqual(['hike_logs', 'posts']);
+});

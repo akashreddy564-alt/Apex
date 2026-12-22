@@ -9,7 +9,7 @@ import { useColors } from '@/hooks/useColors';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { ensureTrail } from '@/lib/catalogRemote';
 import { formatOptionalDistance } from '@/lib/format';
-import { pickerSuggestions } from '@/lib/pickerSuggestions';
+import { byNameFirst, pickerSuggestions } from '@/lib/pickerSuggestions';
 import { searchTrails } from '@/lib/trailMatch';
 import { useTrailCache } from '@/stores/trailCache';
 import { withAlpha } from '@/theme/color';
@@ -67,7 +67,7 @@ export function TrailPicker({ selectedId, onSelect }: { selectedId: string; onSe
   const recent = useMemo(() => pickerSuggestions(logs, trails), [logs, trails]);
   // Trails on this phone first, then the server's (nearest first), no repeats.
   const results = useMemo(() => {
-    const local = searchTrails(trails, query, 6);
+    const local = byNameFirst(searchTrails(trails, query, Infinity), query).slice(0, 6);
     const seen = new Set(local.map((trail) => trail.id));
     return [...local, ...remote.hits.filter((hit) => !seen.has(hit.id))].slice(0, 12);
   }, [trails, query, remote.hits]);

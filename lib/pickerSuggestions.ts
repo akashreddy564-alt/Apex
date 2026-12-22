@@ -16,3 +16,13 @@ export function pickerSuggestions<T extends { id: string }>(
   }
   return [...out.values()];
 }
+
+/** Puts trails named what you typed ahead of ones that only match by place: "mount" finds Mount Si before Emerald Lake, Rocky Mountain NP. */
+export function byNameFirst<T extends { name: string }>(trails: readonly T[], query: string): T[] {
+  const wanted = query.trim().toLowerCase();
+  const tier = (name: string) => {
+    const text = name.toLowerCase();
+    return text.startsWith(wanted) ? 0 : text.includes(wanted) ? 1 : 2;
+  };
+  return [...trails].sort((a, b) => tier(a.name) - tier(b.name));
+}
