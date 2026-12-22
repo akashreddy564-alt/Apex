@@ -747,16 +747,25 @@ export async function pushPost(logId: string, batch: string[] = []): Promise<voi
 }
 
 const HELD_POSTS_KEY = 'apex-held-posts';
+/** `uid` is the account that logged it; null when signed out. */
+interface HeldPost {
+  id: string;
+  uid: string | null;
+}
 /** Held since this launch: their ranking step may still be open. */
 const heldThisRun = new Set<string>();
 
-async function readHeld(): Promise<string[]> {
+async function readHeld(): Promise<HeldPost[]> {
   try {
     const parsed: unknown = JSON.parse((await AsyncStorage.getItem(HELD_POSTS_KEY)) ?? '[]');
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+    return Array.isArray(parsed) ? parsed.filter((row): row is HeldPost => typeof row?.id === 'string') : [];
   } catch {
     return [];
   }
+}
+
+async function writeHeld(held: HeldPost[]): Promise<void> {
+  await AsyncStorage.setItem(HELD_POSTS_KEY, JSON.stringify(held)).catch(() => undefined);
 }
 
 /**
@@ -765,21 +774,28 @@ async function readHeld(): Promise<string[]> {
  */
 export async function holdPosts(ids: string[]): Promise<void> {
   for (const id of ids) heldThisRun.add(id);
+  const uid = await userId();
   const held = await readHeld();
-  await AsyncStorage.setItem(HELD_POSTS_KEY, JSON.stringify([...new Set([...held, ...ids])])).catch(() => undefined);
+  await writeHeld([...held.filter((row) => !ids.includes(row.id)), ...ids.map((id) => ({ id, uid }))]);
 }
 
 async function releaseHeld(id: string): Promise<void> {
   const held = await readHeld();
-  if (!held.includes(id)) return;
-  await AsyncStorage.setItem(HELD_POSTS_KEY, JSON.stringify(held.filter((other) => other !== id))).catch(() => undefined);
+  if (held.some((row) => row.id === id)) await writeHeld(held.filter((row) => row.id !== id));
 }
 
-/** Posts hikes an earlier run held and never got to post. */
+/**
+ * Posts hikes an earlier run held and never got to post. Only from the account
+ * that logged them; ones made signed out go to the account that claimed this
+ * phone's hikes, the same rule as `uploadLocalOnce`.
+ */
 export async function postHeldHikes(): Promise<void> {
-  for (const id of await readHeld()) {
-    if (heldThisRun.has(id)) continue;
-    await pushPost(id);
+  const uid = await userId();
+  if (!uid) return;
+  const claimedBy = await AsyncStorage.getItem(LOCAL_OWNER_KEY).catch(() => null);
+  for (const held of await readHeld()) {
+    if (heldThisRun.has(held.id) || (held.uid ?? claimedBy) !== uid) continue;
+    await pushPost(held.id);
   }
 }
 
