@@ -14,6 +14,7 @@ import { TrailWordsCard } from '@/components/social/TrailWordsCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { useMyFollowing } from '@/hooks/useFollows';
+import { SavedTrails } from '@/components/home/SavedTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { WeekHero } from '@/components/home/WeekHero';
@@ -252,6 +253,7 @@ function Feed() {
           <Header search />
           <WeekHero tourTarget />
           <StartHikeCard />
+          <SavedTrails />
           <TrailWordsCard />
           <NearbyTrails />
           <View className="px-4">
@@ -326,6 +328,7 @@ export default function HomeScreen() {
       <HomeSearchBar />
       <WeekHero tourTarget />
       <StartHikeCard />
+      <SavedTrails />
       <TrailWordsCard />
       <NearbyTrails />
       <SignInStrip />

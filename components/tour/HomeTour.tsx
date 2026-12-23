@@ -46,8 +46,8 @@ const STEPS: { key: TourKey; route: '/' | '/log'; eyebrow: string; title: string
     key: 'social',
     route: '/log',
     eyebrow: 'SOCIAL',
-    title: 'Hike with your people',
-    body: 'Follow hikers to see their hikes and rankings, start groups, and join your school or company board.',
+    title: 'Find your people',
+    body: 'Follow a few hikers and their hikes show up on Home.',
   },
 ];
 
@@ -144,14 +144,16 @@ function Tour({ onDone }: { onDone: () => void }) {
   const cardStyleAnimated = useAnimatedStyle(() => ({ top: cardY.value }));
 
   const last = index === STEPS.length - 1;
-  const finish = () => {
+  const finish = (toFriends = false) => {
     setClosing(true);
     router.navigate('/');
+    // Signed out, that screen offers sign-in first.
+    if (toFriends) router.push('/add-friends');
     onDone();
   };
   const next = () => {
     haptics.select();
-    if (last) finish();
+    if (last) finish(true);
     else setIndex(index + 1);
   };
 
@@ -194,18 +196,18 @@ function Tour({ onDone }: { onDone: () => void }) {
             </Text>
             <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21, marginTop: 6 }}>{step.body}</Text>
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 16 }}>
-              <PressScale to={0.92} accessibilityRole="button" accessibilityLabel="Skip tour" onPress={finish} hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
-                <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 15 }}>Skip</Text>
+              <PressScale to={0.92} accessibilityRole="button" accessibilityLabel={last ? 'Not now' : 'Skip tour'} onPress={() => finish()} hitSlop={10} style={{ minHeight: 44, justifyContent: 'center' }}>
+                <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 15 }}>{last ? 'Not now' : 'Skip'}</Text>
               </PressScale>
               <PressScale
                 to={0.95}
                 haptic={false}
                 accessibilityRole="button"
-                accessibilityLabel={last ? 'Start exploring' : 'Next'}
+                accessibilityLabel={last ? 'Find friends' : 'Next'}
                 onPress={next}
                 style={{ backgroundColor: c.accent, borderRadius: 999, paddingHorizontal: 22, minHeight: 44, justifyContent: 'center' }}
               >
-                <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{last ? 'Start exploring' : 'Next'}</Text>
+                <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{last ? 'Find friends' : 'Next'}</Text>
               </PressScale>
             </View>
           </View>

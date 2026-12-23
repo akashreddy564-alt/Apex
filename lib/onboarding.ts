@@ -1,6 +1,6 @@
 /**
- * First-launch onboarding: how far you usually hike (sets the goal's
- * default), a weekly goal, and what you hike for. Pure, so it runs under
+ * First-launch onboarding: what you hike for, how far (which sets the goal's
+ * default) and a weekly goal. Pure, so it runs under
  * node tests. Distances show in miles and feet like the rest of the app.
  */
 
@@ -23,22 +23,31 @@ export function suggestedGoal(band: DistanceBand | null, metric: 'distance' | 'e
   return SUGGESTED[band ?? 'medium'][metric];
 }
 
-export const INTERESTS = [
-  'Summits',
-  'Lakes',
-  'Waterfalls',
-  'Big views',
-  'Forests',
-  'Wildflowers',
-  'Solitude',
-  'Dog-friendly',
-  'Trail running',
-  'Desert',
-] as const;
+/** Only what the trail catalog can be searched by, so every answer changes what setup shows. */
+export const INTERESTS = ['Summits', 'Lakes', 'Waterfalls', 'A bit of everything'] as const;
 export type Interest = (typeof INTERESTS)[number];
+const EVERYTHING: Interest = 'A bit of everything';
 
+/** "A bit of everything" stands alone: picking it clears the rest, and the other way round. */
 export function toggleInterest(list: readonly Interest[], item: Interest): Interest[] {
-  return list.includes(item) ? list.filter((i) => i !== item) : [...list, item];
+  if (list.includes(item)) return list.filter((i) => i !== item);
+  return item === EVERYTHING ? [EVERYTHING] : [...list.filter((i) => i !== EVERYTHING), item];
+}
+
+/** What the goat says back. */
+export function interestReply(list: readonly Interest[]): string {
+  if (list.length === 0) return 'Tell me what gets you out the door and I’ll look for it near you.';
+  if (list.length > 1) return 'Good mix. I’ll look for all of them.';
+  switch (list[0]) {
+    case 'Summits':
+      return 'Summits! Best seat in the house.';
+    case 'Lakes':
+      return 'Lakes. Pack a snack for the shore.';
+    case 'Waterfalls':
+      return 'Waterfalls. You’ll hear it before you see it.';
+    default:
+      return 'Happy anywhere? Same here.';
+  }
 }
 
 export interface OnboardingAnswers {
@@ -57,8 +66,11 @@ export function parseOnboarding(raw: unknown): OnboardingAnswers {
   return { seen: r.seen === true, band, interests };
 }
 
-/** Steps in order. The feed comes right before sign-up, which is what it needs; sign-up can always be skipped. */
-export const ONBOARDING_STEPS = ['distance', 'goal', 'interests', 'location', 'feed', 'account'] as const;
+/**
+ * Steps in order. The first three answers pay off in `trails`; the feed comes
+ * right before sign-up, which is what it needs. Sign-up can always be skipped.
+ */
+export const ONBOARDING_STEPS = ['interests', 'goal', 'location', 'trails', 'feed', 'account'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 /** Without an account server there's no feed and nothing to sign up for, so both are left out. */

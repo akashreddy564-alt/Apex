@@ -529,11 +529,11 @@ export async function runSearch(text: string, options: SearchOptions): Promise<S
  */
 export async function trailsNear(
   point: [number, number],
-  options: { known?: boolean; limit?: number } = {},
+  options: { known?: boolean; limit?: number; filters?: Filters; radiusM?: number } = {},
 ): Promise<HitAnswer> {
-  const { known = false, limit = 20 } = options;
+  const { known = false, limit = 20, filters = {}, radiusM = MAX_RADIUS_M } = options;
   const area = { point, state: null };
-  const { hits, state } = await trailsIn(area, MAX_RADIUS_M, known ? true : null, {}, known ? AREA_LIMIT : limit);
+  const { hits, state } = await trailsIn(area, radiusM, known ? true : null, filters, known ? AREA_LIMIT : limit);
   const unique = dedupeHits(hits);
   return { hits: (known ? pickKnown(unique, null) : unique).slice(0, limit), state };
 }

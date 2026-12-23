@@ -6,6 +6,7 @@ import { MOCK_USER_ID } from '@/data/mockTrails';
 import { CATALOG_TRAILS } from '@/lib/catalog';
 import { mergeCatalog } from '@/lib/catalogMerge';
 import { useRankingStore } from '@/stores/rankingStore';
+import { useSavedTrails } from '@/stores/savedTrailsStore';
 import type { HikeLog, Trail } from '@/types/trail';
 
 interface TrailCacheState {
@@ -22,10 +23,11 @@ interface TrailCacheState {
   removeLog: (id: string) => void;
 }
 
-/** Trails a hike or a ranking points at; these survive a catalog update. */
+/** Trails a hike, a ranking or a bookmark points at; these survive a catalog update. */
 function loggedIds(logs: HikeLog[]): Set<string> {
   const ranked = useRankingStore.getState().rankings.map((r) => r.trail_id);
-  return new Set([...logs.map((log) => log.trail_id), ...ranked]);
+  const saved = useSavedTrails.getState().saved.map((row) => row.trailId);
+  return new Set([...logs.map((log) => log.trail_id), ...ranked, ...saved]);
 }
 
 export const useTrailCache = create<TrailCacheState>()(

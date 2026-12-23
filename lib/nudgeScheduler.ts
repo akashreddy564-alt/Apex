@@ -161,10 +161,13 @@ function topLovedTrail(): string | null {
   return best ? (trails.find((trail) => trail.id === best.trail_id)?.name ?? null) : null;
 }
 
+/** The newest saved trail a reminder may name: not one saved while setting up. */
+const remindable = () => useSavedTrails.getState().saved.find((row) => row.from !== 'setup');
+
 /** Where a tapped reminder goes. */
 function urlFor(kind: string): string {
   if (kind === 'weekend') {
-    const saved = useSavedTrails.getState().saved[0];
+    const saved = remindable();
     if (saved && useTrailCache.getState().getTrail(saved.trailId)) return `/trail/${saved.trailId}`;
     return '/trails';
   }
@@ -201,7 +204,7 @@ export function refreshNudges(): Promise<void> {
       hikeDates: logs.map((log) => log.created_at),
       recording: currentHike() !== null,
       lovedTrail: topLovedTrail(),
-      savedTrail: useSavedTrails.getState().saved[0]?.name ?? null,
+      savedTrail: remindable()?.name ?? null,
       forecast: await weekendForecast(now),
     });
 
