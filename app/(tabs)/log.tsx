@@ -46,6 +46,7 @@ import { usePastBacklog, type RankStep } from '@/hooks/usePastBacklog';
 import { useTrailComparison } from '@/hooks/useTrailComparison';
 import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { catalogNear } from '@/lib/catalogRemote';
+import { useFlyoverAccess } from '@/hooks/useInviteProgress';
 import { shouldFly } from '@/lib/flyover/plan';
 import { formatDistance, formatDuration } from '@/lib/format';
 import { newId } from '@/lib/geo';
@@ -503,6 +504,7 @@ export default function LogScreen() {
     };
   }, [logs, rankings, trails]);
 
+  const flyoverLocked = useFlyoverAccess().access === 'locked';
   const canFly = useTrailCache((st) => {
     const log = afterHike ? st.logs.find((l) => l.id === afterHike.logId) : undefined;
     return shouldFly({ coords: log?.recorded_path?.coordinates, online: true, hasToken: Boolean(process.env.EXPO_PUBLIC_MAPBOX_TOKEN) });
@@ -579,6 +581,7 @@ export default function LogScreen() {
           if (!waitingPosts.current.includes(id)) waitToPost([...waitingPosts.current, id]);
         }}
         onFlyover={canFly ? (logId) => setTimeout(() => router.push({ pathname: '/flyover/[logId]', params: { logId } }), 450) : undefined}
+        flyoverLocked={flyoverLocked}
         batch={batch ? { index: batch.index, total: batch.steps.length, onAdvance: advanceBatch } : null}
       />
       <HikeDetailsSheet logId={detailsLogId} onClose={() => setDetailsLogId(null)} />

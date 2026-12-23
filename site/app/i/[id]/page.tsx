@@ -115,7 +115,7 @@ export default function InvitePage({ params, searchParams }: Props) {
               Come back to this page and tap <strong className="font-semibold text-ink">Open in Apex</strong>, so Apex knows who
               sent you.
             </Step>
-            <Step n={3}>Sign up. You’ll be friends straight away, and your first recorded hike helps them unlock new flyovers.</Step>
+            <Step n={3}>Sign up. You’ll be friends straight away, and your first recorded hike helps them unlock 3D flyovers.</Step>
           </ol>
         </section>
 
