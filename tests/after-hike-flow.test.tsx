@@ -181,6 +181,7 @@ it('clears how hard it was when you clear it, and leaves it alone when you do no
   tree = open();
   act(() => button(tree, 'Strenuous').props.onPress());
   act(() => button(tree, 'Next, rank this hike').props.onPress());
+  act(() => button(tree, 'Rank it again').props.onPress());
   act(() => button(tree, /loved/i).props.onPress());
   act(() => { jest.advanceTimersByTime(2000); });
   act(() => button(tree, /share it/i).props.onPress());
@@ -203,4 +204,65 @@ it('says nothing when the switch was not touched', () => {
   act(() => button(tree, 'Next, rank this hike').props.onPress());
   expect(onUnhide).not.toHaveBeenCalled();
   act(() => tree.unmount());
+});
+
+describe('a trail hiked again', () => {
+  // Second of three, all loved.
+  const three = () => {
+    const [first, second] = useTrailCache.getState().trails.filter((t) => t.id !== log().trail_id);
+    const row = (id: string, trail_id: string, position: string) => ({ id, user_id: 'me', trail_id, hike_type: 'hike', bucket: 'loved' as const, position, comparison_count: 1, score: 0, updated_at: '', difficulty: null });
+    useRankingStore.getState().setRankings([row('r0', first!.id, 'a0'), row('r1', log().trail_id, 'a1'), row('r2', second!.id, 'a2')]);
+  };
+
+  it('keeps its place in one tap, posts, and goes on to share', () => {
+    three();
+    const before = useRankingStore.getState().rankings;
+    const tree = open();
+    act(() => button(tree, 'Next, rank this hike').props.onPress());
+    expect(words(tree)).toMatch(/at #2 of 3/);
+    expect(words(tree)).not.toMatch(/How was/);
+    act(() => button(tree, 'Keep it at #2').props.onPress());
+    expect(useRankingStore.getState().rankings).toEqual(before);
+    expect(onRanked).toHaveBeenCalledTimes(1);
+    expect(words(tree)).toContain('Share your hike');
+    act(() => button(tree, 'Done').props.onPress());
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => tree.unmount());
+  });
+
+  it('saves a new difficulty when the place is kept', () => {
+    three();
+    const tree = open();
+    act(() => button(tree, 'Strenuous').props.onPress());
+    act(() => button(tree, 'Next, rank this hike').props.onPress());
+    act(() => button(tree, 'Keep it at #2').props.onPress());
+    expect(savedDifficulty()).toBe(4);
+    act(() => tree.unmount());
+  });
+
+  it('ranks it again into one row, and Back returns to the old place', () => {
+    three();
+    const tree = open(false);
+    act(() => button(tree, 'Rank it again').props.onPress());
+    expect(words(tree)).toMatch(/How was/);
+    act(() => button(tree, 'Back').props.onPress());
+    expect(words(tree)).toMatch(/at #2 of 3/);
+    act(() => button(tree, 'Rank it again').props.onPress());
+    act(() => comparison.pickBucket('fine'));
+    act(() => button(tree, /share it/i).props.onPress());
+    const { rankings } = useRankingStore.getState();
+    expect(rankings).toHaveLength(3);
+    expect(rankings.find((r) => r.trail_id === log().trail_id)?.bucket).toBe('fine');
+    act(() => tree.unmount());
+  });
+
+  it('closing leaves the old place alone', () => {
+    three();
+    const before = useRankingStore.getState().rankings;
+    const tree = open(false);
+    act(() => button(tree, 'Close').props.onPress());
+    expect(useRankingStore.getState().rankings).toEqual(before);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    act(() => tree.unmount());
+  });
 });
