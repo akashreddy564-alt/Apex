@@ -12,6 +12,7 @@ import { useColors } from '@/hooks/useColors';
 import { LeaderboardReveal } from '@/components/ranking/LeaderboardReveal';
 import { markRankArrival } from '@/components/ranking/rankArrival';
 import { HikeTile } from '@/components/ranking/HikeTile';
+import { KeepRankActions, KeepRankPlace } from '@/components/ranking/KeepRank';
 import { FlowHeader, FlowIconButton, type FlowStep } from '@/components/flow/FlowHeader';
 import { HikeDetailsStep, type HikeDetailsStepHandle } from '@/components/log/HikeDetailsStep';
 import { HikeShareView, SHARE_BG } from '@/components/share/HikeShareView';
@@ -25,7 +26,8 @@ import {
   toFeet,
   toMiles,
 } from '@/lib/format';
-import { BUCKET_BANDS, BUCKETS, DEFAULT_HIKE_TYPE, type Bucket } from '@/lib/ranking';
+import { BUCKET_BANDS, BUCKETS, DEFAULT_HIKE_TYPE, describePlacement, type Bucket } from '@/lib/ranking';
+import { currentPlace } from '@/lib/repeatHike';
 import { yourTrailStats } from '@/lib/yourTrailStats';
 import { resolveRoute } from '@/lib/routeSource';
 import { savedDifficulty } from '@/lib/difficulty';
@@ -178,9 +180,12 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
   const [step, setStep] = useState<FlowStep>('rank');
+  // Hiked before and already ranked: keep that place, unless they ask to rank it again.
+  const [again, setAgain] = useState(false);
   const [wasVisible, setWasVisible] = useState(false);
   if (visible !== wasVisible) {
     setWasVisible(visible);
+    if (visible) setAgain(false);
     if (visible) setStep(details && logId ? 'details' : 'rank');
   }
   const steps: FlowStep[] = [...(details && logId ? (['details'] as const) : []), 'rank', ...(logId && !batch ? (['share'] as const) : [])];
@@ -271,6 +276,20 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
     void maybeAskForReview(ranked);
   };
 
+  const rankings = useRankingStore((s) => s.rankings);
+  const allTrails = useTrailCache((s) => s.trails);
+  const ranked = trailId && logId && !batch ? describePlacement(rankings, trailId) : null;
+  const keptPlace = ranked && trailId ? currentPlace(rankings, trailId, (id) => allTrails.find((t) => t.id === id)?.name) : null;
+
+  /** Same place as before: nothing about the ranking is saved again, and the hike still posts. */
+  const keepRank = () => {
+    keepDifficulty();
+    rankedCount.current = ranked?.count ?? 0;
+    reset();
+    onRanked?.();
+    setStep('share');
+  };
+
   const leaveShare = () => {
     onClose();
     void maybeAskForReview(rankedCount.current);
@@ -338,10 +357,21 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
               onDifficulty={details ? undefined : setDifficulty}
             />
           </View>
+        ) : phase === 'bucket' && ranked && keptPlace && trailId && !again ? (
+          <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 12 }}>
+            <View style={{ marginHorizontal: -16, marginBottom: 20 }}>
+              <FlowHeader steps={steps} step="rank" onClose={discard} onBack={details ? () => setStep('details') : undefined} />
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} style={{ flex: 1 }}>
+              {heroPhoto ? <PhotoHero stored={heroPhoto} /> : null}
+              <KeepRankPlace place={keptPlace} trailId={trailId} trailName={trailName} bucket={ranked.ranking.bucket} />
+            </ScrollView>
+            <KeepRankActions place={keptPlace} onKeep={keepRank} onAgain={() => setAgain(true)} />
+          </View>
         ) : phase === 'bucket' ? (
           <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>
             <View style={{ marginHorizontal: -16, marginBottom: 20 }}>
-              <FlowHeader steps={steps} step="rank" onClose={discard} onBack={details && logId ? () => setStep('details') : undefined} />
+              <FlowHeader steps={steps} step="rank" onClose={discard} onBack={again && keptPlace ? () => setAgain(false) : details && logId ? () => setStep('details') : undefined} />
             </View>
             <ScrollView showsVerticalScrollIndicator={false}>
             {heroPhoto ? <PhotoHero stored={heroPhoto} /> : null}
