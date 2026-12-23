@@ -1,4 +1,4 @@
-import { Play, Share2 } from 'lucide-react-native';
+import { Lock, Play, Share2 } from 'lucide-react-native';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, useReducedMotion } from 'react-native-reanimated';
@@ -50,6 +50,7 @@ export function HikeShareView({
   header,
   headerHeight = 44,
   onFlyover,
+  flyoverLocked = false,
   onDone,
 }: {
   logId: string;
@@ -57,6 +58,8 @@ export function HikeShareView({
   headerHeight?: number;
   /** Offered when the hike has a route to fly. */
   onFlyover?: () => void;
+  /** Flyovers aren't unlocked yet: the button asks for an invite instead. */
+  flyoverLocked?: boolean;
   /** Adds a Done under Share, for the end of the after-hike steps. */
   onDone?: () => void;
 }) {
@@ -97,7 +100,9 @@ export function HikeShareView({
 
   if (!poster) return null;
   const canFly = Boolean(onFlyover) && poster.hasRoute;
-  const footer = 54 + (canFly || onDone ? 54 : 0) + 24;
+  // Locked, the invite gets a row of its own above Done.
+  const invite = canFly && flyoverLocked;
+  const footer = 54 + (invite ? 58 : 0) + ((canFly && !invite) || onDone ? 54 : 0) + 24;
   const toggle = poster.photo ? 48 : 0;
   const room = screenH - insets.top - insets.bottom - headerHeight - footer - toggle - 44;
   const width = Math.floor(Math.min(screenW - 40, (room * POSTER_W) / POSTER_H, 420));
@@ -172,9 +177,20 @@ export function HikeShareView({
           <Share2 size={18} strokeWidth={2.1} color="#0B0B0C" />
           <Text style={{ color: '#0B0B0C', fontFamily: fonts.uiSemibold, fontSize: 16 }}>{busy ? 'Getting it ready' : 'Share'}</Text>
         </PressScale>
-        {canFly || onDone ? (
+        {invite ? (
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel="Invite a friend to see your flyover"
+            onPress={onFlyover!}
+            style={{ height: 50, marginTop: 8, borderRadius: 18, borderWidth: 1, borderColor: 'rgba(237,230,214,0.32)', flexDirection: 'row', gap: 9, alignItems: 'center', justifyContent: 'center' }}
+          >
+            <Lock size={15} strokeWidth={2.2} color={BONE} />
+            <Text style={{ color: TEXT, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Invite a friend to see your flyover</Text>
+          </PressScale>
+        ) : null}
+        {(canFly && !invite) || onDone ? (
           <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
-            {canFly ? (
+            {canFly && !invite ? (
               <FootButton label="Flyover video" onPress={onFlyover!} icon={<Play size={14} strokeWidth={2} color={TEXT} fill={TEXT} />} />
             ) : null}
             {onDone ? <FootButton label="Done" onPress={onDone} /> : null}

@@ -132,7 +132,7 @@ export default function InvitedByScreen() {
           Who invited you?
         </Text>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 8, lineHeight: 21 }}>
-          You get a Trail buddy badge, and your first recorded hike helps them unlock new flyovers. From their link
+          You get a Trail buddy badge, and your first recorded hike helps them unlock 3D flyovers. From their link
           you’re friends straight away; otherwise they get a friend request.
         </Text>
 

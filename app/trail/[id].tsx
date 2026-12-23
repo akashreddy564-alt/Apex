@@ -1,5 +1,5 @@
 import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
-import { Play } from 'lucide-react-native';
+import { Lock, Play } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
@@ -26,6 +26,7 @@ import { TrailMap } from '@/components/trail/TrailMap';
 import { TrailPlaceField } from '@/components/trail/TrailPlaceField';
 import { trailNotes } from '@/data/trailNotes';
 import { useColors } from '@/hooks/useColors';
+import { useFlyoverAccess } from '@/hooks/useInviteProgress';
 import { useHikerStats } from '@/hooks/useHikerStats';
 import { useScreenshotShare } from '@/hooks/useScreenshotShare';
 import { withAlpha } from '@/theme/color';
@@ -116,6 +117,7 @@ export default function TrailDetailScreen() {
     }
     return id;
   });
+  const flyoverLocked = useFlyoverAccess().access === 'locked';
   const logs = useTrailCache((s) => s.logs);
   // Your newest hike here: a screenshot of this page offers its poster.
   const myLogId = useMemo(() => newestLog(logs.filter((entry) => entry.trail_id === String(id)))?.id ?? null, [logs, id]);
@@ -282,7 +284,7 @@ export default function TrailDetailScreen() {
           {recordedLogId ? (
             <PressScale
               accessibilityRole="button"
-              accessibilityLabel="Play the flyover of your last hike here"
+              accessibilityLabel={flyoverLocked ? 'Unlock flyovers. Invite a friend to see your last hike here in 3D' : 'Play the flyover of your last hike here'}
               onPress={() => router.push({ pathname: '/flyover/[logId]', params: { logId: recordedLogId } })}
               style={{
                 ...cardStyle(c),
@@ -292,11 +294,11 @@ export default function TrailDetailScreen() {
                 paddingVertical: 14,
               }}
             >
-              <Play size={18} color={c.fg} strokeWidth={1.8} fill={c.fg} />
+              {flyoverLocked ? <Lock size={18} color={c.fg} strokeWidth={1.8} /> : <Play size={18} color={c.fg} strokeWidth={1.8} fill={c.fg} />}
               <View style={{ flex: 1 }}>
-                <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Play flyover</Text>
+                <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{flyoverLocked ? 'Unlock flyovers' : 'Play flyover'}</Text>
                 <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
-                  Your last hike here in 3D, with a video to share
+                  {flyoverLocked ? 'Invite a friend to see your last hike here in 3D' : 'Your last hike here in 3D, with a video to share'}
                 </Text>
               </View>
             </PressScale>
