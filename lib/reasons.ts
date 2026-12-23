@@ -69,14 +69,15 @@ export function difficultyReasons(t: TrailInput): Reason[] {
   const rate = climbRateFtPerMile(t.distance_km, t.elevation_gain_m);
   if (rate != null) out.push({ value: String(rate), text: 'feet of climb per mile on average' });
   if (t.peak_elevation_m != null) {
-    const base = t.elevation_profile[0]?.elevation_m;
+    // The low point, not "the trailhead": mapped lines start at whichever end is lower.
+    const base = t.elevation_profile.length ? Math.min(...t.elevation_profile.map((p) => p.elevation_m)) : null;
     const aboveFt = base == null ? 0 : (t.peak_elevation_m - base) * FEET_PER_METRE;
     out.push({
       value: `${feet(t.peak_elevation_m)} ft`,
       text:
         aboveFt > 0
-          ? `at the summit, about ${(Math.round(aboveFt / 10) * 10).toLocaleString('en-US')} ft above the trailhead`
-          : 'at the summit',
+          ? `at the highest point, about ${(Math.round(aboveFt / 10) * 10).toLocaleString('en-US')} ft above the lowest`
+          : 'at the highest point',
     });
   }
   return out;

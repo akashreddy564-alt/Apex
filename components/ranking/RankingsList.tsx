@@ -12,6 +12,8 @@ import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { useColors } from '@/hooks/useColors';
 import { useRankings, type BucketSection } from '@/hooks/useRankings';
 import { useYourTrailStats } from '@/hooks/useYourTrailStats';
+import { RatingTag } from '@/components/trail/RatingTag';
+import { trailNumbers } from '@/lib/trailPlan';
 import { formatOptionalDistance, formatOptionalElevation } from '@/lib/format';
 import type { Bucket } from '@/lib/ranking';
 import { lacksPlace } from '@/lib/placeLabel';
@@ -85,14 +87,18 @@ interface Placed {
 function Meta({ trail }: { trail: Trail }) {
   const c = useColors();
   const yours = useYourTrailStats(trail.id);
-  const km = yours?.distanceKm ?? null;
-  const gain = yours?.elevationGainM ?? null;
+  const numbers = trailNumbers(trail, yours);
+  const km = numbers?.distanceKm ?? null;
+  const gain = numbers?.gainM ?? null;
   const parts: { text: string; color: string }[] = [];
   if (!lacksPlace(trail)) parts.push({ text: trail.region, color: c.fgMuted });
   if (km != null && km > 0) parts.push({ text: formatOptionalDistance(km), color: c.distance });
   if (gain != null && gain > 0) parts.push({ text: `↑${formatOptionalElevation(gain)}`, color: c.climb });
-  if (parts.length === 0) return null;
+  const rating = numbers?.rating ?? null;
+  if (parts.length === 0 && !rating) return null;
   return (
+    <>
+    {parts.length > 0 ? (
     <Text numberOfLines={1} style={{ fontFamily: fonts.mono, fontSize: 11, color: c.fgFaint, marginTop: 3 }}>
       {parts.map((part, i) => (
         <Text key={part.text}>
@@ -101,6 +107,13 @@ function Meta({ trail }: { trail: Trail }) {
         </Text>
       ))}
     </Text>
+    ) : null}
+    {rating ? (
+      <View style={{ marginTop: 4 }}>
+        <RatingTag rating={rating} />
+      </View>
+    ) : null}
+    </>
   );
 }
 
