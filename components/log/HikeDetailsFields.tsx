@@ -64,11 +64,14 @@ export function HikeDetailsFields({
   value,
   onChange,
   showTerrain = true,
+  part = 'all',
 }: {
   value: HikeDetails;
   onChange: (next: HikeDetails) => void;
   /** The past-hike form keeps its own terrain row. */
   showTerrain?: boolean;
+  /** Just who you hiked with, or everything but that. */
+  part?: 'all' | 'people' | 'extras';
 }) {
   const c = useColors();
   const people = useTaggable();
@@ -88,7 +91,7 @@ export function HikeDetailsFields({
 
   return (
     <View>
-      {showTerrain ? (
+      {showTerrain && part !== 'people' ? (
         <>
           <Section title="Terrain">
             {TERRAIN_CHIPS.map((chip) => (
@@ -103,7 +106,7 @@ export function HikeDetailsFields({
         </>
       ) : null}
 
-      <Section title="Hiked with">
+      {part !== 'extras' ? <Section title="Hiked with">
         {people.length === 0 ? (
           <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 13 }}>
             Friends, and people you follow who follow you back, show here.
@@ -122,9 +125,9 @@ export function HikeDetailsFields({
             />
           ))
         )}
-      </Section>
+      </Section> : null}
 
-      <Section title="Gear">
+      {part !== 'people' ? <Section title="Gear">
         {gearChoices.map((item) => (
           <Chip
             key={item}
@@ -166,7 +169,7 @@ export function HikeDetailsFields({
             {draft.trim() ? <Plus size={16} strokeWidth={2} color={c.fg} /> : null}
           </Pressable>
         </View>
-      </Section>
+      </Section> : null}
     </View>
   );
 }

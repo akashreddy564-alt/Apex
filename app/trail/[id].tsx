@@ -1,6 +1,6 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Play } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useIsFocused, useLocalSearchParams, useRouter } from 'expo-router';
+import { Lock, Play } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
 import Animated, {
   useAnimatedScrollHandler,
@@ -10,29 +10,36 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { DifficultyCard } from '@/components/craft/DifficultyCard';
 import { ElevationScrubber } from '@/components/craft/ElevationScrubber';
 import { RouteTracer } from '@/components/craft/RouteTracer';
 import { Eyebrow, PressScale, SlideToStart } from '@/components/motion';
+import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
 import { TrailConditions } from '@/components/trail/TrailConditions';
 import { TrailInfo } from '@/components/trail/TrailInfo';
 import { TrailTasteLine } from '@/components/home/TastePicks';
 import { TrailRankings } from '@/components/trail/TrailRankings';
+import { TrailSights } from '@/components/trail/TrailSights';
 import { TrailStats } from '@/components/trail/TrailStats';
-import { TrailHero, heroHeight } from '@/components/trail/TrailHero';
+import { TrailSummary } from '@/components/trail/TrailSummary';
+import { SHAPE_LABEL, TrailHero, heroHeight } from '@/components/trail/TrailHero';
 import { TrailMap } from '@/components/trail/TrailMap';
 import { TrailPlaceField } from '@/components/trail/TrailPlaceField';
 import { trailNotes } from '@/data/trailNotes';
 import { useColors } from '@/hooks/useColors';
+import { useFlyoverAccess } from '@/hooks/useInviteProgress';
+import { useHikerStats } from '@/hooks/useHikerStats';
+import { useScreenshotShare } from '@/hooks/useScreenshotShare';
 import { withAlpha } from '@/theme/color';
 import { useTrailOwnerLabels } from '@/hooks/useTrailOwnerLabel';
 import { useYourTrailStats } from '@/hooks/useYourTrailStats';
 import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { CATALOG_CREDIT, isCatalogTrail } from '@/lib/catalog';
 import { ensureTrail } from '@/lib/catalogRemote';
-import { formatDistance } from '@/lib/format';
+import { newestLog } from '@/lib/logRegister';
 import { describePlacement, placementScoreLabel } from '@/lib/ranking';
 import { trailCover } from '@/lib/trailCover';
+import { trailHeadline } from '@/lib/trailHeadline';
+import { isParkNetwork, planTrail, type HikeMode } from '@/lib/trailPlan';
 import { useRankingStore } from '@/stores/rankingStore';
 import { usePendingStart } from '@/stores/pendingStart';
 import { useTrailCache } from '@/stores/trailCache';
@@ -52,8 +59,23 @@ export default function TrailDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const trailParam = id;
   const trail = useTrailCache((s) => s.getTrail(String(id)));
-  // Distance and climb come from your own hike, never the catalog (most catalog numbers are guesses).
   const yours = useYourTrailStats(String(id));
+  const hikers = useHikerStats(String(id)).data ?? null;
+  // There and back or one way; kept per trail, so the next trail opens on its own default.
+  const [picked, setPicked] = useState<{ id: string; mode: HikeMode } | null>(null);
+  const mode = picked?.id === String(id) ? picked.mode : undefined;
+  const headline = useMemo(
+    () =>
+      trail
+        ? trailHeadline(
+            trail,
+            mode,
+            hikers,
+            yours ? { distanceKm: yours.distanceKm, gainM: yours.elevationGainM, seconds: yours.durationSeconds } : null,
+          )
+        : null,
+    [trail, mode, hikers, yours],
+  );
   // The big catalog lives on the server: fetch a trail this phone hasn't seen.
   const [lookup, setLookup] = useState<'loading' | 'done'>(trail ? 'done' : 'loading');
   useEffect(() => {
@@ -95,7 +117,13 @@ export default function TrailDetailScreen() {
     }
     return id;
   });
+  const flyoverLocked = useFlyoverAccess().access === 'locked';
   const logs = useTrailCache((s) => s.logs);
+  // Your newest hike here: a screenshot of this page offers its poster.
+  const myLogId = useMemo(() => newestLog(logs.filter((entry) => entry.trail_id === String(id)))?.id ?? null, [logs, id]);
+  const [sharing, setSharing] = useState(false);
+  const focused = useIsFocused();
+  useScreenshotShare(focused && myLogId !== null && !sharing, () => setSharing(true));
   const rankings = useRankingStore((s) => s.rankings);
   const placement = describePlacement(rankings, String(id));
   const { width, height: windowHeight } = useWindowDimensions();
@@ -118,7 +146,7 @@ export default function TrailDetailScreen() {
     transform: [{ translateY: (1 - progress.value) * 16 }],
   }));
 
-  if (!trail) {
+  if (!trail || !headline) {
     return (
       <View className="flex-1 items-center justify-center bg-bg">
         <Text className="font-ui text-caption text-fg-faint">{lookup === 'loading' ? 'Loading trail' : 'Trail not found'}</Text>
@@ -127,14 +155,22 @@ export default function TrailDetailScreen() {
   }
 
   const notes = trailNotes(trail.id);
-  const cover = trailCover(trail.id, recorded ?? trail.path, logs, MAPBOX_TOKEN, {
-    width: Math.min(640, Math.round(width)),
-    height: Math.min(640, heroHeight(windowHeight)),
-  });
+  const coverPath = recorded ?? trail.path;
+  const cover = trailCover(
+    trail.id,
+    coverPath,
+    logs,
+    MAPBOX_TOKEN,
+    { width: Math.min(640, Math.round(width)), height: Math.min(640, heroHeight(windowHeight)) },
+    { framed: true },
+  );
   // A little more air above the home indicator than the bare inset.
   const sliderBottom = Math.max(insets.bottom, 12) + SLIDER_GAP;
   const showSlider = tracker.hydrated && !tracker.isTracking;
-  const routeHeading = yours?.distanceKm != null ? `${formatDistance(yours.distanceKm)} on your last hike` : 'Not hiked yet';
+  const park = isParkNetwork(trail);
+  // Always the walk back too, whatever the switch says: "Start by" is about getting out before dark.
+  const daySeconds = planTrail(trail)?.seconds ?? headline.seconds;
+  const routeHeading = park ? 'Several paths' : headline.shape ? SHAPE_LABEL[headline.shape] : null;
   const hasRoute = (trail.path?.coordinates?.length ?? 0) >= 2;
   const card = cardStyle(c);
 
@@ -167,11 +203,21 @@ export default function TrailDetailScreen() {
           }
           top={placement?.ordinal === 1 && placement.ranking.bucket === 'loved'}
           scrollY={scrollY}
+          route={{ path: coverPath, along }}
         />
 
         <Animated.View style={[entranceStyle, { gap: 12, paddingHorizontal: 16, paddingTop: 14 }]}>
+          <TrailSummary trail={trail} headline={headline} onMode={(next) => setPicked({ id: trail.id, mode: next })} />
           <TrailPlaceField key={trail.id} trail={trail} />
-          <ElevationScrubber profile={trail.elevation_profile} shape={trail.shape} progress={along} />
+          <ElevationScrubber
+            key={`${trail.id}-${headline.mode ?? 'whole'}`}
+            profile={headline.profile}
+            shape={headline.shape}
+            progress={along}
+          />
+
+          <TrailConditions trailId={trail.id} />
+          <TrailInfo trail={trail} seconds={daySeconds} showTypical={headline.source !== 'hikers'} />
 
           {hasRoute || routeHeading || notes.route ? (
             <View style={[card, { flexDirection: 'row', alignItems: 'center', gap: 14 }]}>
@@ -203,30 +249,6 @@ export default function TrailDetailScreen() {
           ) : null}
 
           <TrailMap canonical={trail.path} recorded={recorded} />
-
-          {recordedLogId ? (
-            <PressScale
-              accessibilityRole="button"
-              accessibilityLabel="Play the flyover of your last hike here"
-              onPress={() => router.push({ pathname: '/flyover/[logId]', params: { logId: recordedLogId } })}
-              style={{
-                ...cardStyle(c),
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: 12,
-                paddingVertical: 14,
-              }}
-            >
-              <Play size={18} color={c.fg} strokeWidth={1.8} fill={c.fg} />
-              <View style={{ flex: 1 }}>
-                <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Play flyover</Text>
-                <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
-                  Your last hike here in 3D, with a video to share
-                </Text>
-              </View>
-            </PressScale>
-          ) : null}
-
           {isCatalogTrail(trail) ? (
             <Text style={{ marginTop: -4, color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>
               {CATALOG_CREDIT}
@@ -238,42 +260,52 @@ export default function TrailDetailScreen() {
             </Text>
           ) : null}
 
-          {yours?.distanceKm != null && yours.elevationGainM != null ? (
-            <DifficultyCard trail={{ ...trail, distance_km: yours.distanceKm, elevation_gain_m: yours.elevationGainM }} />
+          <TrailSights trailId={trail.id} enabled={isCatalogTrail(trail) && !park} loop={headline.shape === 'loop'} fromLowEnd={headline.mode !== null} />
+
+          {yours ? (
+            <View style={{ marginTop: 10 }}>
+              <Text style={{ marginBottom: 6, color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>
+                {yours.hikes > 1 ? `YOUR LAST HIKE · HIKED ${yours.hikes} TIMES` : 'YOUR HIKE'}
+              </Text>
+              <TrailStats
+                trailId={trail.id}
+                // Your hike's own rating, unless it already leads the page.
+                showDifficulty={headline.source !== 'yours'}
+                telemetry={{
+                  peak_elevation_m: trail.peak_elevation_m,
+                  elevation_gain_m: yours.elevationGainM,
+                  distance_km: yours.distanceKm,
+                  avg_moving_time_seconds: yours.durationSeconds,
+                }}
+              />
+            </View>
           ) : null}
 
-          <View style={{ marginTop: 10 }}>
-            {yours ? (
-              <>
-                <Text style={{ marginBottom: 6, color: c.fgMuted, fontFamily: fonts.mono, fontSize: 10, letterSpacing: 1.2 }}>
-                  {yours.hikes > 1 ? `YOUR LAST HIKE · HIKED ${yours.hikes} TIMES` : 'YOUR HIKE'}
-                </Text>
-                <TrailStats
-                  trailId={trail.id}
-                  showDifficulty={false}
-                  telemetry={{
-                    peak_elevation_m: trail.peak_elevation_m,
-                    elevation_gain_m: yours.elevationGainM,
-                    distance_km: yours.distanceKm,
-                    avg_moving_time_seconds: yours.durationSeconds,
-                  }}
-                />
-              </>
-            ) : (
-              <View style={[card, { gap: 4 }]}>
-                <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Not hiked yet</Text>
-                <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>
-                  Record or log this trail to see your distance, climb and time here.
+          {recordedLogId ? (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={flyoverLocked ? 'Unlock flyovers. Invite a friend to see your last hike here in 3D' : 'Play the flyover of your last hike here'}
+              onPress={() => router.push({ pathname: '/flyover/[logId]', params: { logId: recordedLogId } })}
+              style={{
+                ...cardStyle(c),
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 12,
+                paddingVertical: 14,
+              }}
+            >
+              {flyoverLocked ? <Lock size={18} color={c.fg} strokeWidth={1.8} /> : <Play size={18} color={c.fg} strokeWidth={1.8} fill={c.fg} />}
+              <View style={{ flex: 1 }}>
+                <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>{flyoverLocked ? 'Unlock flyovers' : 'Play flyover'}</Text>
+                <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
+                  {flyoverLocked ? 'Invite a friend to see your last hike here in 3D' : 'Your last hike here in 3D, with a video to share'}
                 </Text>
               </View>
-            )}
-          </View>
-
-          <TrailInfo trail={trail} />
+            </PressScale>
+          ) : null}
 
           <TrailTasteLine trailId={trail.id} />
           <TrailRankings trailId={trail.id} />
-          <TrailConditions trailId={trail.id} />
 
           {placement ? null : (
             <Text style={{ marginTop: 10, color: c.fgFaint, fontFamily: fonts.ui, fontSize: 13 }}>
@@ -304,6 +336,7 @@ export default function TrailDetailScreen() {
           />
         </View>
       ) : null}
+      <ShareHikeSheet logId={sharing ? myLogId : null} onClose={() => setSharing(false)} />
     </View>
   );
 }

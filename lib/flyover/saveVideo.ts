@@ -1,5 +1,6 @@
 import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
+
+import { shareFile } from '@/lib/shareFile';
 
 /** Collects the page's base64 pieces into a cached MP4, then opens the share sheet. */
 export function videoWriter(name: string) {
@@ -11,8 +12,8 @@ export function videoWriter(name: string) {
       file.write(base64, { encoding: 'base64', append: true });
     },
     async share() {
-      // The share sheet carries Save Video, Instagram and Messages.
-      await Sharing.shareAsync(file.uri, { mimeType: 'video/mp4', UTI: 'public.mpeg-4', dialogTitle: 'Share your flyover' });
+      // The share sheet carries Instagram and Messages, and Save Video where the build allows it.
+      await shareFile(file.uri, { mimeType: 'video/mp4', UTI: 'public.mpeg-4', dialogTitle: 'Share your flyover' });
     },
   };
 }

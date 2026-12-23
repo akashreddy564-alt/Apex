@@ -5,6 +5,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   DEFAULT_HIKE_TYPE,
   migrateLegacyRankings,
+  rankerOf,
   withStoredScores,
   type LegacyRanking,
 } from '@/lib/ranking';
@@ -19,7 +20,7 @@ interface RankingState {
   /** One ranking row plus the comparisons from the finished session. */
   place: (ranking: TrailRanking, comparisons: PairwiseComparison[]) => void;
   /** Set your difficulty rating (1–5) on a ranked trail. Returns the updated row. */
-  setDifficulty: (trailId: string, difficulty: number, hikeType?: string) => TrailRanking | null;
+  setDifficulty: (trailId: string, difficulty: number | null, hikeType?: string) => TrailRanking | null;
 }
 
 export const useRankingStore = create<RankingState>()(
@@ -49,8 +50,9 @@ export const useRankingStore = create<RankingState>()(
       setRankings: (rankings) => set({ rankings: withStoredScores(rankings) }),
       place: (ranking, comparisons) => {
         set((state) => {
+          const ranker = rankerOf([...state.rankings, ranking]);
           const same = (row: TrailRanking) =>
-            row.user_id === ranking.user_id && row.trail_id === ranking.trail_id && row.hike_type === ranking.hike_type;
+            ranker(row) === ranker(ranking) && row.trail_id === ranking.trail_id && row.hike_type === ranking.hike_type;
           // Re-ranking keeps the difficulty you gave before, unless this ranking brings one.
           const previous = state.rankings.find(same);
           const placed =

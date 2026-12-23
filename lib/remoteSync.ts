@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { dropUnreadableFriendTrails, isFriendTrail } from '@/lib/friendTrails';
-import { asLineString, isUuid, lineStringToEwkt, newId } from '@/lib/geo';
+import { asLineString, isUuid, keepAltitude, lineStringToEwkt, newId } from '@/lib/geo';
 import { isMissingNeighbour, listPlacement, serverListRows } from '@/lib/listPlace';
 import { shouldPost } from '@/lib/postRules';
 import { DEFAULT_HIKE_TYPE, withStoredScores } from '@/lib/ranking';
@@ -21,6 +21,13 @@ interface OutboxEntry {
   attempts: number;
   /** A post's batch: the other past hikes logged with it. */
   batch?: string[];
+  /**
+   * The account signed in when it was queued; null when signed out. Missing
+   * only on entries queued before this was kept: the account signed in at the
+   * first flush after the update takes those, so hikes already waiting on a
+   * phone still go up, and from then on nothing is without an owner.
+   */
+  uid?: string | null;
 }
 
 let outbox: OutboxEntry[] = [];
@@ -96,9 +103,14 @@ export function mapTrail(row: Record<string, unknown>): Trail | null {
 
 async function userId(): Promise<string | null> {
   if (!supabase) return null;
-  const { data } = await supabase.auth.getSession();
-  return data.session?.user.id ?? null;
+  const { data, error } = await supabase.auth.getSession();
+  const uid = data.session?.user.id ?? null;
+  // A failed refresh isn't a sign-out: what's queued now is still that account's.
+  if (uid || !error) lastKnownUid = uid;
+  return uid;
 }
+/** Who `userId` last found, so an upload can be marked the moment it's queued. Null when signed out. */
+let lastKnownUid: string | null = null;
 
 /** Pull trails, logs, rankings, and comparisons. No-ops without a session. */
 export async function pullRemote(): Promise<SyncResult> {
@@ -148,7 +160,12 @@ export async function pullRemote(): Promise<SyncResult> {
 
   const local = useTrailCache.getState();
   const dirtyTrails = dirtyIds(dirty, 'trail');
-  const logs = mergeById(local.logs, remoteLogs, dirtyIds(dirty, 'log'));
+  const localLogs = new Map(local.logs.map((log) => [log.id, log]));
+  const logs = mergeById(
+    local.logs,
+    remoteLogs.map((log) => ({ ...log, recorded_path: keepAltitude(localLogs.get(log.id)?.recorded_path, log.recorded_path) })),
+    dirtyIds(dirty, 'log'),
+  );
   // A friend's trail goes once they unfriend or block you, unless you hiked it.
   // Only judged when the friends' read came back; otherwise keep what's here.
   const trails =
@@ -638,7 +655,8 @@ function enqueue(kind: OutboxKind, id: string): void {
     scheduleRetry();
     return;
   }
-  outbox.push({ kind, id, attempts: 0 });
+  // Every push asks who's signed in before it can fail and queue.
+  outbox.push({ kind, id, attempts: 0, uid: lastKnownUid });
   void saveOutbox();
   scheduleRetry();
 }
@@ -694,7 +712,7 @@ export async function uploadLocalOnce(): Promise<void> {
   for (const [kind, ids] of queued) {
     for (const id of ids) {
       if (!outbox.some((entry) => entry.kind === kind && entry.id === id)) {
-        outbox.push({ kind, id, attempts: 0 });
+        outbox.push({ kind, id, attempts: 0, uid });
       }
     }
   }
@@ -704,8 +722,15 @@ export async function uploadLocalOnce(): Promise<void> {
 
 export async function flushOutbox(): Promise<void> {
   await loadOutbox();
+  const claimedBy = await AsyncStorage.getItem(LOCAL_OWNER_KEY).catch(() => null);
   for (const entry of [...outbox]) {
-    const ok = await sendOutboxEntry(entry);
+    // Read again for each one: the account can change partway through.
+    const uid = await userId().catch(() => null);
+    if (entry.uid === undefined && uid) entry.uid = uid;
+    // Made signed out: it belongs to whoever claimed this phone's hikes, as in `uploadLocalOnce`.
+    const theirs = uid === null || (entry.uid ?? claimedBy) !== uid;
+    // Another account's waits for them to sign back in. Counted as a try, so retries slow down.
+    const ok = theirs ? false : await sendOutboxEntry(entry);
     if (ok) {
       dequeue(entry.kind, entry.id);
     } else {
@@ -716,6 +741,14 @@ export async function flushOutbox(): Promise<void> {
   scheduleRetry();
 }
 
+const postListeners = new Set<() => void>();
+
+/** Called each time one of your hikes reaches the feed, so Home can show it at once. */
+export function onPosted(listener: () => void): () => void {
+  postListeners.add(listener);
+  return () => postListeners.delete(listener);
+}
+
 /**
  * Posts a hike to friends' feeds, ranked or not, once its ranking step is
  * over. The post id is the hike's id, and it keeps the score from now.
@@ -723,15 +756,72 @@ export async function flushOutbox(): Promise<void> {
  */
 export async function pushPost(logId: string, batch: string[] = []): Promise<void> {
   const log = useTrailCache.getState().logs.find((row) => row.id === logId);
-  if (!log || !shouldPost(log)) return;
-  await loadOutbox();
-  if (await sendPost(logId, batch)) dequeue('post', logId);
-  else enqueuePost(logId, batch);
+  if (log && shouldPost(log)) {
+    await loadOutbox();
+    if (await sendPost(logId, batch)) dequeue('post', logId);
+    else enqueuePost(logId, batch);
+  }
+  // Sent or safely in the outbox: nothing left to remember.
+  heldThisRun.delete(logId);
+  await releaseHeld(logId);
+}
+
+const HELD_POSTS_KEY = 'apex-held-posts';
+/** `uid` is the account that logged it; null when signed out. */
+interface HeldPost {
+  id: string;
+  uid: string | null;
+}
+/** Held since this launch: their ranking step may still be open. */
+const heldThisRun = new Set<string>();
+
+async function readHeld(): Promise<HeldPost[]> {
+  try {
+    const parsed: unknown = JSON.parse((await AsyncStorage.getItem(HELD_POSTS_KEY)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((row): row is HeldPost => typeof row?.id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+async function writeHeld(held: HeldPost[]): Promise<void> {
+  await AsyncStorage.setItem(HELD_POSTS_KEY, JSON.stringify(held)).catch(() => undefined);
+}
+
+/**
+ * Remembers hikes whose post waits for the details and ranking steps, so
+ * closing the app halfway through can't keep them off the feed for good.
+ */
+export async function holdPosts(ids: string[]): Promise<void> {
+  for (const id of ids) heldThisRun.add(id);
+  const uid = await userId();
+  const held = await readHeld();
+  await writeHeld([...held.filter((row) => !ids.includes(row.id)), ...ids.map((id) => ({ id, uid }))]);
+}
+
+async function releaseHeld(id: string): Promise<void> {
+  const held = await readHeld();
+  if (held.some((row) => row.id === id)) await writeHeld(held.filter((row) => row.id !== id));
+}
+
+/**
+ * Posts hikes an earlier run held and never got to post. Only from the account
+ * that logged them; ones made signed out go to the account that claimed this
+ * phone's hikes, the same rule as `uploadLocalOnce`.
+ */
+export async function postHeldHikes(): Promise<void> {
+  const uid = await userId();
+  if (!uid) return;
+  const claimedBy = await AsyncStorage.getItem(LOCAL_OWNER_KEY).catch(() => null);
+  for (const held of await readHeld()) {
+    if (heldThisRun.has(held.id) || (held.uid ?? claimedBy) !== uid) continue;
+    await pushPost(held.id);
+  }
 }
 
 function enqueuePost(id: string, batch: string[]): void {
   if (!outbox.some((entry) => entry.kind === 'post' && entry.id === id)) {
-    outbox.push({ kind: 'post', id, attempts: 0, batch });
+    outbox.push({ kind: 'post', id, attempts: 0, batch, uid: lastKnownUid });
     void saveOutbox();
   }
   scheduleRetry();
@@ -803,6 +893,7 @@ async function sendPost(logId: string, batch: string[] = []): Promise<boolean> {
   // not hold the post back forever: keep the rank, drop the neighbours.
   if (isMissingNeighbour(error)) ({ error } = await send({ ...row, above_trail_id: null, below_trail_id: null }));
   // Without a profile yet (no username), this fails and retries until there is one.
+  if (!error) postListeners.forEach((listener) => listener());
   return !error;
 }
 

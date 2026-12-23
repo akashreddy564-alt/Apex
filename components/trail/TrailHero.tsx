@@ -11,20 +11,62 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withTiming,
+  useAnimatedProps,
   type SharedValue,
 } from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { pointAt } from '@/components/craft/RouteTracer';
 import { ContourTexture } from '@/components/motion';
 import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { useColors } from '@/hooks/useColors';
-import type { TrailCover } from '@/lib/trailCover';
+import { projectOnCover, type CoverFrame, type TrailCover } from '@/lib/trailCover';
 import { displayLineHeight } from '@/lib/posterFit';
 import { fonts, type Palette } from '@/theme/tokens';
-import type { TrailShape } from '@/types/trail';
+import type { GeoJSONLineString, TrailShape } from '@/types/trail';
 import { withAlpha } from '@/theme/color';
 
 const DRIFT_MS = 18_000;
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/**
+ * A dot on the satellite cover at the route fraction `along` (0..1), placed with
+ * the same framing the image was made with. Lives inside the drifting layer, so
+ * it stays on the route as the photo moves.
+ */
+function RouteDot({ path, frame, along }: { path: GeoJSONLineString; frame: CoverFrame; along: SharedValue<number> }) {
+  const geo = useMemo(() => {
+    const points = projectOnCover(path.coordinates, frame);
+    const xs = points.map((p) => p.x);
+    const ys = points.map((p) => p.y);
+    const cum = [0];
+    for (let i = 1; i < xs.length; i++) cum.push(cum[i - 1] + Math.hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1]));
+    return { xs, ys, cum };
+  }, [path, frame]);
+  const { xs, ys, cum } = geo;
+  // One props hook per circle: Reanimated ties each to a single component.
+  const haloProps = useAnimatedProps(() => {
+    const p = pointAt(xs, ys, cum, along.value);
+    return { cx: p.x, cy: p.y };
+  });
+  const coreProps = useAnimatedProps(() => {
+    const p = pointAt(xs, ys, cum, along.value);
+    return { cx: p.x, cy: p.y };
+  });
+  if (xs.length < 2) return null;
+  return (
+    <Svg
+      style={StyleSheet.absoluteFill}
+      viewBox={`0 0 ${frame.width} ${frame.height}`}
+      preserveAspectRatio="xMidYMid slice"
+      pointerEvents="none"
+    >
+      {/* Bone like the route line, with a dark core so it reads on snow and on forest. */}
+      <AnimatedCircle cx={xs[0]} cy={ys[0]} r={13} fill="#EDE6D6" fillOpacity={0.3} animatedProps={haloProps} />
+      <AnimatedCircle cx={xs[0]} cy={ys[0]} r={6.5} fill="#0C0E0D" stroke="#EDE6D6" strokeWidth={3} animatedProps={coreProps} />
+    </Svg>
+  );
+}
 const SIDE = 18;
 
 /** Hero height for a given window height; shared with the satellite image size. */
@@ -62,6 +104,8 @@ interface TrailHeroProps {
   placementLabel: string | null;
   top: boolean;
   scrollY: SharedValue<number>;
+  /** The route drawn on a framed map cover, and how far along it the elevation scrubber is. */
+  route?: { path: GeoJSONLineString; along: SharedValue<number> };
 }
 
 export function TrailHero({
@@ -74,6 +118,7 @@ export function TrailHero({
   placementLabel,
   top,
   scrollY,
+  route,
 }: TrailHeroProps) {
   const c = useColors();
   const styles = useMemo(() => makeStyles(c), [c]);
@@ -130,6 +175,9 @@ export function TrailHero({
               priority="high"
               accessible={false}
             />
+            {route && cover.kind === 'map' && cover.frame ? (
+              <RouteDot path={route.path} frame={cover.frame} along={route.along} />
+            ) : null}
           </Animated.View>
         ) : null}
       </Animated.View>

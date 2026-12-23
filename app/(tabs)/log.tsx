@@ -18,11 +18,10 @@ import {
   Alert,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { onlineManager } from '@tanstack/react-query';
 
 import { StreakGrid } from '@/components/craft/StreakGrid';
 import { SummitRegister } from '@/components/craft/SummitRegister';
-import { Eyebrow, haptics, SlideToStart } from '@/components/motion';
+import { Eyebrow, haptics, PressScale, SlideToStart } from '@/components/motion';
 import { TopoHeader } from '@/components/motion/TopoHeader';
 import Animated, { useAnimatedScrollHandler, useSharedValue } from 'react-native-reanimated';
 import { useColors } from '@/hooks/useColors';
@@ -36,9 +35,9 @@ import { PastHikeSheet } from '@/components/log/PastHikeSheet';
 import { RecordSession } from '@/components/log/RecordSession';
 import { SwipeToDelete } from '@/components/log/SwipeToDelete';
 import { TrailAssignSheet } from '@/components/log/TrailAssignSheet';
+import { TrailPicker } from '@/components/log/TrailPicker';
 import { HikeDetailsSheet } from '@/components/log/HikeDetailsSheet';
 import { PairwiseModal } from '@/components/ranking/PairwiseModal';
-import { PrimaryButton } from '@/components/social/Buttons';
 import { RankingsList } from '@/components/ranking/RankingsList';
 import { PhotoStrip } from '@/components/trail/PhotoStrip';
 import { useLiveLocation } from '@/hooks/useLiveLocation';
@@ -47,6 +46,7 @@ import { usePastBacklog, type RankStep } from '@/hooks/usePastBacklog';
 import { useTrailComparison } from '@/hooks/useTrailComparison';
 import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { catalogNear } from '@/lib/catalogRemote';
+import { useFlyoverAccess } from '@/hooks/useInviteProgress';
 import { shouldFly } from '@/lib/flyover/plan';
 import { formatDistance, formatDuration } from '@/lib/format';
 import { newId } from '@/lib/geo';
@@ -56,8 +56,9 @@ import { streakGrid } from '@/lib/streakGrid';
 import { shouldRequestNotificationPermission } from '@/lib/notificationPermission';
 import { recordingLinkPlan } from '@/lib/recordingLink';
 import { startPlan } from '@/lib/pendingStartPlan';
-import { deleteLog, pushLog, pushPost, pushTrail } from '@/lib/remoteSync';
+import { deleteLog, holdPosts, pushLog, pushPost, pushTrail } from '@/lib/remoteSync';
 import { matchTrails } from '@/lib/trailMatch';
+import { countStep } from '@/lib/firstHike';
 import { placeName } from '@/lib/geocodePlace';
 import { buildUserTrail } from '@/lib/userTrail';
 import {
@@ -134,23 +135,39 @@ export default function LogScreen() {
   const [modalOpen, setModalOpen] = useState(false);
   const batchRef = useRef<{ steps: RankStep[]; index: number } | null>(null);
   const [batch, setBatch] = useState<{ steps: RankStep[]; index: number } | null>(null);
-  // A recorded hike gets a details step (terrain, who with, gear) once ranking closes.
-  const detailsPending = useRef<string | null>(null);
-  // What posts to friends once the ranking step closes, ranked or skipped.
-  const postAfterClose = useRef<string[] | null>(null);
+  // What posts to friends once a hike is ranked, or its steps are closed without ranking.
+  const waitingPosts = useRef<string[]>([]);
+  const waitToPost = useCallback((ids: string[]) => {
+    waitingPosts.current = ids;
+    void holdPosts(ids);
+  }, []);
+  const sendPosts = useCallback(() => {
+    const ids = waitingPosts.current;
+    waitingPosts.current = [];
+    for (const id of ids) void pushPost(id);
+  }, []);
+  /** The hike in the after-hike steps, and whether they start with its details. */
+  const [afterHike, setAfterHike] = useState<{ logId: string; details: boolean } | null>(null);
   const [detailsLogId, setDetailsLogId] = useState<string | null>(null);
   const closeRanking = useCallback(() => {
-    const post = postAfterClose.current;
-    postAfterClose.current = null;
-    for (const id of post ?? []) void pushPost(id);
+    sendPosts();
     batchRef.current = null;
     setBatch(null);
     setModalOpen(false);
-    const pending = detailsPending.current;
-    detailsPending.current = null;
-    // Never in the same instant as ranking's dismiss: iOS can leave an invisible layer.
-    if (pending) setTimeout(() => setDetailsLogId(pending), 450);
-  }, []);
+  }, [sendPosts]);
+  const startComparison = comparison.start;
+  /** Details, Rank, Share for one hike. */
+  const openAfterHike = useCallback(
+    (log: { id: string; trail_id: string }, { details, post }: { details: boolean; post: boolean }) => {
+      // Ranking an older hike never puts it on the feed; only a new one posts.
+      if (post) waitToPost([log.id]);
+      startComparison(log.trail_id, log.id);
+      setAfterHike({ logId: log.id, details });
+      // Never in the same instant as another sheet's dismiss: iOS can leave an invisible layer.
+      setTimeout(() => setModalOpen(true), 450);
+    },
+    [startComparison, waitToPost],
+  );
   const addTrail = useTrailCache((s) => s.addTrail);
   const [selectedTrailId, setSelectedTrailId] = useState(FREEFORM);
   // Empty until you pick one: a hike must never land on a trail you didn't choose.
@@ -159,6 +176,8 @@ export default function LogScreen() {
   const [pastOpen, setPastOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [recording, setRecording] = useState(false);
+  /** A picked trail is still loading, so Start would record without it. */
+  const [openingTrail, setOpeningTrail] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [notificationNote, setNotificationNote] = useState<string | null>(null);
 
@@ -258,16 +277,6 @@ export default function LogScreen() {
     [tracker.start],
   );
 
-  // Back from the flyover that Finish opened: rank the hike now.
-  const rankAfterFlyover = useRef(false);
-  useFocusEffect(
-    useCallback(() => {
-      if (!rankAfterFlyover.current) return;
-      rankAfterFlyover.current = false;
-      setModalOpen(true);
-    }, []),
-  );
-
   // Trail detail's slider leaves a one-shot in-app request (never a URL param,
   // so a deep link can't start GPS recording). Taken on focus once hydrated.
   useFocusEffect(
@@ -311,21 +320,7 @@ export default function LogScreen() {
     setRecording(false);
     if (!log) return;
     haptics.success();
-    detailsPending.current = log.id;
-    postAfterClose.current = [log.id];
-    comparison.start(log.trail_id, log.id);
-    const fly = shouldFly({
-      coords: log.recorded_path?.coordinates,
-      online: onlineManager.isOnline(),
-      hasToken: Boolean(process.env.EXPO_PUBLIC_MAPBOX_TOKEN),
-    });
-    if (fly) {
-      // Ranking opens when Log is back in front (see the focus effect).
-      rankAfterFlyover.current = true;
-      router.push({ pathname: '/flyover/[logId]', params: { logId: log.id, rank: '1' } });
-    } else {
-      setModalOpen(true);
-    }
+    openAfterHike(log, { details: true, post: true });
   };
 
   const finish = () => {
@@ -440,11 +435,10 @@ export default function LogScreen() {
     const log = tracker.logPast({ ...draft, trailId });
     if (!log) return;
     haptics.success();
-    postAfterClose.current = [log.id];
-    comparison.start(log.trail_id, log.id);
     setDetailOpen(false);
     setPastOpen(false);
-    setModalOpen(true);
+    // This form already asked for the photos and notes.
+    openAfterHike(log, { details: false, post: true });
   };
 
   const commitPast = () => {
@@ -468,7 +462,8 @@ export default function LogScreen() {
       }
       return;
     }
-    postAfterClose.current = posts;
+    waitToPost(posts);
+    setAfterHike(null);
     const run = { steps: result.steps, index: 0 };
     batchRef.current = run;
     setBatch(run);
@@ -508,6 +503,12 @@ export default function LogScreen() {
       rank: latest ? registerRank(rankings, latest.trail_id, trailOf) : null,
     };
   }, [logs, rankings, trails]);
+
+  const flyoverLocked = useFlyoverAccess().access === 'locked';
+  const canFly = useTrailCache((st) => {
+    const log = afterHike ? st.logs.find((l) => l.id === afterHike.logId) : undefined;
+    return shouldFly({ coords: log?.recorded_path?.coordinates, online: true, hasToken: Boolean(process.env.EXPO_PUBLIC_MAPBOX_TOKEN) });
+  });
 
   // The Finish sheet, the naming sheet and ranking stay mounted whichever layout
   // shows. Finishing swaps the recording layout for the idle one, and on iOS a
@@ -572,6 +573,15 @@ export default function LogScreen() {
         visible={modalOpen}
         comparison={comparison}
         onClose={closeRanking}
+        logId={afterHike?.logId ?? null}
+        details={afterHike?.details}
+        onRanked={batch ? undefined : sendPosts}
+        // An older hike shown on the feed again posts with the rest, once it's ranked.
+        onUnhide={(id) => {
+          if (!waitingPosts.current.includes(id)) waitToPost([...waitingPosts.current, id]);
+        }}
+        onFlyover={canFly ? (logId) => setTimeout(() => router.push({ pathname: '/flyover/[logId]', params: { logId } }), 450) : undefined}
+        flyoverLocked={flyoverLocked}
         batch={batch ? { index: batch.index, total: batch.steps.length, onAdvance: advanceBatch } : null}
       />
       <HikeDetailsSheet logId={detailsLogId} onClose={() => setDetailsLogId(null)} />
@@ -640,6 +650,9 @@ export default function LogScreen() {
   }
 
   const showSlider = tracker.hydrated && !recording && !explainer && !locationDenied;
+  // Picking a trail first: Start waits where the slider was.
+  const picking = recording && view === 'hikes' && !explainer && !locationDenied;
+  const pickedName = trails.find((t) => t.id === selectedTrailId)?.name;
   // The glass tab bar floats over the screen. (Recording returns its own screen above.)
   const tabInset = barInset;
   const card = cardStyle(c);
@@ -648,7 +661,7 @@ export default function LogScreen() {
     <>
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + 12 }}>
       <TopoHeader seed="log" width={screenWidth} height={CONTOUR_H} scrollY={logScrollY} fixed color={withAlpha(c.climb, 0.28)} />
-      <Animated.ScrollView ref={scroll} onScroll={onLogScroll} scrollEventThrottle={16} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
+      <Animated.ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScroll={onLogScroll} scrollEventThrottle={16} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider || picking ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
         <LogHeader
           view={view}
           onView={setView}
@@ -659,6 +672,7 @@ export default function LogScreen() {
           onLogPast={() => {
             setRecording(false);
             setPastOpen(true);
+            void countStep('log_started');
           }}
           onProfile={() => router.push('/account')}
           onGoal={() => router.push('/goal')}
@@ -682,8 +696,7 @@ export default function LogScreen() {
               onOpenTrail={(id) => router.push(`/trail/${id}`)}
               unranked={unranked}
               onRank={(hike) => {
-                comparison.start(hike.trailId, hike.logId);
-                setModalOpen(true);
+                openAfterHike({ id: hike.logId, trail_id: hike.trailId }, { details: true, post: false });
               }}
             />
           </>
@@ -705,48 +718,7 @@ export default function LogScreen() {
                 <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>Cancel</Text>
               </Pressable>
             </View>
-            <PrimaryButton
-              label="Start tracking"
-              onPress={() => {
-                haptics.tapMedium();
-                beginTracking(selectedTrailId);
-              }}
-            />
-            <View style={{ marginTop: 16, marginBottom: 4 }}>
-              <Eyebrow>Select trail</Eyebrow>
-            </View>
-            {[{ id: FREEFORM, name: 'Name it at the end', region: 'We’ll suggest a trail from where you start' }, ...trails].map(
-              (trail) => {
-                const selected = trail.id === selectedTrailId;
-                return (
-                  <Pressable
-                    key={trail.id}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={trail.name}
-                    onPress={() => {
-                      setSelectedTrailId(trail.id);
-                      haptics.select();
-                    }}
-                    className="rounded-2xl border px-4 active:opacity-80"
-                    style={{
-                      minHeight: 56,
-                      justifyContent: 'center',
-                      paddingVertical: 10,
-                      borderColor: selected ? c.accent : c.border,
-                      backgroundColor: selected ? withAlpha(c.accent, 0.1) : c.surface,
-                    }}
-                  >
-                    <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }} numberOfLines={1}>
-                      {trail.name}
-                    </Text>
-                    <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }} numberOfLines={1}>
-                      {trail.region}
-                    </Text>
-                  </Pressable>
-                );
-              },
-            )}
+            <TrailPicker selectedId={selectedTrailId} onSelect={setSelectedTrailId} onOpening={setOpeningTrail} />
           </View>
         ) : (
           <>
@@ -828,7 +800,7 @@ export default function LogScreen() {
         )}
       </Animated.ScrollView>
 
-      {showSlider ? (
+      {showSlider || picking ? (
         // A band in the page color behind the slider, so cards scrolling under it fade out instead of colliding with it.
         <View
           pointerEvents="none"
@@ -848,6 +820,29 @@ export default function LogScreen() {
             // An in-app gesture; recording never starts from a URL.
             onComplete={() => beginTracking(FREEFORM)}
           />
+        </View>
+      ) : null}
+
+      {picking ? (
+        <View style={{ position: 'absolute', left: 16, right: 16, bottom: tabInset + SLIDER_GAP }}>
+          {startError ? <Text style={{ marginBottom: 8, color: c.disliked, fontFamily: fonts.uiMedium, fontSize: 13 }}>{startError}</Text> : null}
+          <PressScale
+            accessibilityRole="button"
+            accessibilityLabel={openingTrail ? 'Opening that trail' : pickedName ? `Start tracking ${pickedName}` : 'Start tracking'}
+            accessibilityState={{ disabled: openingTrail, busy: openingTrail }}
+            disabled={openingTrail}
+            haptic={false}
+            onPress={() => {
+              haptics.tapMedium();
+              beginTracking(selectedTrailId);
+            }}
+            style={{ height: SLIDER_H, borderRadius: 20, paddingHorizontal: 18, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: openingTrail ? 0.5 : 1 }}
+          >
+            <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 17 }}>{openingTrail ? 'Opening that trail' : 'Start tracking'}</Text>
+            {pickedName && !openingTrail ? (
+              <Text numberOfLines={1} style={{ color: c.onAccent, fontFamily: fonts.uiMedium, fontSize: 13, marginTop: 1 }}>{pickedName}</Text>
+            ) : null}
+          </PressScale>
         </View>
       ) : null}
 

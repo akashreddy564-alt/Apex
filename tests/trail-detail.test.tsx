@@ -26,9 +26,35 @@ jest.mock('@/components/trail/TrailMap', () => ({ TrailMap: () => null }));
 // Friends' rankings come from the server; covered in trail-rankings.test.tsx.
 jest.mock('@/components/trail/TrailRankings', () => ({ TrailRankings: () => null }));
 jest.mock('@/components/trail/TrailConditions', () => ({ TrailConditions: () => null }));
-jest.mock('@/components/trail/TrailInfo', () => ({ TrailInfo: () => null }));
+let mockDaySeconds: number | null = null;
+jest.mock('@/components/trail/TrailInfo', () => ({
+  TrailInfo: ({ seconds }: { seconds: number | null }) => {
+    mockDaySeconds = seconds;
+    return null;
+  },
+}));
+jest.mock('@/components/trail/TrailSights', () => ({ TrailSights: () => null }));
+let mockAccess = 'open';
+jest.mock('@/hooks/useInviteProgress', () => ({ useFlyoverAccess: () => ({ access: mockAccess }) }));
+jest.mock('@/hooks/useHikerStats', () => ({ useHikerStats: () => ({ data: null }) }));
 
-const mockTrails = [...CATALOG_TRAILS, ...MOCK_TRAILS];
+const server = (id: string, osm_ref: string | null) => ({
+  id,
+  name: id,
+  region: 'Johns Creek, GA',
+  source: 'catalog' as const,
+  osm_ref,
+  shape: null,
+  distance_km: 1.16,
+  elevation_gain_m: 0,
+  peak_elevation_m: 300,
+  avg_moving_time_seconds: null,
+  created_at: '',
+  updated_at: '',
+  path: { type: 'LineString' as const, coordinates: [[-84.1, 34.1], [-84.1, 34.11]] as [number, number][] },
+  elevation_profile: [{ distance_m: 0, elevation_m: 300 }, { distance_m: 1160, elevation_m: 300 }],
+});
+const mockTrails = [...CATALOG_TRAILS, ...MOCK_TRAILS, server('park-trail', 'park/way/1'), server('line-trail', 'way/1'), server('mystery-trail', null)];
 let mockLogs: unknown[] = [];
 jest.mock('@/stores/trailCache', () => {
   const state = () => ({
@@ -74,6 +100,7 @@ beforeEach(() => {
   mockTracking = false;
   mockHydrated = true;
   mockLogs = [];
+  mockAccess = 'open';
 });
 
 describe('Trail detail', () => {
@@ -107,49 +134,74 @@ describe('Trail detail', () => {
     expect(slider(render(ANGELS)).length).toBeGreaterThan(0);
   });
 
-  it('keeps each difficulty reason reachable by screen readers', () => {
-    mockLogs = [{ id: 'h1', user_id: 'me', trail_id: ANGELS, created_at: '2026-11-20T15:00:00Z', duration_seconds: 14000, distance_km: 8.95, elevation_gain_m: 592, photos: [] }];
+  const hike = (distance_km: number, elevation_gain_m: number, trail_id = ANGELS) => [
+    { id: 'h1', user_id: 'me', trail_id, created_at: '2026-11-20T15:00:00Z', duration_seconds: 14000, distance_km, elevation_gain_m, photos: [] },
+  ];
+  const bars = (t: ReactTestRenderer) =>
+    t.root
+      .findAll((n) => n.props.accessibilityRole === 'progressbar' && typeof n.type === 'string')
+      .map((n) => n.props.accessibilityLabel);
+  const figures = (t: ReactTestRenderer) =>
+    t.root
+      .findAll((n) => typeof n.type === 'string' && /^(Length|Climb|Walking time|Time), /.test(n.props.accessibilityLabel ?? ''))
+      .map((n) => n.props.accessibilityLabel);
+
+  it('rates a trail you haven’t hiked, with its length, climb and time', () => {
     const t = render(ANGELS);
-    mockLogs = [];
-    const reasons = t.root.findAllByType(Text).filter((n) => {
+    expect(bars(t)).toEqual(['Difficulty: Moderately strenuous']);
+    expect(figures(t)).toEqual(['Length, 5.6 mi', 'Climb, 1,942 ft', 'Walking time, 4h 15m']);
+    // Already the whole hike, so nothing to switch.
+    expect(texts(t)).not.toContain('One way');
+  });
+
+  it('keeps the difficulty reasons reachable by screen readers', () => {
+    const reasons = render(ANGELS).root.findAllByType(Text).filter((n) => {
       const kids = n.props.children;
-      return typeof kids === 'string' && /^(of climbing|feet of climb per mile|at the summit)/.test(kids);
+      return typeof kids === 'string' && /^(feet of climb per mile|at the highest point)/.test(kids);
     });
-    expect(reasons).toHaveLength(3);
+    expect(reasons).toHaveLength(2);
     for (const node of reasons) {
       // No ancestor merges it into one labelled element.
       for (let p = node.parent; p; p = p.parent) {
         expect(Boolean(p.props.accessible && p.props.accessibilityLabel)).toBe(false);
       }
     }
-    // The bar alone carries the rating.
-    const bar = t.root.find((n) => n.props.accessibilityRole === 'progressbar' && typeof n.type === 'string');
-    expect(bar.props.accessibilityLabel).toBe('Difficulty: Moderately strenuous');
   });
 
-  it('shows difficulty once: the card, not TrailStats', () => {
-    mockLogs = [{ id: 'h1', user_id: 'me', trail_id: ANGELS, created_at: '2026-11-20T15:00:00Z', duration_seconds: 14000, distance_km: 8.95, elevation_gain_m: 592, photos: [] }];
-    const all = texts(render(ANGELS));
-    mockLogs = [];
-    expect(all.filter((s) => s.endsWith(' on the NPS scale'))).toHaveLength(1);
-    expect(all).not.toContain('DIFFICULTY');
-    expect(all.some((s) => s.startsWith('NPS Shenandoah rating'))).toBe(false);
+  it('a short walk on a hard trail doesn’t change the trail’s rating; your hike gets its own', () => {
+    mockLogs = hike(3.22, 20);
+    const t = render(ANGELS);
+    expect(bars(t)).toEqual(['Difficulty: Moderately strenuous']);
+    expect(texts(t)).toContain('YOUR HIKE');
+    expect(t.root.findAll((n) => typeof n.type === 'string' && n.props.accessibilityLabel === 'Difficulty, Easiest').length).toBe(1);
   });
 
-  it('before you hike it: "Not hiked yet", no catalog numbers and no difficulty', () => {
-    mockLogs = [];
-    const all = texts(render(ANGELS));
-    expect(all).toContain('Not hiked yet');
-    expect(all.filter((s) => s.endsWith(' on the NPS scale'))).toHaveLength(0);
+  it('switches a one-way line between there and back and one way', () => {
+    const t = render('line-trail');
+    expect(figures(t)[0]).toBe('Length, 1.4 mi');
+    const thereAndBack = mockDaySeconds;
+    const [oneWay] = t.root.findAll((n) => n.props.accessibilityRole === 'tab' && typeof n.props.onPress === 'function').slice(-1);
+    act(() => oneWay.props.onPress());
+    expect(figures(t)[0]).toBe('Length, 0.7 mi');
+    // "Start by" still counts the walk back.
+    expect(mockDaySeconds).toBe(thereAndBack);
+    expect(mockDaySeconds).toBeGreaterThan(0);
   });
 
-  it('after you hike it: your own distance and climb, not the catalog\'s', () => {
-    mockLogs = [{ id: 'h2', user_id: 'me', trail_id: ANGELS, created_at: '2026-11-21T15:00:00Z', duration_seconds: 5400, distance_km: 3.22, elevation_gain_m: 120, photos: [] }];
-    const all = texts(render(ANGELS));
-    mockLogs = [];
-    expect(all).toContain('YOUR HIKE');
-    expect(all.some((s) => s.includes('2.0 mi on your last hike'))).toBe(true);
-    expect(all).not.toContain('Not hiked yet');
+  it.each(['park-trail', 'mystery-trail'])('never shows the catalog’s numbers for %s', (id) => {
+    const t = render(id);
+    expect(texts(t)).toContain('No rating here yet');
+    expect(bars(t)).toEqual([]);
+    expect(figures(t)).toEqual([]);
+    expect(texts(t).some((s) => s.includes('0.7 mi') || s.includes('1.4 mi'))).toBe(false);
+  });
+
+  it('rates a park from your own hike, once', () => {
+    mockLogs = hike(5, 30, 'park-trail');
+    const t = render('park-trail');
+    expect(bars(t)).toEqual(['Difficulty: Easiest']);
+    expect(figures(t)[0]).toBe('Length, 3.1 mi');
+    expect(texts(t)).not.toContain('DIFFICULTY');
   });
 
   it('hides the slider while a hike is recording', () => {
@@ -176,5 +228,10 @@ describe('Trail detail', () => {
     const button = tree.root.find((n) => n.props.accessibilityLabel === 'Play the flyover of your last hike here' && typeof n.props.onPress === 'function');
     act(() => button.props.onPress());
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/flyover/[logId]', params: { logId: 'log-1' } });
+
+    mockAccess = 'locked';
+    const locked = texts(render(ANGELS));
+    expect(locked).toContain('Unlock flyovers');
+    expect(locked).not.toContain('Play flyover');
   });
 });

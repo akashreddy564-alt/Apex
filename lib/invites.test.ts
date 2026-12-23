@@ -5,6 +5,8 @@ import {
   archiveDays,
   canClaimInviter,
   effectiveStyle,
+  flyoverAccess,
+  inviteBarState,
   inviteFromUrl,
   inviteUrl,
   isArchiveDay,
@@ -78,7 +80,7 @@ describe('ladder', () => {
 describe('progressLine', () => {
   it('reads like the plan', () => {
     assert.equal(progressLine({ counted: 2, pending: 0, invitedBy: null }).headline, '2 of 3 friends hiked · next: Dusk and Night flyovers');
-    assert.equal(progressLine({ counted: 0, pending: 0, invitedBy: null }).headline, '0 of 1 friend hiked · next: Topo flyovers');
+    assert.equal(progressLine({ counted: 0, pending: 0, invitedBy: null }).headline, '0 of 1 friend hiked · next: 3D flyovers');
   });
   it('mentions friends who joined but have not hiked', () => {
     assert.match(progressLine({ counted: 0, pending: 1, invitedBy: null }).detail, /1 friend has joined and hasn’t hiked yet/);
@@ -90,8 +92,9 @@ describe('progressLine', () => {
 });
 
 describe('flyover styles', () => {
-  it('satellite is free; the rest follow the ladder', () => {
-    assert.equal(styleUnlocked('satellite', 0), true);
+  it('nothing flies before the first friend; the rest follow the ladder', () => {
+    assert.equal(styleUnlocked('satellite', 0), false);
+    assert.equal(styleUnlocked('satellite', 1), true);
     assert.equal(styleUnlocked('topo', 0), false);
     assert.equal(styleUnlocked('topo', 1), true);
     assert.equal(styleUnlocked('night', 2), false);
@@ -103,6 +106,14 @@ describe('flyover styles', () => {
     assert.equal(effectiveStyle('topo', 1), 'topo');
     assert.equal(effectiveStyle('mars', 9), 'satellite');
     assert.equal(effectiveStyle(undefined, 9), 'satellite');
+  });
+  it('opens at one friend, and only calls it locked when the count is real', () => {
+    assert.equal(flyoverAccess({ counted: 0, known: true, failed: false }), 'locked');
+    assert.equal(flyoverAccess({ counted: 1, known: true, failed: false }), 'open');
+    // A saved count still opens it when the latest check failed.
+    assert.equal(flyoverAccess({ counted: 1, known: true, failed: true }), 'open');
+    assert.equal(flyoverAccess({ counted: 0, known: false, failed: false }), 'checking');
+    assert.equal(flyoverAccess({ counted: 0, known: false, failed: true }), 'failed');
   });
   it('hints what unlocks a style', () => {
     assert.equal(unlockHint('topo'), '1 friend');
@@ -150,5 +161,27 @@ describe('Switchback archive', () => {
     assert.equal(isArchiveDay('2026-12-06', '2026-12-06'), false);
     assert.equal(isArchiveDay('2025-12-31', '2026-12-06'), false);
     assert.equal(isArchiveDay('nope', '2026-12-06'), false);
+  });
+});
+
+describe('invite bar', () => {
+  it('starts at the first reward', () => {
+    const s = inviteBarState({ counted: 0, pending: 0, invitedBy: null });
+    assert.deepEqual([s.segments, s.filled, s.pending, s.done], [1, 0, 0, false]);
+    assert.equal(s.title, 'Invite a friend, unlock 3D flyovers');
+    assert.equal(s.detail, '0 of 1 friend hiked');
+  });
+
+  it('counts toward the next reward and shows who joined but has not hiked', () => {
+    const s = inviteBarState({ counted: 1, pending: 4, invitedBy: null });
+    assert.deepEqual([s.segments, s.filled, s.pending], [3, 1, 2]);
+    assert.equal(s.title, '2 more for Dusk and Night flyovers');
+    assert.equal(s.detail, '1 of 3 hiked · 2 joined, not hiked yet');
+  });
+
+  it('fills up once everything is unlocked', () => {
+    const s = inviteBarState({ counted: 7, pending: 1, invitedBy: null });
+    assert.deepEqual([s.segments, s.filled, s.pending, s.done], [5, 5, 0, true]);
+    assert.equal(s.title, 'Every reward unlocked');
   });
 });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-import { pullRemote, uploadLocalOnce, type SyncResult } from '@/lib/remoteSync';
+import { onPosted, postHeldHikes, pullRemote, uploadLocalOnce, type SyncResult } from '@/lib/remoteSync';
+import { queryClient } from '@/lib/queryClient';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { useTrailCache } from '@/stores/trailCache';
 
@@ -27,7 +28,9 @@ export function useRemoteSync() {
           .then(() => pullRemote())
           .then((next) => {
             if (!cancelled) setResult(next);
-          });
+          })
+          .then(() => postHeldHikes())
+          .catch(() => undefined);
       });
     };
 
@@ -40,8 +43,12 @@ export function useRemoteSync() {
       }
     });
 
+    // A hike that just reached the feed shows on Home without a pull to refresh.
+    const unsubPosted = onPosted(() => void queryClient.invalidateQueries({ queryKey: ['feed'] }));
+
     return () => {
       cancelled = true;
+      unsubPosted();
       unsubHydrate();
       data.subscription.unsubscribe();
     };

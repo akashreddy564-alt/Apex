@@ -6,9 +6,10 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { FlyoverLocked } from '@/components/flyover/FlyoverLocked';
 import { FlyoverView } from '@/components/flyover/FlyoverView';
 import { haptics, PressScale } from '@/components/motion';
-import { useInviteProgress } from '@/hooks/useInviteProgress';
+import { useFlyoverAccess, useInviteProgress } from '@/hooks/useInviteProgress';
 import { flyoverHtml } from '@/lib/flyover/page';
 import { effectiveStyle, FLYOVER_STYLES, styleUnlocked, unlockHint, type FlyoverStyleId } from '@/lib/invites';
 import { cueLabels, flyoverPlan, trimEnds, type Cue, type FlyoverPlan } from '@/lib/flyover/plan';
@@ -36,7 +37,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 /**
- * Map looks for the replay. Topo, Dusk and Night are invite rewards; a locked
+ * Map looks for the replay. Dusk and Night are further invite rewards; a locked
  * one says what unlocks it and opens Add friends.
  */
 function StylePicker({ current, counted, onPick, onLocked }: {
@@ -55,7 +56,7 @@ function StylePicker({ current, counted, onPick, onLocked }: {
             key={option.id}
             accessibilityRole="radio"
             accessibilityState={{ selected: on, disabled: !open }}
-            accessibilityLabel={open ? option.label : `${option.label}, locked. Needs ${unlockHint(option.reward!)} to join and hike`}
+            accessibilityLabel={open ? option.label : `${option.label}, locked. Needs ${unlockHint(option.reward)} to join and hike`}
             onPress={() => {
               haptics.select();
               if (!open) onLocked();
@@ -78,7 +79,7 @@ function StylePicker({ current, counted, onPick, onLocked }: {
               </Text>
             </View>
             {open ? null : (
-              <Text style={{ color: BONE, opacity: 0.6, fontFamily: fonts.ui, fontSize: 10, marginTop: 1 }}>{unlockHint(option.reward!)}</Text>
+              <Text style={{ color: BONE, opacity: 0.6, fontFamily: fonts.ui, fontSize: 10, marginTop: 1 }}>{unlockHint(option.reward)}</Text>
             )}
           </Pressable>
         );
@@ -88,15 +89,25 @@ function StylePicker({ current, counted, onPick, onLocked }: {
 }
 
 /**
- * The route flyover. Plays after Finish on a recorded hike (then hands off to
- * ranking) and from the trail page later. "Share video" renders an MP4 of the
- * route with its first and last 300 m removed.
+ * Flyovers open once a friend you invited has hiked. Checked here, so every way
+ * in (after a hike, the trail page, a link) meets the same lock.
  */
 export default function FlyoverScreen() {
+  const { logId } = useLocalSearchParams<{ logId: string }>();
+  const { access, progress, retry } = useFlyoverAccess();
+  return access === 'open' ? <FlyoverPlayer /> : <FlyoverLocked logId={String(logId)} access={access} pending={progress.pending} onRetry={retry} />;
+}
+
+/**
+ * The route flyover. Opened from the share step after a hike, and from the
+ * trail page later. "Share video" renders an MP4 of the
+ * route with its first and last 300 m removed.
+ */
+function FlyoverPlayer() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
-  const { logId, rank } = useLocalSearchParams<{ logId: string; rank?: string }>();
+  const { logId } = useLocalSearchParams<{ logId: string }>();
   const log = useTrailCache((s) => s.logs.find((l) => l.id === String(logId)));
   const trail = useTrailCache((s) => (log ? s.getTrail(log.trail_id) : undefined));
 
@@ -148,9 +159,8 @@ export default function FlyoverScreen() {
 
   const leave = () => {
     if (clock.current !== null) cancelAnimationFrame(clock.current);
-    // `rank` came from Finish: the Log tab opens ranking when it's back in front.
     if (router.canGoBack()) router.back();
-    else router.replace(rank ? '/log' : '/');
+    else router.replace('/');
   };
 
   // Nothing to fly (no route, no token): go straight on.
@@ -266,7 +276,7 @@ export default function FlyoverScreen() {
               style={{ minHeight: 44, minWidth: 44, paddingHorizontal: 14, borderRadius: 22, backgroundColor: 'rgba(9,9,11,0.55)', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}
             >
               {done ? <X size={18} color={WHITE} strokeWidth={2} /> : null}
-              <Text style={{ color: WHITE, fontFamily: fonts.uiSemibold, fontSize: 14 }}>{done ? (rank ? 'Rank it' : 'Close') : 'Skip'}</Text>
+              <Text style={{ color: WHITE, fontFamily: fonts.uiSemibold, fontSize: 14 }}>{done ? 'Close' : 'Skip'}</Text>
             </Pressable>
           </View>
 
@@ -306,23 +316,13 @@ export default function FlyoverScreen() {
                   This phone couldn’t make the video. The flyover still plays here.
                 </Text>
               ) : null}
-              {rank ? (
-                <PressScale
-                  accessibilityRole="button"
-                  accessibilityLabel="Rank this hike"
-                  onPress={leave}
-                  style={{ backgroundColor: BONE, borderRadius: 14, alignItems: 'center', paddingVertical: 15 }}
-                >
-                  <Text style={{ color: INK, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Rank this hike</Text>
-                </PressScale>
-              ) : null}
               {sharePlan && phase !== 'failed' ? (
                 <PressScale
                   accessibilityRole="button"
                   accessibilityLabel="Share video"
                   onPress={startExport}
                   style={{
-                    backgroundColor: rank ? 'rgba(250,250,250,0.12)' : BONE,
+                    backgroundColor: BONE,
                     borderRadius: 14,
                     paddingVertical: 15,
                     flexDirection: 'row',
@@ -331,8 +331,8 @@ export default function FlyoverScreen() {
                     gap: 8,
                   }}
                 >
-                  <Share2 size={18} color={rank ? WHITE : INK} strokeWidth={2} />
-                  <Text style={{ color: rank ? WHITE : INK, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Share video</Text>
+                  <Share2 size={18} color={INK} strokeWidth={2} />
+                  <Text style={{ color: INK, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Share video</Text>
                 </PressScale>
               ) : null}
             </View>

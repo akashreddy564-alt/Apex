@@ -40,4 +40,21 @@ describe('people you may know', () => {
     const t = { ...s, id: 'u10' };
     assert.deepEqual(visibleSuggestions([s, t], new Set(['u9'])).map((x) => x.id), ['u10']);
   });
+  it('says why for each 054 reason', () => {
+    const base = mapSuggestion({ ...row, mutuals: 0, mutual_names: [] }) as Suggestion;
+    const as = (reason: string, reason_name: string | null = null) =>
+      suggestionReason(mapSuggestion({ ...row, mutuals: 0, mutual_names: [], reason, reason_name }) as Suggestion);
+    assert.equal(base.kind, null);
+    assert.equal(as('invite'), 'Invited you');
+    assert.equal(as('contact'), 'In your contacts');
+    assert.equal(as('follows_you'), 'Follows you');
+    assert.equal(as('group', 'Sunday Summits'), 'In Sunday Summits');
+    assert.equal(as('group'), 'In your group');
+    assert.equal(as('followers'), 'Your followers follow them');
+    assert.equal(as('popular'), 'Popular on Apex');
+    assert.equal(as('nonsense'), 'Suggested for you');
+    // A popular hiker your follows follow says so.
+    const pop = mapSuggestion({ ...row, reason: 'popular' }) as Suggestion;
+    assert.equal(suggestionReason(pop), 'Followed by Maya + 2 others');
+  });
 });

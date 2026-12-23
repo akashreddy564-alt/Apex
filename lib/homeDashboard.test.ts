@@ -37,6 +37,19 @@ test('weekCard sums this week and caps the percent at 100', () => {
   assert.equal(card.streakWeeks, 1);
 });
 
+test('weekCard splits the week by day, Monday first, in the goal metric', () => {
+  const logs = [log(day(23), 600, 3.0), log(day(25), 100, 1), log(day(25), 40, 0.5), log(day(18), 900, 5), log(day(24), null, 2)];
+  const card = weekCard(logs, noTrail, elevationGoal, NOW);
+  assert.deepEqual(card.days, [600, 0, 140, 0, 0, 0, 0]);
+  assert.equal(card.today, 2);
+  const miles = weekCard(logs, noTrail, { metric: 'distance', target: 16 }, NOW);
+  assert.deepEqual(miles.days, [3, 2, 1.5, 0, 0, 0, 0]);
+});
+
+test('weekCard on a Sunday puts today last', () => {
+  assert.equal(weekCard([], noTrail, elevationGoal, new Date(2026, 10, 29, 20)).today, 6);
+});
+
 test('weekCard rounds the percent', () => {
   const card = weekCard([log(day(24), 300, 2)], noTrail, elevationGoal, NOW);
   assert.equal(card.percent, 33);

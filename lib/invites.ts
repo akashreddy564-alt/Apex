@@ -29,15 +29,19 @@ export interface Reward {
   id: RewardId;
   /** Friends who've hiked, needed to unlock it. */
   friends: number;
-  /** "Topo flyovers": what it unlocks, as a noun. */
+  /** "3D flyovers": what it unlocks, as a noun. */
   name: string;
   /** One line on what you get. */
   detail: string;
 }
 
-/** The ladder, lowest first. Owner's choice (2026-12-06). */
+/**
+ * The ladder, lowest first. Owner's choice (2026-12-06). The first friend opens
+ * flyovers altogether, Satellite and Topo (2026-12-23); before that Satellite
+ * was free, so the flyover played whether or not anyone had joined.
+ */
 export const REWARDS: readonly Reward[] = [
-  { id: 'topo', friends: 1, name: 'Topo flyovers', detail: 'Fly your hike over a trail map.' },
+  { id: 'topo', friends: 1, name: '3D flyovers', detail: 'Fly your hikes in 3D, on satellite or a trail map.' },
   { id: 'dusk', friends: 3, name: 'Dusk and Night flyovers', detail: 'Golden hour and starlight over your route.' },
   { id: 'archive', friends: 5, name: 'Switchback archive', detail: 'Play any past day’s grid.' },
 ];
@@ -91,13 +95,56 @@ export function progressLine(p: InviteProgress): { headline: string; detail: str
   if (!next) {
     return {
       headline: `${p.counted} friends hiked · everything unlocked`,
-      detail: `Topo, Dusk and Night flyovers and the Switchback archive are yours.${waiting}`,
+      detail: `3D flyovers in every look and the Switchback archive are yours.${waiting}`,
     };
   }
   const friends = next.friends === 1 ? 'friend' : 'friends';
   return {
     headline: `${p.counted} of ${next.friends} ${friends} hiked · next: ${next.name}`,
     detail: `A friend counts when they join with your link and record their first hike.${waiting}`,
+  };
+}
+
+/**
+ * The invite bar on Social: one segment per friend the next reward needs,
+ * filled for friends who've hiked, half-lit for friends who joined and
+ * haven't hiked yet.
+ */
+export interface InviteBarState {
+  segments: number;
+  filled: number;
+  pending: number;
+  title: string;
+  detail: string;
+  done: boolean;
+}
+
+export function inviteBarState(p: InviteProgress): InviteBarState {
+  const next = nextReward(p.counted);
+  if (!next) {
+    const top = REWARDS[REWARDS.length - 1]!.friends;
+    return {
+      segments: top,
+      filled: top,
+      pending: 0,
+      title: 'Every reward unlocked',
+      detail: 'Keep inviting the people you hike with',
+      done: true,
+    };
+  }
+  const filled = Math.min(p.counted, next.friends);
+  const pending = Math.min(p.pending, next.friends - filled);
+  const left = next.friends - p.counted;
+  return {
+    segments: next.friends,
+    filled,
+    pending,
+    title: p.counted === 0 ? `Invite a friend, unlock ${next.name}` : `${left} more for ${next.name}`,
+    detail:
+      pending > 0
+        ? `${p.counted} of ${next.friends} hiked · ${pending} joined, not hiked yet`
+        : `${p.counted} of ${next.friends} ${next.friends === 1 ? 'friend' : 'friends'} hiked`,
+    done: false,
   };
 }
 
@@ -110,12 +157,12 @@ export type FlyoverStyleId = 'satellite' | 'topo' | 'dusk' | 'night';
 export interface FlyoverStyleOption {
   id: FlyoverStyleId;
   label: string;
-  /** The reward that unlocks it; null is free for everyone. */
-  reward: RewardId | null;
+  /** The reward that unlocks it. */
+  reward: RewardId;
 }
 
 export const FLYOVER_STYLES: readonly FlyoverStyleOption[] = [
-  { id: 'satellite', label: 'Satellite', reward: null },
+  { id: 'satellite', label: 'Satellite', reward: 'topo' },
   { id: 'topo', label: 'Topo', reward: 'topo' },
   { id: 'dusk', label: 'Dusk', reward: 'dusk' },
   { id: 'night', label: 'Night', reward: 'dusk' },
@@ -127,7 +174,19 @@ export function isFlyoverStyleId(value: unknown): value is FlyoverStyleId {
 
 export function styleUnlocked(id: FlyoverStyleId, counted: number): boolean {
   const option = FLYOVER_STYLES.find((s) => s.id === id);
-  return option != null && (option.reward == null || isUnlocked(option.reward, counted));
+  return option != null && isUnlocked(option.reward, counted);
+}
+
+/**
+ * Whether flyovers play for you. 'checking' and 'failed' aren't 'locked':
+ * someone who earned them is never told to invite a friend because of a slow
+ * or missing connection.
+ */
+export type FlyoverAccess = 'checking' | 'failed' | 'locked' | 'open';
+
+export function flyoverAccess(input: { counted: number; known: boolean; failed: boolean }): FlyoverAccess {
+  if (!input.known) return input.failed ? 'failed' : 'checking';
+  return isUnlocked('topo', input.counted) ? 'open' : 'locked';
 }
 
 /** "3 friends" under a locked style: how many friends need to have hiked. */
@@ -138,8 +197,9 @@ export function unlockHint(reward: RewardId): string {
 
 /**
  * The style to fly: your saved pick if you still have it unlocked, otherwise
- * satellite. Checked against the server's count each time, so a saved pick
- * alone never unlocks anything.
+ * satellite. Only asked once flyovers are open (`flyoverAccess`). Checked
+ * against the server's count each time, so a saved pick alone never unlocks
+ * anything.
  */
 export function effectiveStyle(saved: unknown, counted: number): FlyoverStyleId {
   return isFlyoverStyleId(saved) && styleUnlocked(saved, counted) ? saved : 'satellite';

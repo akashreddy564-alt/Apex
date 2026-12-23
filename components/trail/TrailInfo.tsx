@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
+
+import { useHikerStats } from '@/hooks/useHikerStats';
 import { Navigation, Sunset } from 'lucide-react-native';
 import { Linking, Platform, Text, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
-import { SHAPE_LABEL } from '@/components/trail/TrailHero';
 import { useColors } from '@/hooks/useColors';
 import { formatDistance, formatDuration, formatElevation } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
@@ -21,31 +22,6 @@ import {
 } from '@/lib/trailInfo';
 import { cardStyle, fonts, numericStyle } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
-
-interface HikerStats {
-  hikers: number;
-  distanceKm: number | null;
-  gainM: number | null;
-  seconds: number | null;
-}
-
-/** Other Apex hikers' typical numbers here; nothing until 5+ have hiked it (046). */
-function useHikerStats(trailId: string) {
-  return useQuery({
-    queryKey: ['trailHikerStats', trailId],
-    enabled: supabase !== null,
-    staleTime: 30 * 60_000,
-    queryFn: async (): Promise<HikerStats | null> => {
-      const { data, error } = await supabase!.rpc('trail_hiker_stats', { trail: trailId });
-      // Before 046 the function doesn't exist: the row just doesn't show.
-      if (error) return null;
-      const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | undefined;
-      if (!row) return null;
-      const num = (value: unknown) => (value == null ? null : Number.isFinite(Number(value)) ? Number(value) : null);
-      return { hikers: Number(row.hikers) || 0, distanceKm: num(row.distance_km), gainM: num(row.elevation_gain_m), seconds: num(row.duration_seconds) };
-    },
-  });
-}
 
 function useTrailForecast(url: string | null) {
   return useQuery({
@@ -67,12 +43,21 @@ function Label({ children }: { children: string }) {
 }
 
 /**
- * Trail info, AllTrails-style, from things that are true for every trail:
- * route type, directions to the trailhead, what Apex hikers typically did
- * here, daylight and the next three days of weather at the trailhead.
- * Catalog distance and climb stay out on purpose: they're often wrong.
+ * Planning the day: directions to the trailhead, what Apex hikers typically
+ * did here, daylight, the latest start and three days of weather there.
+ * `seconds` is the walking time for the whole hike, back included, for the
+ * latest start when hikers haven't recorded enough of their own.
  */
-export function TrailInfo({ trail }: { trail: Trail }) {
+export function TrailInfo({
+  trail,
+  seconds = null,
+  showTypical = true,
+}: {
+  trail: Trail;
+  seconds?: number | null;
+  /** False when the hikers' numbers already lead the page. */
+  showTypical?: boolean;
+}) {
   const c = useColors();
   const point = trailheadPoint(trail);
   const stats = useHikerStats(trail.id).data ?? null;
@@ -80,31 +65,31 @@ export function TrailInfo({ trail }: { trail: Trail }) {
   const days = forecast.data ?? [];
   const today = days[0] ?? null;
 
-  const typical = stats
+  const typical = stats && showTypical
     ? [
         stats.distanceKm != null ? formatDistance(stats.distanceKm) : null,
         stats.gainM != null ? formatElevation(stats.gainM) : null,
         stats.seconds != null ? formatDuration(stats.seconds) : null,
       ].filter((part): part is string => part !== null)
     : [];
-  const startBy = today ? latestStart(today, stats?.seconds ?? null) : null;
+  const needed = stats?.seconds ?? seconds;
+  const startBy = today ? latestStart(today, needed) : null;
   const daylight = today ? daylightLabel(today) : null;
 
-  if (!point && !trail.shape && typical.length === 0) return null;
+  if (!point && typical.length === 0) return null;
 
   return (
     <View style={[cardStyle(c), { marginTop: 12, gap: 14 }]} accessibilityLabel="Trail info">
-      <Label>TRAIL INFO</Label>
+      <Label>PLAN YOUR DAY</Label>
 
-      {trail.shape || point ? (
+      {point ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>Route</Text>
+            <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13 }}>Getting there</Text>
             <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16, marginTop: 2 }}>
-              {trail.shape ? SHAPE_LABEL[trail.shape] : 'Trailhead'}
+              Trailhead
             </Text>
           </View>
-          {point ? (
             <PressScale
               accessibilityRole="link"
               accessibilityLabel="Directions to the trailhead"
@@ -123,7 +108,6 @@ export function TrailInfo({ trail }: { trail: Trail }) {
               <Navigation size={15} strokeWidth={2} color={c.onAccent} />
               <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Directions</Text>
             </PressScale>
-          ) : null}
         </View>
       ) : null}
 
@@ -145,7 +129,11 @@ export function TrailInfo({ trail }: { trail: Trail }) {
             </Text>
             {startBy ? (
               <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, marginTop: 2 }}>
-                Start by {clockLabel(startBy)} to finish before dark at the usual pace
+                Start by {clockLabel(startBy)} to finish before dark, with no breaks
+              </Text>
+            ) : needed && daylight ? (
+              <Text style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 13, marginTop: 2 }}>
+                This hike takes longer than today’s daylight
               </Text>
             ) : null}
           </View>

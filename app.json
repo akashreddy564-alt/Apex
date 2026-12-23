@@ -2,7 +2,7 @@
   "expo": {
     "name": "Apex",
     "slug": "apex",
-    "version": "1.0.4",
+    "version": "1.0.5",
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -19,7 +19,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.apex.trails",
       "infoPlist": {
-        "ITSAppUsesNonExemptEncryption": false
+        "ITSAppUsesNonExemptEncryption": false,
+        "NSPhotoLibraryAddUsageDescription": "Apex saves your hike poster to your photos when you tap Save Image."
       },
       "privacyManifests": {
         "NSPrivacyAccessedAPITypes": [
@@ -68,7 +69,9 @@
         "android.permission.POST_NOTIFICATIONS"
       ],
       "blockedPermissions": [
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.WRITE_CONTACTS",
+        "android.permission.DETECT_SCREEN_CAPTURE"
       ]
     },
     "web": {
@@ -89,6 +92,12 @@
           "isIosBackgroundLocationEnabled": true,
           "isAndroidBackgroundLocationEnabled": false,
           "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Apex checks your contacts' emails and phone numbers to find friends already on Apex. They're scrambled on your phone first, and Apex doesn't keep your contacts."
         }
       ],
       [
@@ -127,9 +136,23 @@
               "ios": {
                 "supportedFamilies": [
                   "systemSmall",
+                  "systemMedium",
                   "accessoryCircular"
                 ],
                 "contentMarginsDisabled": false
+              }
+            },
+            {
+              "name": "Switchback",
+              "displayName": "Switchback",
+              "description": "Today's trail puzzle on a new landmark photo.",
+              "ios": {
+                "supportedFamilies": [
+                  "systemSmall",
+                  "systemMedium",
+                  "accessoryRectangular"
+                ],
+                "contentMarginsDisabled": true
               }
             }
           ]

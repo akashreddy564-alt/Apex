@@ -20,6 +20,16 @@ export interface MapPin {
 
 export type MapMessage = { type: 'open'; id: string } | { type: 'ready' } | { type: 'error'; reason: string };
 
+/** What the app sends an open map to swap its pins without reloading the page. */
+export function pinsMessage(pins: MapPin[], center: [number, number] | null): string {
+  return JSON.stringify({ type: 'pins', pins, center });
+}
+
+/** The same, as JavaScript for a React Native WebView to inject. */
+export function pinsScript(pins: MapPin[], center: [number, number] | null): string {
+  return `window.__apexSetPins && window.__apexSetPins(${scriptJson(pins)}, ${scriptJson(center)}); true;`;
+}
+
 /** Trails with a point, once each, best first as given. */
 export function mapPins(hits: TrailHit[]): MapPin[] {
   const seen = new Set<string>();
@@ -142,16 +152,56 @@ export function resultsMapHtml(
     if (el) el.addEventListener('click', function () { send({ type: 'open', id: pin.id }); });
   }
 
+  // Pins and the center dot can be swapped without reloading the page (setPins below).
+  var dotMarker = null;
+  function features(pins) {
+    return {
+      type: 'FeatureCollection',
+      features: pins.map(function (p, i) {
+        return { type: 'Feature', id: i, properties: { i: i, known: p.wellKnown }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } };
+      })
+    };
+  }
+  function placeDot(center) {
+    if (dotMarker) { dotMarker.remove(); dotMarker = null; }
+    if (!center) return;
+    var dot = document.createElement('div');
+    dot.style.cssText = 'width:14px;height:14px;border-radius:50%;background:' + K.center + ';border:3px solid #fff;box-shadow:0 0 0 2px ' + K.center + '55';
+    dotMarker = new mapboxgl.Marker({ element: dot }).setLngLat(center).addTo(map);
+  }
+  function frame(animate) {
+    var all = C.pins.map(function (p) { return [p.lon, p.lat]; });
+    if (C.center) all.push(C.center);
+    if (all.length > 1) {
+      var b = new mapboxgl.LngLatBounds(all[0], all[0]);
+      all.forEach(function (p) { b.extend(p); });
+      map.fitBounds(b, { padding: 36, maxZoom: 13, duration: animate ? 600 : 0 });
+    } else if (all.length === 1) {
+      map.easeTo({ center: all[0], zoom: 11, duration: animate ? 600 : 0 });
+    }
+  }
+  var loaded = false;
+  var waiting = null;
+  function setPins(pins, center) {
+    C.pins = pins;
+    C.center = center;
+    if (!loaded) { waiting = true; return; }
+    if (popup) { popup.remove(); popup = null; }
+    map.getSource('pins').setData(features(pins));
+    placeDot(center);
+    frame(true);
+  }
+  // From the app: React Native injects a call, the web iframe posts a message.
+  window.__apexSetPins = setPins;
+  window.addEventListener('message', function (e) {
+    try {
+      var msg = typeof e.data === 'string' ? JSON.parse(e.data) : e.data;
+      if (msg && msg.type === 'pins' && Array.isArray(msg.pins)) setPins(msg.pins, msg.center || null);
+    } catch (err) { /* not ours */ }
+  });
+
   map.on('load', function () {
-    map.addSource('pins', {
-      type: 'geojson',
-      data: {
-        type: 'FeatureCollection',
-        features: C.pins.map(function (p, i) {
-          return { type: 'Feature', id: i, properties: { i: i, known: p.wellKnown }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } };
-        })
-      }
-    });
+    map.addSource('pins', { type: 'geojson', data: features(C.pins) });
     map.addLayer({
       id: 'pins', type: 'circle', source: 'pins',
       paint: {
@@ -161,11 +211,7 @@ export function resultsMapHtml(
         'circle-stroke-color': '#ffffff'
       }
     });
-    if (C.center) {
-      var dot = document.createElement('div');
-      dot.style.cssText = 'width:14px;height:14px;border-radius:50%;background:' + K.center + ';border:3px solid #fff;box-shadow:0 0 0 2px ' + K.center + '55';
-      new mapboxgl.Marker({ element: dot }).setLngLat(C.center).addTo(map);
-    }
+    placeDot(C.center);
     // The dots are small, so a tap anywhere near one counts: a 44 pt box.
     map.on('click', function (e) {
       var p = e.point;
@@ -180,13 +226,9 @@ export function resultsMapHtml(
     map.on('mouseenter', 'pins', function () { map.getCanvas().style.cursor = 'pointer'; });
     map.on('mouseleave', 'pins', function () { map.getCanvas().style.cursor = ''; });
 
-    var all = C.pins.map(function (p) { return [p.lon, p.lat]; });
-    if (C.center) all.push(C.center);
-    if (all.length > 1) {
-      var b = new mapboxgl.LngLatBounds(all[0], all[0]);
-      all.forEach(function (p) { b.extend(p); });
-      map.fitBounds(b, { padding: 36, maxZoom: 13, duration: 0 });
-    }
+    loaded = true;
+    if (waiting) map.getSource('pins').setData(features(C.pins));
+    frame(false);
     send({ type: 'ready' });
   });
 })();

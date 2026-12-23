@@ -37,8 +37,10 @@ import { usePrefetchFeed } from '@/hooks/useFeed';
 import { useNudges } from '@/hooks/useNudges';
 import { useRemoteSync } from '@/hooks/useRemoteSync';
 import { hydrateHike } from '@/lib/activeHike';
+import { sendWaitingSteps } from '@/lib/firstHike';
 import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
+import { startSwitchbackWidgetSync } from '@/lib/switchbackWidgetSync';
 import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
 import { useUpdateRequired } from '@/hooks/useUpdateRequired';
@@ -110,6 +112,10 @@ export default function RootLayout() {
     applyNativeScheme(appearance, Appearance);
   }, [appearance]);
 
+  useEffect(() => {
+    void sendWaitingSteps();
+  }, []);
+
   const [hikeReady] = useState(() => hydrateHike());
   const opening = useOpeningPlace(hikeReady);
   const [photoShown, setPhotoShown] = useState(false);
@@ -146,6 +152,7 @@ export default function RootLayout() {
 
   // The Week ring home-screen widget follows hikes and the goal.
   useEffect(() => startWeekWidgetSync(), []);
+  useEffect(() => startSwitchbackWidgetSync(), []);
 
   // The splash stays up while a new update is checked for and applied (lib/launchUpdate).
   const [updateSettled, setUpdateSettled] = useState(false);

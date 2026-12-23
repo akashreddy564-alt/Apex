@@ -1,3 +1,4 @@
+import { Search } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
@@ -57,7 +58,7 @@ function Choice({ person, selected, onPress }: { person: PersonSummary; selected
 /**
  * "Who invited you?": right after a new account picks its username, or from
  * Add friends in the first 14 days. Optional. Filled in from an invite link
- * opened before sign-up, otherwise a username search. Naming someone gives
+ * opened before sign-up, otherwise a name or username search. Naming someone gives
  * you the Trail buddy badge and your first recorded hike counts toward their
  * rewards. With their link's token you're friends at once; without it they
  * get a friend request, so nobody is friended without saying so (039).
@@ -131,7 +132,7 @@ export default function InvitedByScreen() {
           Who invited you?
         </Text>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, marginTop: 8, lineHeight: 21 }}>
-          You get a Trail buddy badge, and your first recorded hike helps them unlock new flyovers. From their link
+          You get a Trail buddy badge, and your first recorded hike helps them unlock 3D flyovers. From their link
           you’re friends straight away; otherwise they get a friend request.
         </Text>
 
@@ -149,21 +150,21 @@ export default function InvitedByScreen() {
             ) : null}
 
             <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13, marginTop: 22 }}>
-              {linkedPerson ? 'Someone else?' : 'Find them by username'}
+              {linkedPerson ? 'Someone else?' : 'Find them by name'}
             </Text>
             <View className="mt-2 flex-row items-center rounded-xl border border-raised bg-surface px-3">
-              <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 16 }}>@</Text>
+              <Search size={17} strokeWidth={2} color={c.fgFaint} />
               <TextInput
                 value={query}
                 maxLength={40}
                 onChangeText={setQuery}
                 autoCapitalize="none"
                 autoCorrect={false}
-                placeholder="Their username"
+                placeholder="Their name or username"
                 placeholderTextColor={c.fgFaint}
-                accessibilityLabel="Search by username"
+                accessibilityLabel="Search by name or username"
                 returnKeyType="search"
-                className="flex-1 py-3 pl-1 text-fg"
+                className="flex-1 py-3 pl-2 text-fg"
                 style={{ fontFamily: fonts.ui, fontSize: 16 }}
               />
             </View>
@@ -176,7 +177,7 @@ export default function InvitedByScreen() {
               ))}
             </View>
             {typed && !searching && results.length === 0 && !searchError ? (
-              <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 10 }}>No one with that username.</Text>
+              <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, marginTop: 10 }}>No one by that name.</Text>
             ) : null}
           </>
         )}

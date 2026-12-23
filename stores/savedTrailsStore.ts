@@ -7,6 +7,8 @@ export interface SavedTrail {
   name: string;
   region: string;
   savedAt: string;
+  /** Saved during setup. Shown on Home, but never the subject of a reminder: they were only looking. */
+  from?: 'setup';
 }
 
 interface SavedTrailsState {
@@ -15,8 +17,8 @@ interface SavedTrailsState {
 }
 
 /**
- * Trails you want to hike, saved from friends' posts. Kept on this phone for
- * now; plan 4's weekend pick reads it.
+ * Trails you want to hike, saved from friends' posts or during setup. Kept on
+ * this phone for now; Home and the weekend pick read it.
  */
 export const useSavedTrails = create<SavedTrailsState>()(
   persist(

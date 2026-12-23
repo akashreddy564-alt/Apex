@@ -37,7 +37,7 @@ const texts = (tree: ReactTestRenderer) =>
     .map((n) => [n.props.children].flat().join(''))
     .join(' | ');
 
-it('shows route, hikers, daylight and weather, never the catalog numbers', () => {
+it('shows directions, hikers, daylight and weather, never the catalog numbers', () => {
   mockStats = { hikers: 5, distanceKm: 8.7, gainM: 480, seconds: 4 * 3600 };
   mockDays = [
     { date: '2026-12-11', highF: 48, lowF: 30, precipPct: 10, code: 1, sunrise: '07:38', sunset: '17:10' },
@@ -48,7 +48,6 @@ it('shows route, hikers, daylight and weather, never the catalog numbers', () =>
     tree = create(<TrailInfo trail={trail} />);
   });
   const all = texts(tree);
-  expect(all).toContain('Out and back');
   expect(all).toContain('Directions');
   expect(all).toContain('5.4 mi');
   expect(all).toContain('From 5 hikers');
@@ -66,5 +65,19 @@ it('hides the hikers row until there are numbers', () => {
     tree = create(<TrailInfo trail={trail} />);
   });
   expect(texts(tree)).not.toContain('Apex hikers');
-  expect(texts(tree)).toContain('Out and back');
+  expect(texts(tree)).toContain('Directions');
+});
+
+it('works out the latest start from the walking time, or says the hike won’t fit', () => {
+  mockStats = null;
+  mockDays = [{ date: '2026-12-11', highF: 48, lowF: 30, precipPct: 10, code: 1, sunrise: '07:38', sunset: '17:10' }];
+  const show = (seconds: number) => {
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = create(<TrailInfo trail={trail} seconds={seconds} />);
+    });
+    return texts(tree);
+  };
+  expect(show(4 * 3600)).toContain('Start by 1:00 pm');
+  expect(show(12 * 3600)).toContain('longer than today’s daylight');
 });

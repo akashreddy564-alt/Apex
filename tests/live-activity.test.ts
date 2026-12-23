@@ -5,7 +5,7 @@ let mockHasNative = true;
 jest.mock('expo', () => ({ requireOptionalNativeModule: () => (mockHasNative ? {} : null) }));
 
 const mockActivity = { update: jest.fn(async () => undefined), end: jest.fn(async () => undefined) };
-const mockFactory = { start: jest.fn(() => mockActivity), getInstances: jest.fn((): unknown[] => []) };
+const mockFactory = { start: jest.fn((..._args: unknown[]) => mockActivity), getInstances: jest.fn((): unknown[] => []) };
 jest.mock('@/widgets/HikeActivity', () => ({ __esModule: true, default: mockFactory }));
 
 let mockListener: ((hike: unknown) => void) | null = null;
@@ -52,6 +52,8 @@ describe('hike live activity', () => {
       expect.objectContaining({ trail: 'Raven Cliff Falls', miles: '1.00', climbFt: '328', paused: false }),
       'apex://log',
     );
+    // ActivityKit can't encode null: trail facts unknown here, so those fields are left out.
+    expect(Object.values(mockFactory.start.mock.calls[0]![0] as object)).not.toContain(null);
     mockListener!(hike({ distanceM: 1700 }));
     await flush();
     expect(mockActivity.update).not.toHaveBeenCalled();
@@ -79,5 +81,25 @@ describe('hike live activity', () => {
     mockListener!(hike());
     await flush();
     expect(mockFactory.start).not.toHaveBeenCalled();
+  });
+
+  it('shows climb left only from your own last hike here, never the catalog’s guess', async () => {
+    const { startLiveActivitySync } = load();
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { useTrailCache } = require('@/stores/trailCache');
+    await flush();
+    useTrailCache.setState({ trails: [{ id: 't1', name: 'Raven Cliff Falls', distance_km: 8.7, elevation_gain_m: 900 }], logs: [] });
+    startLiveActivitySync(Promise.resolve(null));
+    await flush();
+    mockListener!(hike());
+    await flush();
+    expect(mockFactory.start.mock.calls[0]![0]).not.toHaveProperty('climbLeftFt');
+
+    mockListener!(null);
+    await flush();
+    useTrailCache.setState({ logs: [{ id: 'l', trail_id: 't1', created_at: '2026-01-01T00:00:00Z', distance_km: 8.7, elevation_gain_m: 300 }] });
+    mockListener!(hike());
+    await flush();
+    expect(mockFactory.start.mock.calls[1]![0]).toHaveProperty('climbLeftFt', '656');
   });
 });
