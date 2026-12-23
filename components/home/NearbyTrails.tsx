@@ -18,6 +18,8 @@ import { say } from '@/lib/say';
 import { mapCoverUrl } from '@/lib/trailCover';
 import { awayLabel } from '@/lib/trailSearchRules';
 import type { YourTrailStats } from '@/lib/yourTrailStats';
+import { RatingTag } from '@/components/trail/RatingTag';
+import { trailNumbers } from '@/lib/trailPlan';
 import { withAlpha } from '@/theme/color';
 import { fonts } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
@@ -95,15 +97,17 @@ interface TrailCardProps {
   onOpen: (id: string) => void;
 }
 
-/** Name, then town and distance away, or the hiker's own distance. Catalog lengths are often wrong, so they never show. */
+/** The rating on the map, then name, town and distance away; once hiked, the length instead, from the same source as the rating. */
 function TrailCard({ card: { trail, awayM }, yours, opening, failed, onOpen }: TrailCardProps) {
   const c = useColors();
   const { fontScale } = useWindowDimensions();
-  const hiked = yours?.distanceKm != null ? formatOptionalDistance(yours.distanceKm) : null;
+  const numbers = trailNumbers(trail, yours);
+  const hiked = yours && numbers?.distanceKm != null ? formatOptionalDistance(numbers.distanceKm) : null;
   const away = hiked ? null : awayLabel(awayM);
   // With nothing after it, the town keeps its state.
   const place = hiked || away ? trail.region.split(',')[0] : trail.region;
-  const label = [trail.name, trail.region, hiked && `you hiked ${hiked}`, away].filter(Boolean).join(', ');
+  const rating = numbers?.rating ?? null;
+  const label = [trail.name, trail.region, rating?.label.toLowerCase(), hiked && (numbers?.own ? `you hiked ${hiked}` : `${hiked}, you’ve hiked it`), away].filter(Boolean).join(', ');
   return (
     <Pressable
       accessibilityRole="button"
@@ -114,6 +118,11 @@ function TrailCard({ card: { trail, awayM }, yours, opening, failed, onOpen }: T
     >
       <View style={{ flex: 1, width: CARD_W, borderRadius: 16, borderWidth: 1, borderColor: withAlpha(c.climb, 0.25), backgroundColor: c.surface, overflow: 'hidden' }}>
         <MapPicture trail={trail} />
+        {rating ? (
+          <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 6, maxWidth: CARD_W - 12 }}>
+            <RatingTag rating={rating} onPhoto small />
+          </View>
+        ) : null}
         {opening ? (
           <View style={{ position: 'absolute', top: 8, right: 8, padding: 4, borderRadius: 999, backgroundColor: c.surface }}>
             <ContourLoader size="sm" color={c.fgMuted} />

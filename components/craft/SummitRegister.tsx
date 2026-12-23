@@ -14,6 +14,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { upperText, upperTransform } from '@/components/motion/Eyebrow';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { formatDistance, formatDuration, formatElevation } from '@/lib/format';
+import { difficultyRating } from '@/lib/trailDifficulty';
 import type { RegisterRank, RegisterReasons } from '@/lib/logRegister';
 import { useColors, useResolvedAppearance } from '@/hooks/useColors';
 import { useSettings } from '@/stores/settingsStore';
@@ -207,6 +208,7 @@ export function SummitRegister({
   // The hike's own numbers; a catalog figure is a guess, so it's never borrowed.
   const distanceKm = log?.distance_km ?? null;
   const gainM = log?.elevation_gain_m ?? null;
+  const rating = difficultyRating(distanceKm, gainM);
   const date = log && !log.date_unknown ? stampDate(log.created_at) : null;
   const trace = trail ? tracePath(trail.elevation_profile) : null;
   const peak = trail?.peak_elevation_m ?? null;
@@ -292,6 +294,7 @@ export function SummitRegister({
       {gainM != null ? (
         <RegisterLine label="Climbed" value={formatElevation(gainM).toUpperCase()} why={reasons.climb} />
       ) : null}
+      {rating ? <RegisterLine label="Difficulty" value={rating.label.toUpperCase()} /> : null}
       {log.duration_seconds > 0 ? (
         <RegisterLine label="Moving time" value={formatDuration(log.duration_seconds).toUpperCase()} why={reasons.time} />
       ) : null}

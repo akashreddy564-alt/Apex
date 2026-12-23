@@ -6,6 +6,8 @@ import { useColors } from '@/hooks/useColors';
 import { fonts } from '@/theme/tokens';
 import { formatOptionalDistance, formatOptionalElevation } from '@/lib/format';
 import { useYourTrailStats } from '@/hooks/useYourTrailStats';
+import { RatingTag } from '@/components/trail/RatingTag';
+import { trailNumbers } from '@/lib/trailPlan';
 import type { Trail } from '@/types/trail';
 
 interface TrailCardProps {
@@ -25,6 +27,7 @@ interface TrailCardProps {
 export function TrailCard({ trail, rank, rankColor, score, trailing, reason, onPress }: TrailCardProps) {
   const c = useColors();
   const yours = useYourTrailStats(trail.id);
+  const numbers = trailNumbers(trail, yours);
   return (
     <Pressable
       onPress={onPress}
@@ -42,15 +45,20 @@ export function TrailCard({ trail, rank, rankColor, score, trailing, reason, onP
         <Text className="text-[15px] font-medium text-fg">{trail.name}</Text>
         <Text className="font-mono text-[11px] text-fg-faint">
           {trail.region} ·{' '}
-          {yours ? (
+          {numbers ? (
             <>
-              <Text style={{ color: c.distance }}>{formatOptionalDistance(yours.distanceKm)}</Text> ·{' '}
-              <Text style={{ color: c.climb }}>↑{formatOptionalElevation(yours.elevationGainM)}</Text>
+              <Text style={{ color: c.distance }}>{formatOptionalDistance(numbers.distanceKm)}</Text> ·{' '}
+              <Text style={{ color: c.climb }}>↑{formatOptionalElevation(numbers.gainM)}</Text>
             </>
           ) : (
             'Not hiked yet'
           )}
         </Text>
+        {numbers?.rating ? (
+          <View style={{ marginTop: 3 }}>
+            <RatingTag rating={numbers.rating} />
+          </View>
+        ) : null}
         {reason ? (
           <Text numberOfLines={1} style={{ marginTop: 4, fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fg2 }}>
             {reason}

@@ -16,6 +16,7 @@ import { useMyRank } from '@/hooks/useMyListOrder';
 import { placementLine } from '@/lib/listPlace';
 import { batchLine, comparisonTag, hikeDayLabel, postVerb, type FeedPost, type MyRankedTrail } from '@/lib/postRules';
 import { postReasons } from '@/lib/reasons';
+import { difficultyRating } from '@/lib/trailDifficulty';
 import { useSavedTrails } from '@/stores/savedTrailsStore';
 import { PostDetails } from '@/components/feed/PostDetails';
 import { ensureTrail } from '@/lib/catalogRemote';
@@ -98,6 +99,8 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
     post.distanceKm != null ? formatDistance(post.distanceKm) : null,
     post.elevationGainM != null ? formatElevation(post.elevationGainM) : null,
     post.durationSeconds != null ? formatCompactDuration(post.durationSeconds) : null,
+    // This hike's own rating, never the trail's: no climb recorded, no rating.
+    difficultyRating(post.distanceKm, post.elevationGainM)?.label ?? null,
   ]).filter((stat): stat is string => stat !== null);
   const reasons = useMemo(() => {
     if (!feed) return [];

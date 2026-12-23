@@ -178,7 +178,7 @@ describe('nothing typed', () => {
     for (const label of ['Waterfalls near me', 'Summits near me', 'Easier hikes near me']) expect(button(label)).toBeDefined();
     expect(CATALOG_TRAILS).toHaveLength(23);
     expect(all()).toContain('23 popular trails');
-    expect(button(`${CATALOG_TRAILS[0].name}, ${CATALOG_TRAILS[0].region}`)).toBeDefined();
+    expect(button(`${CATALOG_TRAILS[0].name}, ${CATALOG_TRAILS[0].region}, moderately strenuous`)).toBeDefined();
     expect(mockRequest).not.toHaveBeenCalled();
     expect(all()).toContain('Trail data © OpenStreetMap contributors');
   });
@@ -521,7 +521,7 @@ describe('opening a trail', () => {
 
   it('a double tap opens one page, and coming back allows the next', async () => {
     await open();
-    const label = `${CATALOG_TRAILS[0].name}, ${CATALOG_TRAILS[0].region}`;
+    const label = `${CATALOG_TRAILS[0].name}, ${CATALOG_TRAILS[0].region}, moderately strenuous`;
     await twice(label);
     expect(mockPush).toHaveBeenCalledTimes(1);
     await act(async () => mockFocus());

@@ -1,7 +1,6 @@
 /**
- * A trail's numbers as you hiked it. Catalog distances and climbs are guesses
- * for most trails (a park's "trail" is a network of paths), so every screen
- * shows your own most recent hike instead, and "Not hiked yet" before that.
+ * A trail's numbers as you hiked it, from your most recent hike there. The
+ * trail's own numbers, and when they can be trusted, are in lib/trailPlan.
  * Pure, so it runs under node tests.
  */
 

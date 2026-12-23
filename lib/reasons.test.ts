@@ -21,7 +21,7 @@ describe('difficultyReasons', () => {
     assert.deepEqual(difficultyReasons(ANGELS), [
       { value: '1,942 ft', text: 'of climbing, nearly all of it in the first 2.8 mi' },
       { value: '349', text: 'feet of climb per mile on average' },
-      { value: '5,791 ft', text: 'at the summit, about 1,510 ft above the trailhead' },
+      { value: '5,791 ft', text: 'at the highest point, about 1,510 ft above the lowest' },
     ]);
   });
 
@@ -59,7 +59,7 @@ describe('difficultyReasons', () => {
     const noProfile = difficultyReasons({ ...ANGELS, elevation_profile: [] });
     assert.deepEqual(noProfile.map((r) => r.value), ['1,942 ft', '349', '5,791 ft']);
     assert.equal(noProfile[0].text, 'of climbing');
-    assert.equal(noProfile[2].text, 'at the summit');
+    assert.equal(noProfile[2].text, 'at the highest point');
     const noPeak = difficultyReasons({ ...ANGELS, peak_elevation_m: null });
     assert.deepEqual(noPeak.map((r) => r.value), ['1,942 ft', '349']);
   });

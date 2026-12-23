@@ -111,9 +111,12 @@ export async function pickNearby(here: Point, earlier: NearbyPicks[]): Promise<N
   }
 
   const popular = await by(start + ALL_MS, popularNear(here[0], here[1]));
+  // These rows leave out what a rating needs, so take the whole trails when they come in time.
+  if (popular?.length) await by(start + ALL_MS, fetchCatalogTrails(popular.map(({ trail }) => trail.id)));
+  const { getTrail } = useTrailCache.getState();
   const rest = { from: here, searched: null, complete: noTrails && popular !== null };
   const near = popular?.length
-    ? popular.map(({ trail }) => measured(trail, here))
+    ? popular.map(({ trail }) => measured(getTrail(trail.id) ?? trail, here))
     : CATALOG_TRAILS.map((trail) => measured(trail, here))
         .filter(({ awayM }) => awayM !== null && awayM <= MAX_RADIUS_M)
         .sort((a, b) => a.awayM! - b.awayM!);
