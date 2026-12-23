@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <LegalPage
       intro="Apex records your hikes so you can rank them and share them with friends. This page says what we keep, who can see it, and how to take it back."
       title="Privacy Policy"
-      updated="December 22, 2026"
+      updated="December 23, 2026"
     >
       <Section title="What Apex keeps">
         <ul>
