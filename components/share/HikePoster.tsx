@@ -113,6 +113,10 @@ interface HikePosterProps {
   score?: PosterScore | null;
   /** Your own photo behind it all, instead of the drawn sky. */
   photo?: string | null;
+  /** The photo is drawn on the poster (true), or it couldn't be loaded (false). */
+  onPhoto?: (drawn: boolean) => void;
+  /** A new number loads the photo again after it failed. */
+  photoAttempt?: number;
 }
 
 /**
@@ -124,7 +128,7 @@ interface HikePosterProps {
  * them, so the shared picture fills a story to the edge.
  */
 export const HikePoster = forwardRef<View, HikePosterProps>(
-  function HikePoster({ facts, heights, width, play = true, score = null, photo = null }, ref) {
+  function HikePoster({ facts, heights, width, play = true, score = null, photo = null, onPhoto, photoAttempt = 0 }, ref) {
     const s = width / POSTER_W;
     const height = POSTER_H * s;
     const reduce = useReducedMotion();
@@ -163,7 +167,7 @@ export const HikePoster = forwardRef<View, HikePosterProps>(
         collapsable={false}
         style={{ width, height, overflow: 'hidden', backgroundColor: NIGHT }}
       >
-        {photo ? <Image source={{ uri: photo }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} /> : null}
+        {photo ? <Image key={photoAttempt} source={{ uri: photo }} contentFit="cover" style={StyleSheet.absoluteFill} accessible={false} onDisplay={() => onPhoto?.(true)} onError={() => onPhoto?.(false)} /> : null}
         <Svg width={width} height={height} viewBox={`0 0 ${POSTER_W} ${POSTER_H}`} style={{ position: 'absolute' }}>
           <Defs>
             <LinearGradient id="sky" x1="0" y1="0" x2="0" y2="1">

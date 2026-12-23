@@ -28,6 +28,8 @@ import {
 import { BUCKET_BANDS, BUCKETS, DEFAULT_HIKE_TYPE, type Bucket } from '@/lib/ranking';
 import { yourTrailStats } from '@/lib/yourTrailStats';
 import { resolveRoute } from '@/lib/routeSource';
+import { savedDifficulty } from '@/lib/difficulty';
+import { pushLog, pushRankings } from '@/lib/remoteSync';
 import { maybeAskForReview } from '@/lib/reviewPrompt';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
@@ -44,6 +46,8 @@ interface PairwiseModalProps {
   details?: boolean;
   /** The ranking is saved. Runs before the poster shows, so the post never waits on it. */
   onRanked?: () => void;
+  /** "Hide from feed" was turned off in Details. */
+  onUnhide?: (logId: string) => void;
   /** Leaves for the 3D flyover of this hike. */
   onFlyover?: (logId: string) => void;
   /** Set while a past-hike batch is being ranked. Next hike saves and continues. */
@@ -167,7 +171,7 @@ function PhotoHero({ stored }: { stored: string }) {
  * Everything after a hike, in one sheet: Details, Rank, Share. One Modal for
  * all of it, because iOS can drop touches when sheets close and open back to back.
  */
-export function PairwiseModal({ visible, comparison, onClose, logId = null, details = false, onRanked, onFlyover, batch = null }: PairwiseModalProps) {
+export function PairwiseModal({ visible, comparison, onClose, logId = null, details = false, onRanked, onUnhide, onFlyover, batch = null }: PairwiseModalProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -195,9 +199,40 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
     reset,
   } = comparison;
 
-  const discard = () => {
+  // Your difficulty rating, picked in Details or above the buckets and saved with the ranking.
+  // `set` is false until there's something to save: then the old rating is left as it is.
+  const [rating, setRating] = useState<{ value: number | null; set: boolean }>({ value: null, set: false });
+  const difficulty = rating.value;
+  const setDifficulty = (value: number | null) => setRating({ value, set: true });
+  useEffect(() => {
+    // Cleared once ranking ends too, so it can't carry over to the next hike.
+    const ranked = trailId ? useRankingStore.getState().getRanking(trailId, DEFAULT_HIKE_TYPE) : undefined;
+    const kept = trailId && logId && !ranked ? savedDifficulty(useTrailCache.getState().logs.find((l) => l.id === logId)?.difficulty) : null;
+    setRating({ value: ranked?.difficulty ?? kept, set: kept != null });
+  }, [trailId, logId]);
+
+  /** Closed before the ranking was saved: how hard it was still counts. `syncHike` off when the hike is about to sync anyway. */
+  const keepDifficulty = (syncHike = true) => {
+    if (!rating.set || !trailId) return;
+    const row = useRankingStore.getState().setDifficulty(trailId, difficulty);
+    if (row) {
+      void pushRankings([row]);
+      return;
+    }
+    // Not ranked yet: it waits on the hike, and is there when it's ranked.
+    if (!logId) return;
+    useTrailCache.getState().updateLog(logId, { difficulty: difficulty == null ? null : String(difficulty) });
+    const log = useTrailCache.getState().logs.find((l) => l.id === logId);
+    if (log && syncHike) void pushLog(log);
+  };
+
+  const leave = () => {
     reset();
     onClose();
+  };
+  const discard = () => {
+    keepDifficulty();
+    leave();
   };
 
   // The loader should only flash between phases. If it lingers (no round can be built),
@@ -212,17 +247,10 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
     return () => clearTimeout(timer);
   }, [loading]);
 
-  // Your difficulty rating, picked above the buckets and saved with the ranking.
-  const [difficulty, setDifficulty] = useState<number | null>(null);
-  useEffect(() => {
-    // Cleared once ranking ends too, so it can't carry over to the next hike.
-    setDifficulty(trailId ? (useRankingStore.getState().getRanking(trailId, DEFAULT_HIKE_TYPE)?.difficulty ?? null) : null);
-  }, [trailId]);
-
   const finish = (advance: boolean) => {
     // The difficulty travels in the ranking's own save (no second request to race it).
     const arrived = trailId;
-    place(difficulty);
+    place(rating.set ? difficulty : undefined);
     if (arrived) markRankArrival(arrived);
     const more = Boolean(batch && batch.index < batch.total - 1);
     const ranked = preview?.count ?? 0;
@@ -255,7 +283,7 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
   // Leaving the result screen keeps the ranking; anywhere earlier, nothing is saved.
   const close =
     step === 'share' ? leaveShare
-    : step === 'details' ? () => { detailsStep.current?.save(); discard(); }
+    : step === 'details' ? () => { keepDifficulty(false); detailsStep.current?.save(); leave(); }
     : phase === 'preview' && preview ? () => finish(false)
     : discard;
   const heroPhoto = useTrailCache((s) => (trailId ? photoOf(s.logs, trailId, logId) : null));
@@ -279,7 +307,7 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
         ) : step === 'details' && logId ? (
           <>
             <FlowHeader steps={steps} step="details" onClose={close} />
-            <HikeDetailsStep ref={detailsStep} logId={logId} difficulty={difficulty} onDifficulty={setDifficulty} onNext={() => setStep('rank')} />
+            <HikeDetailsStep ref={detailsStep} logId={logId} difficulty={difficulty} onDifficulty={setDifficulty} onNext={() => setStep('rank')} onUnhide={onUnhide} />
           </>
         ) : phase === 'preview' && preview ? (
           <View style={{ flex: 1, paddingHorizontal: 16, paddingBottom: insets.bottom + 16 }}>

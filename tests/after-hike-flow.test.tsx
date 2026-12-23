@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
-import { Text, TextInput } from 'react-native';
+import { Switch, Text, TextInput } from 'react-native';
 
 import { PairwiseModal } from '@/components/ranking/PairwiseModal';
 import { useTrailComparison, type UseTrailComparisonResult } from '@/hooks/useTrailComparison';
@@ -27,12 +27,13 @@ const client = new QueryClient();
 let comparison!: UseTrailComparisonResult;
 const onClose = jest.fn();
 const onRanked = jest.fn();
+const onUnhide = jest.fn();
 
 function Harness({ visible, details }: { visible: boolean; details: boolean }) {
   comparison = useTrailComparison();
   return (
     <QueryClientProvider client={client}>
-      <PairwiseModal visible={visible} comparison={comparison} onClose={onClose} onRanked={onRanked} logId="log-1" details={details} />
+      <PairwiseModal visible={visible} comparison={comparison} onClose={onClose} onRanked={onRanked} onUnhide={onUnhide} logId="log-1" details={details} />
     </QueryClientProvider>
   );
 }
@@ -54,6 +55,8 @@ beforeEach(() => {
   jest.useFakeTimers();
   onClose.mockClear();
   onRanked.mockClear();
+  onUnhide.mockClear();
+  mockUploads.length = 0;
   const trail = useTrailCache.getState().trails[0]!;
   useRankingStore.getState().setRankings([]);
   useTrailCache.setState({
@@ -109,5 +112,95 @@ it('keeps photos that finish uploading after you moved on to ranking', async () 
   await act(async () => mockUploads.shift()!('one.jpg'));
   await act(async () => mockUploads.shift()!('two.jpg'));
   expect(log().photos).toEqual(['one.jpg', 'two.jpg']);
+  act(() => tree.unmount());
+});
+
+it('keeps photos when you go back to Details while they upload, then on again', async () => {
+  const tree = open();
+  await act(async () => button(tree, 'Add photos').props.onPress());
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  act(() => button(tree, 'Back').props.onPress());
+  await act(async () => mockUploads.shift()!('one.jpg'));
+  await act(async () => mockUploads.shift()!('two.jpg'));
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  expect(log().photos).toEqual(['one.jpg', 'two.jpg']);
+  act(() => tree.unmount());
+});
+
+it('an upload that lands after a photo was taken out does not bring it back', async () => {
+  useTrailCache.getState().updateLog('log-1', { photos: ['old.jpg'] });
+  const tree = open();
+  await act(async () => button(tree, 'Add photo').props.onPress());
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  act(() => button(tree, 'Back').props.onPress());
+  act(() => button(tree, 'Remove photo').props.onPress());
+  await act(async () => mockUploads.shift()!('one.jpg'));
+  expect(log().photos).toEqual(['one.jpg']);
+  act(() => tree.unmount());
+});
+
+const ranked = (difficulty: number | null) =>
+  useRankingStore.setState({
+    rankings: [{ id: 'r1', user_id: 'me', trail_id: log().trail_id, hike_type: 'hike', bucket: 'loved', position: 'a0', comparison_count: 1, score: 9, updated_at: '', difficulty }],
+    comparisons: [],
+  });
+const savedDifficulty = () => useRankingStore.getState().rankings.find((r) => r.trail_id === log().trail_id)?.difficulty;
+
+it('keeps how hard it was when Details is closed', () => {
+  ranked(null);
+  const tree = open();
+  act(() => button(tree, 'Strenuous').props.onPress());
+  act(() => button(tree, 'Close').props.onPress());
+  expect(savedDifficulty()).toBe(4);
+  act(() => tree.unmount());
+});
+
+it('keeps how hard it was on a hike with no ranking yet, for when it is ranked', () => {
+  let tree = open();
+  act(() => button(tree, 'Strenuous').props.onPress());
+  act(() => button(tree, 'Close').props.onPress());
+  expect(log().difficulty).toBe('4');
+  act(() => tree.unmount());
+
+  tree = open();
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  act(() => button(tree, /loved/i).props.onPress());
+  act(() => { jest.advanceTimersByTime(2000); });
+  act(() => button(tree, /share it/i).props.onPress());
+  expect(savedDifficulty()).toBe(4);
+  act(() => tree.unmount());
+});
+
+it('clears how hard it was when you clear it, and leaves it alone when you do not touch it', () => {
+  ranked(4);
+  let tree = open();
+  act(() => button(tree, 'Close').props.onPress());
+  expect(savedDifficulty()).toBe(4);
+  act(() => tree.unmount());
+
+  tree = open();
+  act(() => button(tree, 'Strenuous').props.onPress());
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  act(() => button(tree, /loved/i).props.onPress());
+  act(() => { jest.advanceTimersByTime(2000); });
+  act(() => button(tree, /share it/i).props.onPress());
+  expect(savedDifficulty()).toBeNull();
+  act(() => tree.unmount());
+});
+
+it('says when a hidden hike is shown again, so it can post', () => {
+  useTrailCache.getState().updateLog('log-1', { hidden: true });
+  const tree = open();
+  act(() => tree.root.findByType(Switch).props.onValueChange(false));
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  expect(log().hidden).toBe(false);
+  expect(onUnhide).toHaveBeenCalledWith('log-1');
+  act(() => tree.unmount());
+});
+
+it('says nothing when the switch was not touched', () => {
+  const tree = open();
+  act(() => button(tree, 'Next, rank this hike').props.onPress());
+  expect(onUnhide).not.toHaveBeenCalled();
   act(() => tree.unmount());
 });

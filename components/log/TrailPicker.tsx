@@ -1,5 +1,5 @@
 import { Check, MapPin, X } from 'lucide-react-native';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 
 import { ContourLoader, Eyebrow, haptics } from '@/components/motion';
@@ -50,7 +50,16 @@ function Option({ title, detail, selected, busy, onPress }: { title: string; det
  * Which trail you're about to hike: search every trail, or tap one you've
  * hiked lately. Leaving it for the end is always the first choice.
  */
-export function TrailPicker({ selectedId, onSelect }: { selectedId: string; onSelect: (trailId: string) => void }) {
+export function TrailPicker({
+  selectedId,
+  onSelect,
+  onOpening,
+}: {
+  selectedId: string;
+  onSelect: (trailId: string) => void;
+  /** Whether a tapped trail is still loading: it isn't picked until it has. */
+  onOpening?: (opening: boolean) => void;
+}) {
   const c = useColors();
   const field = useRef<TextInput>(null);
   const trails = useTrailCache((s) => s.trails);
@@ -60,6 +69,18 @@ export function TrailPicker({ selectedId, onSelect }: { selectedId: string; onSe
   const [opening, setOpening] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const wanted = useRef<string | null>(null);
+  const busy = opening !== null;
+  useEffect(() => {
+    onOpening?.(busy);
+  }, [busy, onOpening]);
+  useEffect(
+    () => () => {
+      // Closed: a trail still loading is no longer wanted.
+      wanted.current = null;
+      onOpening?.(false);
+    },
+    [onOpening],
+  );
   const query = text.trim();
   const remote = useCatalogSearch(text);
 
@@ -77,6 +98,7 @@ export function TrailPicker({ selectedId, onSelect }: { selectedId: string; onSe
     setProblem(null);
     wanted.current = id;
     if (id === NAME_LATER || trails.some((trail) => trail.id === id)) {
+      setOpening(null);
       field.current?.blur();
       setText('');
       onSelect(id);

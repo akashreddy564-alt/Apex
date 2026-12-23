@@ -11,6 +11,12 @@ export function difficultyLabel(value: number | null | undefined): DifficultyLab
   return DIFFICULTY_LABELS[value - 1];
 }
 
+/** A rating kept on a hike that has no ranking yet. Older hikes hold words there, which aren't ratings. */
+export function savedDifficulty(value: string | null | undefined): number | null {
+  const n = value ? Number(value) : null;
+  return difficultyLabel(n) ? n : null;
+}
+
 /** The rating most people gave; a tie goes to the harder one. */
 export function mostCommonDifficulty(values: readonly (number | null | undefined)[]): number | null {
   const counts = new Map<number, number>();

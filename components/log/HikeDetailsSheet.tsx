@@ -33,7 +33,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
 
   const save = () => {
     if (log) {
-      const patch = form.patch();
+      const patch = { ...form.patch(), photos: form.takePhotos() };
       useTrailCache.getState().updateLog(log.id, patch);
       if (hidden !== (log.hidden === true)) void setHikeHidden(log.id, hidden);
       else void pushLog({ ...log, ...patch });
@@ -69,7 +69,7 @@ export function HikeDetailsSheet({ logId, onClose }: { logId: string | null; onC
           <ScrollView style={{ marginTop: 8 }} contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 12 }} keyboardShouldPersistTaps="handled">
             <ShareRow onPress={() => setSharing(true)} />
             <View style={{ paddingTop: 12, paddingBottom: 14, gap: 12 }}>
-              <HikePhotosField photos={form.photos} onChange={form.setPhotos} large />
+              <HikePhotosField photos={form.photos} onChange={form.changePhotos} large />
               <HikeNotesField value={form.notes} onChange={form.setNotes} />
             </View>
             <HikeDetailsFields value={form.value} onChange={form.setValue} />

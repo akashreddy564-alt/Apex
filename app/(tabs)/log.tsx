@@ -57,6 +57,7 @@ import { recordingLinkPlan } from '@/lib/recordingLink';
 import { startPlan } from '@/lib/pendingStartPlan';
 import { deleteLog, holdPosts, pushLog, pushPost, pushTrail } from '@/lib/remoteSync';
 import { matchTrails } from '@/lib/trailMatch';
+import { countStep } from '@/lib/firstHike';
 import { placeName } from '@/lib/geocodePlace';
 import { buildUserTrail } from '@/lib/userTrail';
 import {
@@ -174,6 +175,8 @@ export default function LogScreen() {
   const [pastOpen, setPastOpen] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
   const [recording, setRecording] = useState(false);
+  /** A picked trail is still loading, so Start would record without it. */
+  const [openingTrail, setOpeningTrail] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
   const [notificationNote, setNotificationNote] = useState<string | null>(null);
 
@@ -571,6 +574,10 @@ export default function LogScreen() {
         logId={afterHike?.logId ?? null}
         details={afterHike?.details}
         onRanked={batch ? undefined : sendPosts}
+        // An older hike shown on the feed again posts with the rest, once it's ranked.
+        onUnhide={(id) => {
+          if (!waitingPosts.current.includes(id)) waitToPost([...waitingPosts.current, id]);
+        }}
         onFlyover={canFly ? (logId) => setTimeout(() => router.push({ pathname: '/flyover/[logId]', params: { logId } }), 450) : undefined}
         batch={batch ? { index: batch.index, total: batch.steps.length, onAdvance: advanceBatch } : null}
       />
@@ -662,6 +669,7 @@ export default function LogScreen() {
           onLogPast={() => {
             setRecording(false);
             setPastOpen(true);
+            void countStep('log_started');
           }}
           onProfile={() => router.push('/account')}
           onGoal={() => router.push('/goal')}
@@ -707,7 +715,7 @@ export default function LogScreen() {
                 <Text style={{ color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 14 }}>Cancel</Text>
               </Pressable>
             </View>
-            <TrailPicker selectedId={selectedTrailId} onSelect={setSelectedTrailId} />
+            <TrailPicker selectedId={selectedTrailId} onSelect={setSelectedTrailId} onOpening={setOpeningTrail} />
           </View>
         ) : (
           <>
@@ -817,16 +825,18 @@ export default function LogScreen() {
           {startError ? <Text style={{ marginBottom: 8, color: c.disliked, fontFamily: fonts.uiMedium, fontSize: 13 }}>{startError}</Text> : null}
           <PressScale
             accessibilityRole="button"
-            accessibilityLabel={pickedName ? `Start tracking ${pickedName}` : 'Start tracking'}
+            accessibilityLabel={openingTrail ? 'Opening that trail' : pickedName ? `Start tracking ${pickedName}` : 'Start tracking'}
+            accessibilityState={{ disabled: openingTrail, busy: openingTrail }}
+            disabled={openingTrail}
             haptic={false}
             onPress={() => {
               haptics.tapMedium();
               beginTracking(selectedTrailId);
             }}
-            style={{ height: SLIDER_H, borderRadius: 20, paddingHorizontal: 18, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center' }}
+            style={{ height: SLIDER_H, borderRadius: 20, paddingHorizontal: 18, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: openingTrail ? 0.5 : 1 }}
           >
-            <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 17 }}>Start tracking</Text>
-            {pickedName ? (
+            <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 17 }}>{openingTrail ? 'Opening that trail' : 'Start tracking'}</Text>
+            {pickedName && !openingTrail ? (
               <Text numberOfLines={1} style={{ color: c.onAccent, fontFamily: fonts.uiMedium, fontSize: 13, marginTop: 1 }}>{pickedName}</Text>
             ) : null}
           </PressScale>

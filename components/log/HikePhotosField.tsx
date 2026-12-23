@@ -1,10 +1,11 @@
 import * as ImagePicker from 'expo-image-picker';
 import { ImagePlus, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { ContourLoader } from '@/components/motion';
 
 import { useColors } from '@/hooks/useColors';
+import type { PhotoEdit } from '@/lib/editHikePhotos';
 import { persistHikePhoto, resolvePhotoUri } from '@/lib/hikePhotos';
 import { fonts } from '@/theme/tokens';
 
@@ -21,13 +22,11 @@ export function HikePhotosField({
   large = false,
 }: {
   photos: string[];
-  onChange: (next: string[]) => void;
+  /** Gets one change to make, not a finished list: an upload can land long after the tap. */
+  onChange: (edit: PhotoEdit) => void;
   large?: boolean;
 }) {
   const c = useColors();
-  // Uploads finish later: add to the photos there are by then.
-  const latest = useRef(photos);
-  latest.current = photos;
   const [error, setError] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
 
@@ -41,8 +40,7 @@ export function HikePhotosField({
       try {
         for (const asset of assets) {
           const stored = await persistHikePhoto({ uri: asset.uri, width: asset.width, height: asset.height });
-          latest.current = [...latest.current, stored];
-          onChange(latest.current);
+          onChange((now) => [...now, stored]);
         }
       } catch {
         setError('Could not add that photo.');
@@ -91,7 +89,7 @@ export function HikePhotosField({
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Remove photo"
-                onPress={() => onChange(photos.filter((other) => other !== stored))}
+                onPress={() => onChange((now) => now.filter((other) => other !== stored))}
                 hitSlop={8}
                 style={{ position: 'absolute', top: 8, right: 8 }}
               >

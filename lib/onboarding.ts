@@ -57,6 +57,11 @@ export function parseOnboarding(raw: unknown): OnboardingAnswers {
   return { seen: r.seen === true, band, interests };
 }
 
-/** Steps in order. The last one is sign-up, which can always be skipped. */
-export const ONBOARDING_STEPS = ['distance', 'goal', 'interests', 'location', 'account'] as const;
+/** Steps in order. The feed comes right before sign-up, which is what it needs; sign-up can always be skipped. */
+export const ONBOARDING_STEPS = ['distance', 'goal', 'interests', 'location', 'feed', 'account'] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
+
+/** Without an account server there's no feed and nothing to sign up for, so both are left out. */
+export function onboardingSteps(hasAccounts: boolean): readonly OnboardingStep[] {
+  return hasAccounts ? ONBOARDING_STEPS : ONBOARDING_STEPS.filter((s) => s !== 'feed' && s !== 'account');
+}

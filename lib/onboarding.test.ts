@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parseOnboarding, suggestedGoal, toggleInterest } from './onboarding.ts';
+import { onboardingSteps, parseOnboarding, suggestedGoal, toggleInterest } from './onboarding.ts';
 import { GOAL_PRESETS } from './weeklyGoal.ts';
 
 test('every suggested goal is one of the goal presets', () => {
@@ -33,4 +33,10 @@ test('parseOnboarding keeps only known values', () => {
     band: null,
     interests: [],
   });
+});
+
+test('the feed comes right before sign-up, and both need an account server', () => {
+  const steps = onboardingSteps(true);
+  assert.deepEqual(steps.slice(-2), ['feed', 'account']);
+  assert.deepEqual(onboardingSteps(false), ['distance', 'goal', 'interests', 'location']);
 });
