@@ -79,6 +79,12 @@ Data linked to the user, all for **App Functionality** only (not advertising, an
 | User Content | Other User Content | Notes, comments, rankings |
 | Identifiers | User ID | Account id |
 
+Data **not linked** to the user, for **Analytics**. Add this in App Store Connect, and put the new privacy page live, before the app update that counts these steps goes out:
+
+| Category | Type | Why |
+|----------|------|-----|
+| Usage Data | Product Interaction | Which of five first steps a new install reaches (opened, setup done, log started, hike saved, hike ranked), under a random id |
+
 Not collected: health, financial info, contacts, browsing or search history, diagnostics, purchases, sensitive info.
 
 ## Age rating
