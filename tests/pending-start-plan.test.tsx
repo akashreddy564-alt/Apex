@@ -41,6 +41,7 @@ const mockSetParams = jest.fn();
 let mockParams: Record<string, string> = {};
 const mockNavigation = { setOptions: jest.fn(), setParams: mockSetParams };
 const mockRouter = { push: jest.fn() };
+jest.mock('@/hooks/useInviteProgress', () => ({ useFlyoverAccess: () => ({ access: 'open' }) }));
 jest.mock('expo-router', () => {
   const { useEffect } = require('react');
   return {

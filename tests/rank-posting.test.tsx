@@ -3,6 +3,7 @@ import { act, create } from 'react-test-renderer';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 const mockSeen: Record<string, any> = {};
 const mockPushPost = jest.fn();
+jest.mock('@/hooks/useInviteProgress', () => ({ useFlyoverAccess: () => ({ access: 'open' }) }));
 jest.mock('@/lib/remoteSync', () => ({
   deleteLog: jest.fn(), holdPosts: jest.fn(), pushLog: jest.fn(), pushTrail: jest.fn(),
   pushPost: (id: string) => mockPushPost(id),

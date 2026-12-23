@@ -35,6 +35,8 @@ jest.mock('@/components/trail/TrailInfo', () => ({
 }));
 jest.mock('@/components/trail/TrailSights', () => ({ TrailSights: () => null }));
 jest.mock('@/hooks/useTrailSights', () => ({ useTrailSights: () => ({ data: [] }) }));
+let mockAccess = 'open';
+jest.mock('@/hooks/useInviteProgress', () => ({ useFlyoverAccess: () => ({ access: mockAccess }) }));
 jest.mock('@/hooks/useHikerStats', () => ({ useHikerStats: () => ({ data: null }) }));
 
 const server = (id: string, osm_ref: string | null) => ({
@@ -99,6 +101,7 @@ beforeEach(() => {
   mockTracking = false;
   mockHydrated = true;
   mockLogs = [];
+  mockAccess = 'open';
 });
 
 describe('Trail detail', () => {
@@ -226,5 +229,10 @@ describe('Trail detail', () => {
     const button = tree.root.find((n) => n.props.accessibilityLabel === 'Play the flyover of your last hike here' && typeof n.props.onPress === 'function');
     act(() => button.props.onPress());
     expect(mockPush).toHaveBeenCalledWith({ pathname: '/flyover/[logId]', params: { logId: 'log-1' } });
+
+    mockAccess = 'locked';
+    const locked = texts(render(ANGELS));
+    expect(locked).toContain('Unlock flyovers');
+    expect(locked).not.toContain('Play flyover');
   });
 });

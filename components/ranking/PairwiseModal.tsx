@@ -50,6 +50,8 @@ interface PairwiseModalProps {
   onUnhide?: (logId: string) => void;
   /** Leaves for the 3D flyover of this hike. */
   onFlyover?: (logId: string) => void;
+  /** Flyovers need an invited friend first: the share step says so. */
+  flyoverLocked?: boolean;
   /** Set while a past-hike batch is being ranked. Next hike saves and continues. */
   batch?: { index: number; total: number; onAdvance: () => void } | null;
 }
@@ -171,7 +173,7 @@ function PhotoHero({ stored }: { stored: string }) {
  * Everything after a hike, in one sheet: Details, Rank, Share. One Modal for
  * all of it, because iOS can drop touches when sheets close and open back to back.
  */
-export function PairwiseModal({ visible, comparison, onClose, logId = null, details = false, onRanked, onUnhide, onFlyover, batch = null }: PairwiseModalProps) {
+export function PairwiseModal({ visible, comparison, onClose, logId = null, details = false, onRanked, onUnhide, onFlyover, flyoverLocked = false, batch = null }: PairwiseModalProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -303,6 +305,7 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
             }
             onDone={leaveShare}
             onFlyover={onFlyover ? () => { onClose(); onFlyover(logId); } : undefined}
+            flyoverLocked={flyoverLocked}
           />
         ) : step === 'details' && logId ? (
           <>

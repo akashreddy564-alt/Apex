@@ -116,7 +116,7 @@ Background location: Apex uses location only while a hike is being recorded (Log
 
 User content: people agree to the Terms (no objectionable content) before posting. Every post, comment and profile can be reported or blocked from the ••• menu, and reports are reviewed within 24 hours.
 
-Recording, ranking and the flyover work without an account.
+Recording and ranking work without an account. The 3D flyover needs an account and unlocks once a friend invited through your link has recorded a hike.
 
 ## Export compliance
 

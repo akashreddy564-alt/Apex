@@ -6,9 +6,10 @@ import Animated, { FadeIn, useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 
+import { FlyoverLocked } from '@/components/flyover/FlyoverLocked';
 import { FlyoverView } from '@/components/flyover/FlyoverView';
 import { haptics, PressScale } from '@/components/motion';
-import { useInviteProgress } from '@/hooks/useInviteProgress';
+import { useFlyoverAccess, useInviteProgress } from '@/hooks/useInviteProgress';
 import { flyoverHtml } from '@/lib/flyover/page';
 import { effectiveStyle, FLYOVER_STYLES, styleUnlocked, unlockHint, type FlyoverStyleId } from '@/lib/invites';
 import { cueLabels, flyoverPlan, trimEnds, type Cue, type FlyoverPlan } from '@/lib/flyover/plan';
@@ -36,7 +37,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 /**
- * Map looks for the replay. Topo, Dusk and Night are invite rewards; a locked
+ * Map looks for the replay. Dusk and Night are further invite rewards; a locked
  * one says what unlocks it and opens Add friends.
  */
 function StylePicker({ current, counted, onPick, onLocked }: {
@@ -55,7 +56,7 @@ function StylePicker({ current, counted, onPick, onLocked }: {
             key={option.id}
             accessibilityRole="radio"
             accessibilityState={{ selected: on, disabled: !open }}
-            accessibilityLabel={open ? option.label : `${option.label}, locked. Needs ${unlockHint(option.reward!)} to join and hike`}
+            accessibilityLabel={open ? option.label : `${option.label}, locked. Needs ${unlockHint(option.reward)} to join and hike`}
             onPress={() => {
               haptics.select();
               if (!open) onLocked();
@@ -78,7 +79,7 @@ function StylePicker({ current, counted, onPick, onLocked }: {
               </Text>
             </View>
             {open ? null : (
-              <Text style={{ color: BONE, opacity: 0.6, fontFamily: fonts.ui, fontSize: 10, marginTop: 1 }}>{unlockHint(option.reward!)}</Text>
+              <Text style={{ color: BONE, opacity: 0.6, fontFamily: fonts.ui, fontSize: 10, marginTop: 1 }}>{unlockHint(option.reward)}</Text>
             )}
           </Pressable>
         );
@@ -88,11 +89,21 @@ function StylePicker({ current, counted, onPick, onLocked }: {
 }
 
 /**
+ * Flyovers open once a friend you invited has hiked. Checked here, so every way
+ * in (after a hike, the trail page, a link) meets the same lock.
+ */
+export default function FlyoverScreen() {
+  const { logId } = useLocalSearchParams<{ logId: string }>();
+  const { access, progress, retry } = useFlyoverAccess();
+  return access === 'open' ? <FlyoverPlayer /> : <FlyoverLocked logId={String(logId)} access={access} pending={progress.pending} onRetry={retry} />;
+}
+
+/**
  * The route flyover. Opened from the share step after a hike, and from the
  * trail page later. "Share video" renders an MP4 of the
  * route with its first and last 300 m removed.
  */
-export default function FlyoverScreen() {
+function FlyoverPlayer() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const reduceMotion = useReducedMotion();
