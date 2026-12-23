@@ -20,7 +20,7 @@ interface RankingState {
   /** One ranking row plus the comparisons from the finished session. */
   place: (ranking: TrailRanking, comparisons: PairwiseComparison[]) => void;
   /** Set your difficulty rating (1–5) on a ranked trail. Returns the updated row. */
-  setDifficulty: (trailId: string, difficulty: number, hikeType?: string) => TrailRanking | null;
+  setDifficulty: (trailId: string, difficulty: number | null, hikeType?: string) => TrailRanking | null;
 }
 
 export const useRankingStore = create<RankingState>()(

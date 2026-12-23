@@ -66,3 +66,35 @@ it('says so when a result will not open, and picks nothing', async () => {
   expect(JSON.stringify(tree.toJSON())).toContain('name it at the end');
   act(() => tree.unmount());
 });
+
+it('says while a trail is opening, and a later choice wins over it', async () => {
+  mockHits = [{ id: 'far', name: 'Faraway Ridge', region: 'Nowhere, AK' }];
+  let arrive!: (trail: object) => void;
+  mockEnsure.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+  const onSelect = jest.fn();
+  const onOpening = jest.fn();
+  let tree!: ReactTestRenderer;
+  act(() => { tree = create(<TrailPicker selectedId={NAME_LATER} onSelect={onSelect} onOpening={onOpening} />); });
+  type(tree, 'faraway');
+  act(() => tap(tree, 'Faraway Ridge'));
+  expect(onOpening).toHaveBeenLastCalledWith(true);
+  type(tree, '');
+  act(() => tap(tree, labels(tree)[0]!));
+  expect(onOpening).toHaveBeenLastCalledWith(false);
+  await act(async () => arrive({ id: 'far' }));
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  expect(onSelect).toHaveBeenCalledWith(NAME_LATER);
+  act(() => tree.unmount());
+});
+
+it('picks nothing once the picker is closed', async () => {
+  mockHits = [{ id: 'far', name: 'Faraway Ridge', region: 'Nowhere, AK' }];
+  let arrive!: (trail: object) => void;
+  mockEnsure.mockReturnValue(new Promise((resolve) => { arrive = resolve; }));
+  const { tree, onSelect } = open();
+  type(tree, 'faraway');
+  act(() => tap(tree, 'Faraway Ridge'));
+  act(() => tree.unmount());
+  await act(async () => arrive({ id: 'far' }));
+  expect(onSelect).not.toHaveBeenCalled();
+});

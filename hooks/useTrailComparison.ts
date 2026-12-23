@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { MOCK_USER_ID } from '@/data/mockTrails';
+import { countStep } from '@/lib/firstHike';
 import { newId } from '@/lib/geo';
 import { pushComparison, pushRankings } from '@/lib/remoteSync';
 import {
@@ -318,11 +319,13 @@ export function useTrailComparison(): UseTrailComparisonResult {
       updated_at: new Date().toISOString(),
       score: 0,
       // Always explicit, so this save can never send it as null by omission.
-      difficulty: difficulty ?? existing?.difficulty ?? null,
+      // Nothing passed keeps the old rating; null means the hiker cleared it.
+      difficulty: difficulty === undefined ? (existing?.difficulty ?? null) : difficulty,
     };
     const comparisons = pendingRef.current;
     const before = useRankingStore.getState().rankings;
     placeRanking(ranking, comparisons);
+    void countStep('hike_ranked');
     const after = useRankingStore.getState().rankings;
     void pushRankings(rankingsToSync(before, after));
     for (const comparison of comparisons) void pushComparison(comparison);

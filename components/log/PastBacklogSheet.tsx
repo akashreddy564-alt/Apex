@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HikeDateField } from '@/components/log/HikeDateField';
 import { HikeDetailsFields } from '@/components/log/HikeDetailsFields';
 import { HikePhotosField } from '@/components/log/HikePhotosField';
+import { PastHikeSuggestions } from '@/components/log/PastHikeSuggestions';
 import { PlaceSearchField } from '@/components/log/PlaceSearchField';
 import { lacksPlace } from '@/lib/placeLabel';
 import { TrailNameField } from '@/components/log/TrailNameField';
@@ -52,6 +53,7 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
   const timing = model.items.find((item) => item.key === timingKey) ?? null;
   // Set when "Rate each hike" is pressed: the hikes still waiting on a rating get called out.
   const [flagged, setFlagged] = useState(false);
+  const [typing, setTyping] = useState(false);
   const scrollRef = useRef<ScrollView>(null);
   const listY = useRef(0);
   const rowY = useRef(new Map<string, number>());
@@ -133,6 +135,7 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
                 onPick={model.onAddTrail}
                 onCreate={model.onCreate}
                 onUnavailable={model.onUnavailable}
+                onTyping={setTyping}
               />
             </View>
 
@@ -175,13 +178,7 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
               </View>
             ) : null}
 
-            {model.items.length === 0 ? (
-              <View style={{ marginTop: 28 }}>
-                <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 }}>
-                  Search a trail you've hiked, or type a name for your own.
-                </Text>
-              </View>
-            ) : (
+            {model.items.length === 0 ? null : (
               <View style={{ marginTop: 8 }} onLayout={(e) => (listY.current = e.nativeEvent.layout.y)}>
                 {model.items.map((item) => (
                   <BacklogRow
@@ -209,6 +206,9 @@ export function PastBacklogSheet({ visible, trails, model, onClose, onCommit }: 
                 ))}
               </View>
             )}
+
+            {/* Only while the sheet is open: it looks up where the hiker is. */}
+            {visible && !typing ? <PastHikeSuggestions items={model.items} onAdd={model.onAddTrail} /> : null}
           </ScrollView>
 
           <View
@@ -520,7 +520,7 @@ function BacklogRow({
       </Pressable>
       {details ? (
         <View style={{ marginTop: 4, gap: 8 }}>
-          <HikePhotosField photos={item.photos} onChange={(photos) => onPatch({ photos })} />
+          <HikePhotosField photos={item.photos} onChange={(edit) => onPatch({ photos: edit(item.photos) })} />
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Field label="Miles" value={item.distanceText} placeholder="mi" decimal onChange={(value) => onPatch({ distanceText: value })} />
             <Field label="Climb ft" value={item.climbText} placeholder="ft" onChange={(value) => onPatch({ climbText: value })} />

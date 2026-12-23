@@ -17,6 +17,8 @@ import { useTrailCache } from '@/stores/trailCache';
 import { fonts } from '@/theme/tokens';
 
 export const SHARE_BG = '#0C0E0D';
+/** How long Share waits for your photo before saying it didn't load. */
+const PHOTO_WAIT_MS = 8000;
 const BONE = '#EDE6D6';
 const TEXT = '#F4F1EA';
 
@@ -67,14 +69,31 @@ export function HikeShareView({
   const [useOwnPhoto, setUseOwnPhoto] = useState(true);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
-  const photoUri = usePhotoUri(poster?.photo ?? '');
+  const [attempt, setAttempt] = useState(0);
+  const photoUri = usePhotoUri(poster?.photo ?? '', attempt);
   const photo = useOwnPhoto && photoUri ? photoUri : null;
+  // What the poster should show now, and the last photo it drew or gave up on.
+  const wanted = useRef<{ photo: boolean; uri: string }>({ photo: false, uri: '' });
+  wanted.current = { photo: useOwnPhoto && Boolean(poster?.photo), uri: photoUri };
+  const settled = useRef<{ uri: string; drawn: boolean } | null>(null);
 
   useEffect(() => {
     setPlay(true);
     setUseOwnPhoto(true);
     setNote(null);
   }, [logId]);
+
+  /** True once the photo is on the poster, or it's the drawing. False when the photo won't load. */
+  const photoDrawn = async (): Promise<boolean> => {
+    const until = Date.now() + PHOTO_WAIT_MS;
+    for (;;) {
+      const { photo: shows, uri } = wanted.current;
+      if (!shows) return true;
+      if (uri && settled.current?.uri === uri) return settled.current.drawn;
+      if (Date.now() >= until) return false;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  };
 
   if (!poster) return null;
   const canFly = Boolean(onFlyover) && poster.hasRoute;
@@ -89,7 +108,15 @@ export function HikeShareView({
     setNote(null);
     // Finish the route's trace first, so the picture is never half drawn.
     setPlay(false);
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    const [drawn] = await Promise.all([photoDrawn(), new Promise((resolve) => setTimeout(resolve, 80))]);
+    if (!drawn) {
+      // Load it again now, so the next tap has a photo to wait for.
+      settled.current = null;
+      setAttempt((n) => n + 1);
+      setBusy(false);
+      setNote('Your photo didn’t load. Try again, or share the drawing.');
+      return;
+    }
     const { hero, title } = poster.facts;
     const words = `${title.toLowerCase().replace(/\b\w/g, (ch) => ch.toUpperCase())}: ${hero.value.toLowerCase()} ${hero.label}. On Apex.`;
     const outcome = await shareCardImage(card, words, 'Share your hike');
@@ -109,7 +136,7 @@ export function HikeShareView({
           accessibilityLabel={`${poster.facts.title}, ${poster.facts.hero.value} ${poster.facts.hero.label}${poster.score ? `, rated ${poster.score.value ?? poster.score.label}` : ''}`}
         >
           <View style={{ borderRadius: 24, overflow: 'hidden' }}>
-            <HikePoster ref={card} facts={poster.facts} heights={poster.heights} width={width} play={play} score={poster.score} photo={photo} />
+            <HikePoster ref={card} facts={poster.facts} heights={poster.heights} width={width} play={play} score={poster.score} photo={photo} photoAttempt={attempt} onPhoto={(drawn) => { settled.current = { uri: photoUri, drawn }; }} />
           </View>
         </Animated.View>
       </View>
@@ -119,7 +146,7 @@ export function HikeShareView({
           {(['Your photo', 'Drawing'] as const).map((label, i) => {
             const on = useOwnPhoto === (i === 0);
             return (
-              <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => { haptics.select(); setUseOwnPhoto(i === 0); }} hitSlop={6}>
+              <Pressable key={label} accessibilityRole="radio" accessibilityState={{ selected: on }} accessibilityLabel={label} onPress={() => { haptics.select(); if (!on) settled.current = null; setUseOwnPhoto(i === 0); }} hitSlop={6}>
                 <View style={{ height: 34, paddingHorizontal: 16, borderRadius: 17, justifyContent: 'center', backgroundColor: on ? '#2D3330' : 'transparent' }}>
                   <Text style={{ color: on ? TEXT : '#A3A69E', fontFamily: fonts.uiSemibold, fontSize: 13 }}>{label}</Text>
                 </View>

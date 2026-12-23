@@ -8,9 +8,9 @@ const REFRESH_MS = 50 * 60 * 1000;
 /**
  * An Image uri for a stored photo. Bucket refs (`sb:`) become signed links,
  * which work for your own photos and your friends'. Empty while loading or
- * when the link can't be made.
+ * when the link can't be made; a new `attempt` asks for it again.
  */
-export function usePhotoUri(stored: string): string {
+export function usePhotoUri(stored: string, attempt = 0): string {
   const [uri, setUri] = useState(isStoragePhotoRef(stored) ? '' : stored);
 
   useEffect(() => {
@@ -33,7 +33,7 @@ export function usePhotoUri(stored: string): string {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [stored]);
+  }, [stored, attempt]);
 
   return uri;
 }

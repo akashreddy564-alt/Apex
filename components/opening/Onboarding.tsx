@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppMark } from '@/components/brand/Wordmark';
 import { GoatSays } from '@/components/brand/GoatSays';
 import { GoalDial } from '@/components/craft/GoalDial';
+import { FeedExample } from '@/components/opening/FeedStep';
 import { Welcome } from '@/components/opening/Welcome';
 import { ContourTexture, haptics, PressScale } from '@/components/motion';
 import { EmailSignIn } from '@/components/social/EmailSignIn';
@@ -25,10 +26,11 @@ import { Segmented } from '@/components/social/Segmented';
 import { SignInOptions } from '@/components/social/SignInOptions';
 import { useColors } from '@/hooks/useColors';
 import { useMyProfile } from '@/hooks/useProfile';
+import { countFirstOpen, countStep } from '@/lib/firstHike';
 import {
   DISTANCE_BANDS,
   INTERESTS,
-  ONBOARDING_STEPS,
+  onboardingSteps,
   suggestedGoal,
   toggleInterest,
   type DistanceBand,
@@ -43,8 +45,7 @@ import { openingType } from '@/components/opening/openingType';
 
 const HEADER_H = 220;
 
-/** Without an account server (a local-only copy of Apex) there's nothing to sign up for, so that step is left out. */
-const STEPS = isSupabaseConfigured ? ONBOARDING_STEPS : ONBOARDING_STEPS.filter((s) => s !== 'account');
+const STEPS = onboardingSteps(isSupabaseConfigured);
 
 /** One thin bar per step; the current one fills as you arrive. */
 function Progress({ index }: { index: number }) {
@@ -243,9 +244,22 @@ function LocationStep() {
         lines={[
           'I’ll show you the trails hikers love near you.',
           'And I’ll keep your route, mile by mile, even with no signal.',
-          'Only while you’re using Apex. Promise.',
+          'Only while you’re using Apex or recording a hike.',
         ]}
       />
+    </View>
+  );
+}
+
+function FeedStep() {
+  return (
+    <View style={{ gap: 24 }}>
+      <Title
+        eyebrow="Your feed"
+        title="See where your friends hike"
+        body="Hikes from people you follow show up on Home. Yours show up for people who follow you, and you can hide any hike."
+      />
+      <FeedExample />
     </View>
   );
 }
@@ -264,7 +278,8 @@ function AccountStep() {
 }
 
 /**
- * First launch: three quick questions, then sign-up (skippable), before the
+ * First launch: three quick questions, location, a look at the feed, then
+ * sign-up (skippable), before the
  * Apex intro plays. Every step has a way out; nothing here blocks the app.
  */
 export function Onboarding({ onDone }: { onDone: () => void }) {
@@ -285,18 +300,26 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   // The goat's hello comes first, before the questions.
   const [welcomed, setWelcomed] = useState(false);
 
+  useEffect(() => {
+    void countFirstOpen();
+  }, []);
+
   const finish = () => {
     if (finished.current) return;
     finished.current = true;
     setExiting(true);
     Keyboard.dismiss();
     markSeen();
+    void countStep('setup_done');
     onDone();
   };
 
   // Reaching sign-up counts as seen: a cold start from the email link won't replay this.
   useEffect(() => {
-    if (step === 'account') markSeen();
+    if (step !== 'account') return;
+    markSeen();
+    // Every question is behind them, and the email link can restart the app from here.
+    void countStep('setup_done');
   }, [markSeen, step]);
 
   // Signed in on the last step (Apple, Google, code, or the link coming back): move on.
@@ -409,6 +432,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
           {step === 'goal' ? <GoalStep choice={goalChoice} /> : null}
           {step === 'interests' ? <InterestsStep /> : null}
           {step === 'location' ? <LocationStep /> : null}
+          {step === 'feed' ? <FeedStep /> : null}
           {step === 'account' ? <AccountStep /> : null}
         </Animated.View>
       </ScrollView>

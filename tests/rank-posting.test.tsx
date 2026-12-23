@@ -77,3 +77,20 @@ it('ranking an older hike, or closing out of it, never posts it', async () => {
   expect(mockPushPost).not.toHaveBeenCalled();
   act(() => tree.unmount());
 });
+
+it('an older hike shown on the feed again posts once, after it is ranked', async () => {
+  const trail = useTrailCache.getState().trails[0]!;
+  useTrailCache.setState({
+    logs: [{ id: 'old', user_id: 'me', trail_id: trail.id, duration_seconds: 60, photos: [], notes: null, recorded_path: null, created_at: '2025-01-01T00:00:00.000Z' }],
+  });
+  mockPushPost.mockClear();
+  let tree!: ReturnType<typeof create>;
+  await act(async () => { tree = create(<LogScreen />); });
+  await act(async () => { mockSeen.list.onRank({ trailId: trail.id, logId: 'old' }); });
+  act(() => { mockSeen.modal.onUnhide('old'); mockSeen.modal.onUnhide('old'); });
+  expect(mockPushPost).not.toHaveBeenCalled();
+  act(() => mockSeen.modal.onRanked());
+  act(() => mockSeen.modal.onClose());
+  expect(mockPushPost.mock.calls).toEqual([['old']]);
+  act(() => tree.unmount());
+});

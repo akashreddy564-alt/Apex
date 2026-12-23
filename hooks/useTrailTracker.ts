@@ -13,6 +13,7 @@ import {
   updateHike,
   type PersistedHike,
 } from '@/lib/activeHike';
+import { countStep } from '@/lib/firstHike';
 import { formatPace, paceSecondsPerKm, recordingPhase, totalSeconds } from '@/lib/hikeStats';
 import { newId } from '@/lib/geo';
 import { stopTracking } from '@/lib/locationTask';
@@ -92,6 +93,7 @@ export function useTrailTracker(): UseTrailTrackerResult {
 
   const start = useCallback((trailId: string) => {
     void startHike(trailId);
+    void countStep('log_started');
   }, []);
 
   const pause = useCallback(() => {
@@ -136,6 +138,7 @@ export function useTrailTracker(): UseTrailTrackerResult {
       });
       if (!log) return null;
       upsertLog(log);
+      void countStep('hike_saved');
       return log;
     },
     [upsertLog],
@@ -179,6 +182,7 @@ export function useTrailTracker(): UseTrailTrackerResult {
         : {}),
     };
     upsertLog(log);
+    void countStep('hike_saved');
     void pushLog(log);
     void clearHike();
     void stopTracking();

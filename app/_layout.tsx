@@ -37,6 +37,7 @@ import { usePrefetchFeed } from '@/hooks/useFeed';
 import { useNudges } from '@/hooks/useNudges';
 import { useRemoteSync } from '@/hooks/useRemoteSync';
 import { hydrateHike } from '@/lib/activeHike';
+import { sendWaitingSteps } from '@/lib/firstHike';
 import { applyNativeScheme } from '@/lib/appearance';
 import { startLiveActivitySync } from '@/lib/liveActivity';
 import { startSwitchbackWidgetSync } from '@/lib/switchbackWidgetSync';
@@ -110,6 +111,10 @@ export default function RootLayout() {
     // Native pickers, keyboards and alerts follow the app, not the phone.
     applyNativeScheme(appearance, Appearance);
   }, [appearance]);
+
+  useEffect(() => {
+    void sendWaitingSteps();
+  }, []);
 
   const [hikeReady] = useState(() => hydrateHike());
   const opening = useOpeningPlace(hikeReady);

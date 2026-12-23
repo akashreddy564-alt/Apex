@@ -37,6 +37,7 @@ export interface ActivityProps {
 export interface ActivityTrail {
   name: string;
   distanceM: number | null;
+  /** Climb someone measured, never the catalog's guess. */
   gainM: number | null;
 }
 

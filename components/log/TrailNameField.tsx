@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { ContourLoader } from '@/components/motion';
 
@@ -20,14 +20,20 @@ interface TrailNameFieldProps {
   onCreate: (name: string) => void;
   /** A catalog trail that could not be opened, usually while offline. */
   onUnavailable?: () => void;
+  /** Whether there's text in the field, so a screen can put its own suggestions away. */
+  onTyping?: (typing: boolean) => void;
   autoFocus?: boolean;
 }
 
 /** One field: typing searches known trails, and any name can become a new trail. */
-export function TrailNameField({ trails, onPick, onCreate, onUnavailable, autoFocus }: TrailNameFieldProps) {
+export function TrailNameField({ trails, onPick, onCreate, onUnavailable, onTyping, autoFocus }: TrailNameFieldProps) {
   const c = useColors();
   const [text, setText] = useState('');
   const name = cleanTrailName(text);
+  const typing = text.trim().length > 0;
+  useEffect(() => {
+    onTyping?.(typing);
+  }, [onTyping, typing]);
   const yours = useYourStatsByTrail();
   const local = useMemo(() => searchTrails(trails, text, 5), [trails, text]);
   const remote = useCatalogSearch(text);
