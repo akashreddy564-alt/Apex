@@ -44,6 +44,8 @@ import { useLiveLocation } from '@/hooks/useLiveLocation';
 import { useMyProfile } from '@/hooks/useProfile';
 import { usePastBacklog, type RankStep } from '@/hooks/usePastBacklog';
 import { useTrailComparison } from '@/hooks/useTrailComparison';
+import { useActiveTrail } from '@/hooks/useActiveTrail';
+import { useTrailGuide } from '@/hooks/useTrailGuide';
 import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { catalogNear } from '@/lib/catalogRemote';
 import { useFlyoverAccess } from '@/hooks/useInviteProgress';
@@ -194,10 +196,9 @@ export default function LogScreen() {
     });
   }, [navigation, tracker.isTracking, c, insets.bottom]);
 
-  const activeTrail = useMemo(
-    () => trails.find((t) => t.id === tracker.session?.trailId) ?? null,
-    [trails, tracker.session?.trailId],
-  );
+  const activeTrail = useActiveTrail(tracker.session?.trailId ?? null, tracker.hydrated);
+
+  const guide = useTrailGuide(tracker.session, tracker.hydrated, activeTrail);
 
   // The trail the location explainer starts once accepted.
   const pendingTrailId = useRef(FREEFORM);
@@ -610,6 +611,7 @@ export default function LogScreen() {
           notice={location.message}
           notificationNote={notificationNote}
           finishSheetOpen={finishOpen}
+          guide={guide && activeTrail ? { trailId: activeTrail.id, view: guide } : null}
           onPause={() => {
             haptics.tapLight();
             tracker.dismissRecovery();

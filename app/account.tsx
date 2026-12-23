@@ -9,6 +9,7 @@ import { useColors } from '@/hooks/useColors';
 import { PhotoCreditsLink } from '@/components/opening/PhotoCreditsLink';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { ChoiceRow } from '@/components/settings/ChoiceRow';
+import { TrailGuideRow } from '@/components/settings/TrailGuideRow';
 import { Avatar } from '@/components/social/Avatar';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { useMyProfile } from '@/hooks/useProfile';
@@ -93,6 +94,7 @@ export default function AccountScreen() {
     return (
       <ScrollView className="flex-1 bg-bg" keyboardDismissMode="interactive" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
         <DisplaySettings />
+        <TrailGuideRow />
         <Section eyebrow="Account" title="On this phone">
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 6 }}>
             Your hikes and rankings are saved on this phone.
@@ -118,6 +120,7 @@ export default function AccountScreen() {
   return (
     <ScrollView className="flex-1 bg-bg" keyboardDismissMode="interactive" contentContainerClassName="px-4 pt-6" contentContainerStyle={[tabletColumn, { paddingBottom: insets.bottom + 32 }]}>
       <DisplaySettings />
+      <TrailGuideRow />
       <Section eyebrow="Account" title={session ? 'Signed in' : 'Sign in'}>
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, marginTop: 4 }}>
           {email ? `Signed in as ${email}` : 'Rankings stay private to this account.'}

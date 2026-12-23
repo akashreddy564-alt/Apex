@@ -5,6 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Circle, Rect, Svg } from 'react-native-svg';
 
 import { useColors } from '@/hooks/useColors';
+import { GuidePanel, OffTrailBanner } from '@/components/log/GuidePanel';
+import { LiveTopo } from '@/components/log/LiveTopo';
 import { LiveTrackMap } from '@/components/log/LiveTrackMap';
 import {
   DISTANCE_UNIT,
@@ -14,6 +16,7 @@ import {
   toMiles,
 } from '@/lib/format';
 import { paceSecondsPerKm, recentPaceSecondsPerKm } from '@/lib/hikeStats';
+import type { GuideView } from '@/lib/trailGuide';
 import { fonts, numericStyle } from '@/theme/tokens';
 import type { ElevationSample, GeoJSONLineString } from '@/types/trail';
 
@@ -45,6 +48,8 @@ interface RecordSessionProps {
   notice: string | null;
   notificationNote: string | null;
   finishSheetOpen: boolean;
+  /** The on-trail guide, when it's turned on and this trail can be followed. */
+  guide?: { trailId: string; view: GuideView } | null;
   onPause: () => void;
   onResume: () => void;
   onFinish: () => void;
@@ -310,6 +315,7 @@ export function RecordSession({
   notice,
   notificationNote,
   finishSheetOpen,
+  guide = null,
   onPause,
   onResume,
   onFinish,
@@ -318,7 +324,8 @@ export function RecordSession({
   const c = useColors();
   const insets = useSafeAreaInsets();
   const { height, width } = useWindowDimensions();
-  const mapHeight = Math.max(220, Math.min(330, Math.round(height * 0.36)));
+  // A map you navigate by gets more room.
+  const mapHeight = guide ? Math.max(260, Math.min(460, Math.round(height * 0.44))) : Math.max(220, Math.min(330, Math.round(height * 0.36)));
   const now = Date.now();
   const accuracy = [...points].reverse().find((point) => point.accuracy != null)?.accuracy ?? null;
   const gps =
@@ -331,14 +338,22 @@ export function RecordSession({
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingBottom: insets.bottom }}>
-      <LiveTrackMap
-        width={width}
-        height={mapHeight}
-        trailPath={trailPath}
-        elevation={elevation}
-        recorded={points}
-        trailName={trailName}
-      />
+      <View>
+        <LiveTrackMap
+          width={width}
+          height={mapHeight}
+          trailPath={trailPath}
+          elevation={elevation}
+          recorded={points}
+          trailName={trailName}
+        />
+        {guide && trailPath ? <LiveTopo trailId={guide.trailId} path={trailPath} points={points} /> : null}
+        {guide?.view.off ? (
+          <View style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 56 }}>
+            <OffTrailBanner off={guide.view.off} />
+          </View>
+        ) : null}
+      </View>
       <View
         style={{
           position: 'absolute',
@@ -425,6 +440,7 @@ export function RecordSession({
 
       {/* Scrolls on small phones and at large text, so the stats never hide behind the buttons. */}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12 }}>
+        {guide ? <GuidePanel view={guide.view} /> : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Text style={{ fontSize: 15, color: c.fgMuted, fontFamily: fonts.ui }}>Moving time</Text>
           <Text style={{ fontSize: 15, color: c.fgMuted, fontFamily: fonts.ui }}>

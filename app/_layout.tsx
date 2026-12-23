@@ -241,6 +241,11 @@ export default function RootLayout() {
               <Stack.Screen name="game-post" options={{ title: 'Switchback', headerBackTitle: 'Home' }} />
               <Stack.Screen name="challenge/[key]" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen
+                name="trail-map/[id]"
+                // Dragging the map must never drag the screen away.
+                options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
+              />
+              <Stack.Screen
                 name="flyover/[logId]"
                 options={{ headerShown: false, presentation: 'fullScreenModal', animation: 'fade', gestureEnabled: false }}
               />
