@@ -120,15 +120,26 @@ export function projectOnCover(coordinates: Coordinate[], frame: CoverFrame): { 
   });
 }
 
-/** A satellite image of `frame` with the route drawn on it. */
-export function framedMapUrl(path: LineString, token: string | undefined, frame: CoverFrame): string | null {
+/** The route on a topo map: red, which no map feature there uses. */
+export const TOPO_ROUTE = '#B3261E';
+
+/** A satellite (or topo) image of `frame` with the route drawn on it. */
+export function framedMapUrl(
+  path: LineString,
+  token: string | undefined,
+  frame: CoverFrame,
+  look: 'satellite' | 'topo' = 'satellite',
+): string | null {
   if (!token || path.coordinates.length < 2) return null;
   const line = encodeURIComponent(encodePolyline(thin(path.coordinates)));
   const at = `${frame.lng.toFixed(6)},${frame.lat.toFixed(6)},${frame.zoom.toFixed(3)}`;
+  const topo = look === 'topo';
+  // Mapbox writes contour heights in metres, so the still image leaves them off.
+  const noMetres = `setfilter=${encodeURIComponent('["==",["get","ele"],-1]')}&layer_id=contour-label&`;
   return (
-    'https://api.mapbox.com/styles/v1/mapbox/satellite-v9/static/' +
-    `path-4+${ROUTE_COLOR}-0.9(${line})/${at}/${frame.width}x${frame.height}@2x` +
-    `?access_token=${token}`
+    `https://api.mapbox.com/styles/v1/mapbox/${topo ? 'outdoors-v12' : 'satellite-v9'}/static/` +
+    `path-4+${topo ? TOPO_ROUTE.slice(1) : ROUTE_COLOR}-${topo ? 1 : 0.9}(${line})/${at}/${frame.width}x${frame.height}@2x` +
+    `?${topo ? noMetres : ''}access_token=${token}`
   );
 }
 

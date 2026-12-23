@@ -13,12 +13,15 @@ export function TrailSights({
   enabled,
   loop,
   fromLowEnd,
+  scale = 1,
 }: {
   trailId: string;
   enabled: boolean;
   loop: boolean;
   /** Mapped lines start at their lower end, which isn't always where hikers do. */
   fromLowEnd: boolean;
+  /** Metres walked per metre of mapped line, so these miles match the rest of the page. */
+  scale?: number;
 }) {
   const c = useColors();
   const sights = useTrailSights(trailId, enabled).data ?? [];
@@ -41,7 +44,7 @@ export function TrailSights({
           </View>
           {/* A loop can be walked either way round, so a mile mark would mislead. */}
           {loop ? null : (
-            <Text style={{ ...numericStyle('medium'), color: c.distance, fontSize: 14 }}>{formatDistance(sight.atM / 1000)}</Text>
+            <Text style={{ ...numericStyle('medium'), color: c.distance, fontSize: 14 }}>{formatDistance((sight.atM * scale) / 1000)}</Text>
           )}
         </View>
       ))}

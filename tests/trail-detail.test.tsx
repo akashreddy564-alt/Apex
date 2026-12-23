@@ -34,6 +34,7 @@ jest.mock('@/components/trail/TrailInfo', () => ({
   },
 }));
 jest.mock('@/components/trail/TrailSights', () => ({ TrailSights: () => null }));
+jest.mock('@/hooks/useTrailSights', () => ({ useTrailSights: () => ({ data: [] }) }));
 jest.mock('@/hooks/useHikerStats', () => ({ useHikerStats: () => ({ data: null }) }));
 
 const server = (id: string, osm_ref: string | null) => ({

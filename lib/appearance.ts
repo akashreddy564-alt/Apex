@@ -5,6 +5,8 @@ export type ScoreStyle = 'number' | 'peak' | 'blaze';
 export interface Settings {
   appearance: Appearance;
   scoreStyle: ScoreStyle;
+  /** Live map, distance left and off-trail warnings while recording. Off until it's been proven outdoors. */
+  trailGuide: boolean;
 }
 
 const APPEARANCES: readonly Appearance[] = ['system', 'dark', 'light'];
@@ -16,7 +18,7 @@ export function parseSettings(raw: unknown): Settings {
   // Apex is designed light-first; dark stays a choice in Settings.
   const appearance = APPEARANCES.find((v) => v === record.appearance) ?? 'light';
   const scoreStyle = SCORE_STYLES.find((v) => v === record.scoreStyle) ?? 'number';
-  return { appearance, scoreStyle };
+  return { appearance, scoreStyle, trailGuide: record.trailGuide === true };
 }
 
 /** Resolves `'system'` against the OS color scheme (`'dark'` or `'light'`). */

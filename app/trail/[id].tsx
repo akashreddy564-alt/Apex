@@ -11,9 +11,10 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ElevationScrubber } from '@/components/craft/ElevationScrubber';
-import { RouteTracer } from '@/components/craft/RouteTracer';
-import { Eyebrow, PressScale, SlideToStart } from '@/components/motion';
+import { PressScale, SlideToStart } from '@/components/motion';
 import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
+import { MileByMile } from '@/components/trail/MileByMile';
+import { TakeItWithYou } from '@/components/trail/TakeItWithYou';
 import { TrailConditions } from '@/components/trail/TrailConditions';
 import { TrailInfo } from '@/components/trail/TrailInfo';
 import { TrailTasteLine } from '@/components/home/TastePicks';
@@ -22,7 +23,7 @@ import { TrailSights } from '@/components/trail/TrailSights';
 import { TrailStats } from '@/components/trail/TrailStats';
 import { TrailSummary } from '@/components/trail/TrailSummary';
 import { SHAPE_LABEL, TrailHero, heroHeight } from '@/components/trail/TrailHero';
-import { TrailMap } from '@/components/trail/TrailMap';
+import { TrailMapTop } from '@/components/trail/TrailMapTop';
 import { TrailPlaceField } from '@/components/trail/TrailPlaceField';
 import { trailNotes } from '@/data/trailNotes';
 import { useColors } from '@/hooks/useColors';
@@ -37,7 +38,9 @@ import { ensureTrail } from '@/lib/catalogRemote';
 import { newestLog } from '@/lib/logRegister';
 import { describePlacement, placementScoreLabel } from '@/lib/ranking';
 import { trailCover } from '@/lib/trailCover';
+import type { MapLook } from '@/lib/topoMap';
 import { trailHeadline } from '@/lib/trailHeadline';
+import { trailLine, walkedPerMapped } from '@/lib/trailLine';
 import { isParkNetwork, planTrail, type HikeMode } from '@/lib/trailPlan';
 import { useRankingStore } from '@/stores/rankingStore';
 import { usePendingStart } from '@/stores/pendingStart';
@@ -162,6 +165,9 @@ export default function TrailDetailScreen() {
     { width: Math.min(640, Math.round(width)), height: Math.min(640, heroHeight(windowHeight)) },
     { framed: true },
   );
+  const placementLabel = placement
+    ? placementScoreLabel(placement.ranking.bucket, placement.count, placement.score, placement.ordinal)
+    : null;
   // A little more air above the home indicator than the bare inset.
   const sliderBottom = Math.max(insets.bottom, 12) + SLIDER_GAP;
   const showSlider = tracker.hydrated && !tracker.isTracking;
@@ -170,7 +176,14 @@ export default function TrailDetailScreen() {
   const daySeconds = planTrail(trail)?.seconds ?? headline.seconds;
   const routeHeading = park ? 'Several paths' : headline.shape ? SHAPE_LABEL[headline.shape] : null;
   const hasRoute = (trail.path?.coordinates?.length ?? 0) >= 2;
-  const card = cardStyle(c);
+  const openMap = (look: MapLook) => router.push({ pathname: '/trail-map/[id]', params: { id: trail.id, look } });
+  // Your own photo keeps the top of the page; the map then sits right under the numbers.
+  const mapOnTop = hasRoute && cover?.kind !== 'photo';
+  const chips = [...(notes.flags ?? []), placementLabel ?? 'Unranked'];
+  const line = trailLine(trail.path?.coordinates ?? []);
+  const walked = line ? walkedPerMapped(trail.elevation_profile, line) : 1;
+  // A mapped line has one known direction; a loop, a park or half a loop doesn't.
+  const milesProfile = park || headline.shape === 'loop' || headline.source !== 'trail' ? [] : headline.mode !== null ? trail.elevation_profile : headline.profile;
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }}>
@@ -182,83 +195,78 @@ export default function TrailDetailScreen() {
         onScroll={onScroll}
         scrollEventThrottle={16}
       >
-        <TrailHero
-          trailId={trail.id}
-          name={trail.name}
-          region={trail.region}
-          shape={trail.shape}
-          flags={notes.flags}
-          cover={cover}
-          placementLabel={
-            placement
-              ? placementScoreLabel(
-                  placement.ranking.bucket,
-                  placement.count,
-                  placement.score,
-                  placement.ordinal,
-                )
-              : null
-          }
-          top={placement?.ordinal === 1 && placement.ranking.bucket === 'loved'}
-          scrollY={scrollY}
-          route={{ path: coverPath, along }}
-        />
+        {mapOnTop ? (
+          <>
+            <TrailMapTop
+              key={trail.id}
+              path={trail.path}
+              along={along}
+              width={width}
+              height={heroHeight(windowHeight)}
+              top={Math.max(insets.top, 10) + 6}
+              onOpen={openMap}
+            />
+            <View style={{ paddingHorizontal: 18, paddingTop: 16 }}>
+              <Text accessibilityRole="header" style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontWeight: 'normal', fontSize: 30, lineHeight: 34, letterSpacing: -0.6 }}>
+                {trail.name}
+              </Text>
+              <Text style={{ marginTop: 4, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15 }}>
+                {routeHeading ? `${trail.region} · ${routeHeading}` : trail.region}
+              </Text>
+              <View style={{ marginTop: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {chips.map((chip) => (
+                  <View key={chip} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 99, borderWidth: 1, borderColor: c.border }}>
+                    <Text style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 12 }}>{chip}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          </>
+        ) : (
+          <TrailHero
+            trailId={trail.id}
+            name={trail.name}
+            region={trail.region}
+            shape={trail.shape}
+            flags={notes.flags}
+            cover={cover}
+            placementLabel={placementLabel}
+            top={placement?.ordinal === 1 && placement.ranking.bucket === 'loved'}
+            scrollY={scrollY}
+          />
+        )}
 
         <Animated.View style={[entranceStyle, { gap: 12, paddingHorizontal: 16, paddingTop: 14 }]}>
           <TrailSummary trail={trail} headline={headline} onMode={(next) => setPicked({ id: trail.id, mode: next })} />
           <TrailPlaceField key={trail.id} trail={trail} />
+          {hasRoute && !mapOnTop ? (
+            <View style={{ borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: c.border }}>
+              <TrailMapTop key={trail.id} path={trail.path} along={along} width={width - 32} height={260} onOpen={openMap} />
+            </View>
+          ) : null}
+          {notes.route ? (
+            <Text style={{ paddingHorizontal: 2, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20, color: c.fg2 }}>{notes.route}</Text>
+          ) : null}
+
+          <TrailConditions trailId={trail.id} />
+          <TrailInfo trail={trail} seconds={daySeconds} showTypical={headline.source !== 'hikers'} />
+
           <ElevationScrubber
             key={`${trail.id}-${headline.mode ?? 'whole'}`}
             profile={headline.profile}
             shape={headline.shape}
             progress={along}
           />
+          <MileByMile profile={milesProfile} fromLowEnd={headline.mode !== null} />
+          <TrailSights scale={walked} trailId={trail.id} enabled={isCatalogTrail(trail) && !park} loop={headline.shape === 'loop'} fromLowEnd={headline.mode !== null} />
 
-          <TrailConditions trailId={trail.id} />
-          <TrailInfo trail={trail} seconds={daySeconds} showTypical={headline.source !== 'hikers'} />
-
-          {hasRoute || routeHeading || notes.route ? (
-            <View style={[card, { flexDirection: 'row', alignItems: 'center', gap: 14 }]}>
-              {hasRoute ? <RouteTracer path={trail.path} fraction={along} /> : null}
-              <View style={{ flex: 1, gap: 4 }}>
-                <Eyebrow>Route</Eyebrow>
-                {routeHeading ? (
-                  <Text
-                    style={{
-                      fontFamily: fonts.display,
-                      fontWeight: 'normal',
-                      fontSize: 22,
-                      lineHeight: 23,
-                      letterSpacing: -0.33,
-                      color: c.fg,
-                      fontVariant: ['tabular-nums'],
-                    }}
-                  >
-                    {routeHeading}
-                  </Text>
-                ) : null}
-                {notes.route ? (
-                  <Text style={{ marginTop: 2, fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fgMuted }}>
-                    {notes.route}
-                  </Text>
-                ) : null}
-              </View>
-            </View>
-          ) : null}
-
-          <TrailMap canonical={trail.path} recorded={recorded} />
+          <TakeItWithYou trail={trail} distanceKm={headline.distanceKm} gainM={headline.gainM} seconds={headline.seconds} />
           {isCatalogTrail(trail) ? (
-            <Text style={{ marginTop: -4, color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>
-              {CATALOG_CREDIT}
-            </Text>
+            <Text style={{ marginTop: -4, color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>{CATALOG_CREDIT}</Text>
           ) : null}
           {ownerLabel(trail) ? (
-            <Text style={{ marginTop: -4, color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>
-              {ownerLabel(trail)}
-            </Text>
+            <Text style={{ marginTop: -4, color: c.fgMuted, fontFamily: fonts.uiMedium, fontSize: 13 }}>{ownerLabel(trail)}</Text>
           ) : null}
-
-          <TrailSights trailId={trail.id} enabled={isCatalogTrail(trail) && !park} loop={headline.shape === 'loop'} fromLowEnd={headline.mode !== null} />
 
           {yours ? (
             <View style={{ marginTop: 10 }}>
