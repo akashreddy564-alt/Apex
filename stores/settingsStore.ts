@@ -7,6 +7,7 @@ import { parseSettings, type Appearance, type ScoreStyle, type Settings } from '
 interface SettingsState extends Settings {
   setAppearance: (appearance: Appearance) => void;
   setScoreStyle: (scoreStyle: ScoreStyle) => void;
+  setTrailGuide: (on: boolean) => void;
 }
 
 /** Personal display settings. They change only how this phone shows things. */
@@ -16,6 +17,7 @@ export const useSettings = create<SettingsState>()(
       ...parseSettings(undefined),
       setAppearance: (appearance) => set({ appearance }),
       setScoreStyle: (scoreStyle) => set({ scoreStyle }),
+      setTrailGuide: (trailGuide) => set({ trailGuide }),
     }),
     {
       name: 'apex-settings',
@@ -26,7 +28,7 @@ export const useSettings = create<SettingsState>()(
         return version < 2 && saved.appearance === 'system' ? { ...saved, appearance: 'light' } : saved;
       },
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: (state) => ({ appearance: state.appearance, scoreStyle: state.scoreStyle }),
+      partialize: (state) => ({ appearance: state.appearance, scoreStyle: state.scoreStyle, trailGuide: state.trailGuide }),
       merge: (persisted, current) => ({ ...current, ...parseSettings(persisted) }),
     },
   ),

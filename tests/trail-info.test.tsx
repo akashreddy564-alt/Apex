@@ -6,7 +6,9 @@ let mockStats: unknown = null;
 let mockDays: unknown[] = [];
 jest.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: unknown[] }) =>
-    queryKey[0] === 'trailHikerStats' ? { data: mockStats } : { data: mockDays, isError: false },
+    queryKey[0] === 'trailHikerStats'
+      ? { data: mockStats }
+      : { data: queryKey[0] === 'trailForecast' ? mockDays : undefined, isError: false },
 }));
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));

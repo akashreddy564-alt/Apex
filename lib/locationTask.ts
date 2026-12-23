@@ -5,6 +5,7 @@ import { Platform } from 'react-native';
 
 import { appendFixes, type LocationFix } from '@/lib/activeHike';
 import { backgroundRecordingAvailable } from '@/lib/recordingEnvironment';
+import { guideFixes } from '@/lib/trailGuideRunner';
 
 export const HIKE_LOCATION_TASK = 'apex-hike-location';
 
@@ -21,7 +22,8 @@ export function toFix(location: Location.LocationObject): LocationFix {
 export function publishLocationObjects(locations: Location.LocationObject[]): void {
   const fixes = locations.map(toFix);
   if (fixes.length === 0) return;
-  void appendFixes(fixes);
+  // The hike first: guiding must never cost a recorded point.
+  void appendFixes(fixes).finally(() => guideFixes(fixes));
 }
 
 const taskOptions: Location.LocationTaskOptions = {

@@ -34,6 +34,7 @@ jest.mock('@/components/trail/TrailInfo', () => ({
   },
 }));
 jest.mock('@/components/trail/TrailSights', () => ({ TrailSights: () => null }));
+jest.mock('@/hooks/useTrailSights', () => ({ useTrailSights: () => ({ data: [] }) }));
 let mockAccess = 'open';
 jest.mock('@/hooks/useInviteProgress', () => ({ useFlyoverAccess: () => ({ access: mockAccess }) }));
 jest.mock('@/hooks/useHikerStats', () => ({ useHikerStats: () => ({ data: null }) }));

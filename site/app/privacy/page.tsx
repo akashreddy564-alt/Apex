@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <LegalPage
       intro="Apex records your hikes so you can rank them and share them with friends. This page says what we keep, who can see it, and how to take it back."
       title="Privacy Policy"
-      updated="December 22, 2026"
+      updated="December 23, 2026"
     >
       <Section title="What Apex keeps">
         <ul>
@@ -63,7 +63,8 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <b>Recording a hike:</b> to draw your route and measure your climb, including with the screen
-            off, until you end the hike.
+            off, until you end the hike. If you turn on the on-trail guide, also to show where you are on the
+            map and warn you when you leave the trail.
           </li>
           <li>
             <b>Finding trails near you:</b> while the app is open, to show nearby trails and put closer ones
@@ -122,11 +123,15 @@ export default function PrivacyPage() {
             about a kilometer, if you’ve allowed location; when you name where a hike was, that hike’s
             starting point. A map of search results loads the map for the area it shows. To draw a map of a
             route, Apex sends Mapbox the route’s line, without your name. For your own hikes, that’s the full
-            route.
+            route. The live map in the on-trail guide loads the map for the area around you.
           </li>
           <li>
             Open-Meteo: weather. Apex sends the rough area of a trail or of your last hike, to about a
             kilometer, never your phone’s location.
+          </li>
+          <li>
+            National Weather Service: weather alerts in the US. When you open a trail, Apex asks for alerts at
+            its trailhead and highest point, never your phone’s location.
           </li>
           <li>Google Fonts and jsDelivr: files the 3D flyover needs.</li>
           <li>Expo: delivering app updates.</li>

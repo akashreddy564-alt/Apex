@@ -5,17 +5,19 @@ import { applyNativeScheme, parseSettings, resolveAppearance } from './appearanc
 
 describe('parseSettings', () => {
   it('defaults to light and number', () => {
-    assert.deepEqual(parseSettings(undefined), { appearance: 'light', scoreStyle: 'number' });
+    assert.deepEqual(parseSettings(undefined), { appearance: 'light', scoreStyle: 'number', trailGuide: false });
   });
 
   it('keeps valid values', () => {
     assert.deepEqual(parseSettings({ appearance: 'light', scoreStyle: 'blaze' }), {
       appearance: 'light',
       scoreStyle: 'blaze',
+      trailGuide: false,
     });
     assert.deepEqual(parseSettings({ appearance: 'system', scoreStyle: 'peak' }), {
       appearance: 'system',
       scoreStyle: 'peak',
+      trailGuide: false,
     });
   });
 
@@ -23,12 +25,18 @@ describe('parseSettings', () => {
     assert.deepEqual(parseSettings({ appearance: 'neon', scoreStyle: 'peak' }), {
       appearance: 'light',
       scoreStyle: 'peak',
+      trailGuide: false,
     });
   });
 
+  it('turns the on-trail guide on only when it was chosen', () => {
+    assert.equal(parseSettings({ trailGuide: true }).trailGuide, true);
+    assert.equal(parseSettings({ trailGuide: 'yes' }).trailGuide, false);
+  });
+
   it('survives garbage', () => {
-    assert.deepEqual(parseSettings('{oops'), { appearance: 'light', scoreStyle: 'number' });
-    assert.deepEqual(parseSettings(null), { appearance: 'light', scoreStyle: 'number' });
+    assert.deepEqual(parseSettings('{oops'), { appearance: 'light', scoreStyle: 'number', trailGuide: false });
+    assert.deepEqual(parseSettings(null), { appearance: 'light', scoreStyle: 'number', trailGuide: false });
   });
 });
 

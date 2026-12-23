@@ -85,6 +85,7 @@ const base = {
 const mockIdle = { ...base, isTracking: false, session: null };
 const mockBusy = { ...base, isTracking: true, session: { trailId: 'other', points: [] } };
 let mockTracker: typeof mockIdle | typeof mockBusy = mockIdle;
+jest.mock('@/hooks/useTrailSights', () => ({ useTrailSights: () => ({ data: undefined }) }));
 jest.mock('@/hooks/useTrailTracker', () => ({ useTrailTracker: () => mockTracker }));
 
 import LogScreen from '@/app/(tabs)/log';

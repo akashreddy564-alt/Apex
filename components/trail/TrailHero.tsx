@@ -34,7 +34,7 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
  * the same framing the image was made with. Lives inside the drifting layer, so
  * it stays on the route as the photo moves.
  */
-function RouteDot({ path, frame, along }: { path: GeoJSONLineString; frame: CoverFrame; along: SharedValue<number> }) {
+export function RouteDot({ path, frame, along }: { path: GeoJSONLineString; frame: CoverFrame; along: SharedValue<number> }) {
   const geo = useMemo(() => {
     const points = projectOnCover(path.coordinates, frame);
     const xs = points.map((p) => p.x);

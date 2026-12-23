@@ -5,9 +5,11 @@ import { Navigation, Sunset } from 'lucide-react-native';
 import { Linking, Platform, Text, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
+import { TopWeather } from '@/components/trail/TopWeather';
+import { WeatherAlerts } from '@/components/trail/WeatherAlerts';
 import { useColors } from '@/hooks/useColors';
 import { formatDistance, formatDuration, formatElevation } from '@/lib/format';
-import { supabase } from '@/lib/supabase';
+import { topPoint } from '@/lib/topWeather';
 import {
   clockLabel,
   dayLabel,
@@ -20,6 +22,7 @@ import {
   trailheadPoint,
   type TrailDay,
 } from '@/lib/trailInfo';
+import { isParkNetwork } from '@/lib/trailPlan';
 import { cardStyle, fonts, numericStyle } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
 
@@ -64,6 +67,8 @@ export function TrailInfo({
   const forecast = useTrailForecast(point ? trailForecastUrl(point) : null);
   const days = forecast.data ?? [];
   const today = days[0] ?? null;
+  // One path of a park isn't the walk you'll do, so its high point would mislead.
+  const top = isParkNetwork(trail) ? null : topPoint(trail);
 
   const typical = stats && showTypical
     ? [
@@ -81,6 +86,8 @@ export function TrailInfo({
   return (
     <View style={[cardStyle(c), { marginTop: 12, gap: 14 }]} accessibilityLabel="Trail info">
       <Label>PLAN YOUR DAY</Label>
+
+      {point ? <WeatherAlerts points={top ? [point, top] : [point]} /> : null}
 
       {point ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
@@ -133,13 +140,16 @@ export function TrailInfo({
               </Text>
             ) : needed && daylight ? (
               <Text style={{ color: c.fg2, fontFamily: fonts.uiMedium, fontSize: 13, marginTop: 2 }}>
-                This hike takes longer than today’s daylight
+                This hike takes longer than today’s daylight. Bring a headlamp.
               </Text>
             ) : null}
           </View>
         </View>
       ) : null}
 
+      {days.length > 0 && top ? (
+        <Text style={{ marginBottom: -6, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>At the trailhead</Text>
+      ) : null}
       {days.length > 0 ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           {days.map((day, i) => (
@@ -166,8 +176,12 @@ export function TrailInfo({
         <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 13 }}>Weather isn’t available right now.</Text>
       ) : null}
 
+      {top ? <TopWeather top={top} /> : null}
+
       {days.length > 0 ? (
-        <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>Weather at the trailhead · Open-Meteo</Text>
+        <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11 }}>
+          {top ? 'Weather by Open-Meteo. Wind at the top is the strongest forecast near that height.' : 'Weather at the trailhead · Open-Meteo'}
+        </Text>
       ) : null}
     </View>
   );
