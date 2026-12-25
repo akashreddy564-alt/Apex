@@ -12,6 +12,7 @@ jest.mock('@/lib/offlineMapFiles', () => ({
   SaveStopped: class extends Error {},
   downloadMap: (...args: unknown[]) => mockDownload(...args),
   deleteMap: (id: string) => mockDelete(id),
+  deleteAllMaps: () => mockDelete('all'),
   hasMap: () => mockFiles,
 }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
@@ -102,6 +103,18 @@ it('puts a trail with a saved map back in the trail list after a restart', async
   expect(useTrailCache.getState().getTrail(trail.id)).toBeUndefined();
   keepOfflineTrails()();
   expect(useTrailCache.getState().getTrail(trail.id)?.name).toBe('Test Ridge');
+});
+
+it('keeps no copy of another hiker’s own trail, and forgets everything with the account', async () => {
+  const theirs = { ...trail, id: 'theirs', source: 'user' } as Trail;
+  await useOfflineMaps.getState().save(theirs);
+  expect(mockDownload).not.toHaveBeenCalled();
+  useOfflineMaps.setState({ maps: [{ trailId: 'theirs', trail: theirs, bytes: 1, savedAt: '' }] });
+  keepOfflineTrails()();
+  expect(useTrailCache.getState().getTrail('theirs')).toBeUndefined();
+  useOfflineMaps.getState().clearAll();
+  expect(useOfflineMaps.getState().maps).toEqual([]);
+  expect(mockDelete).toHaveBeenCalledWith('all');
 });
 
 it('a map whose files are gone does not count', () => {

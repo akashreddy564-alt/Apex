@@ -7,6 +7,7 @@ import { DirectionsPanel } from '@/components/trail/DirectionsPanel';
 import { GpxPanel, hasGpx } from '@/components/trail/GpxPanel';
 import { OfflineMapPanel } from '@/components/trail/OfflineMapPanel';
 import { useColors } from '@/hooks/useColors';
+import { isCatalogTrail } from '@/lib/catalog';
 import { canSaveMaps } from '@/lib/offlineMapFiles';
 import { say } from '@/lib/say';
 import { trailheadPoint } from '@/lib/trailInfo';
@@ -70,7 +71,7 @@ export function TrailActions({ trail }: { trail: Trail }) {
         toggle({ trailId: id, name, region });
       }, saved)}
       {point ? action(Navigation, 'Directions', 'Directions to the trail', () => setPanel('directions')) : null}
-      {hasRoute && canSaveMaps
+      {hasRoute && canSaveMaps && isCatalogTrail(trail)
         ? action(
             offline ? CircleCheck : Download,
             offline ? 'Offline' : running ? `${percent}%` : saving?.failed ? 'Try again' : 'Offline map',

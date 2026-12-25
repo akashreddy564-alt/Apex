@@ -95,6 +95,15 @@ export async function readTiles(trailId: string, keys: readonly string[]): Promi
   return Object.fromEntries(read);
 }
 
+export function deleteAllMaps(): void {
+  if (!canSaveMaps) return;
+  try {
+    if (root().exists) root().delete();
+  } catch {
+    // The list is already empty, so nothing opens what is left.
+  }
+}
+
 export function deleteMap(trailId: string): void {
   if (!canSaveMaps) return;
   try {
