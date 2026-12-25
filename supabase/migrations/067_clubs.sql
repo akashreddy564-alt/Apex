@@ -751,8 +751,9 @@ begin
           array(select s.user_id from public.club_shares s where s.club_id = c.id and s.trails), 3) b
       ),
       'recent', (
-        select coalesce(jsonb_agg(r order by r.hiked_at desc), '[]') from (
-          select p.display_name, p.username, p.avatar_path, t.name as trail, h.trail_id, h.km, h.gain_m, h.hiked_at
+        select coalesce(jsonb_agg(r order by r.day desc, r.display_name), '[]') from (
+          -- The day only: never the hour someone was out.
+          select p.display_name, p.username, p.avatar_path, t.name as trail, h.trail_id, h.km, h.gain_m, (h.hiked_at at time zone c.time_zone)::date as day
           from public.club_hikes h
           join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.named and s.trails
           join public.profiles p on p.id = h.user_id

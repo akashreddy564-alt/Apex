@@ -14,9 +14,11 @@ mkdir -p "$PGHOST"
 if [ ! -d "$WORK/data" ]; then
   "$PGBIN/initdb" -D "$WORK/data" -U postgres -A trust -E UTF8 --locale=en_US.UTF-8 --locale-provider=icu --icu-locale=en-US >/dev/null
 fi
-"$PGBIN/pg_ctl" -D "$WORK/data" status >/dev/null 2>&1 ||
+if ! "$PGBIN/pg_ctl" -D "$WORK/data" status >/dev/null 2>&1; then
   "$PGBIN/pg_ctl" -D "$WORK/data" -l "$WORK/log" -w -o "-c listen_addresses='' -k $PGHOST -p $PGPORT -c fsync=off" start >/dev/null
-trap '"$PGBIN/pg_ctl" -D "$WORK/data" -m fast stop >/dev/null' EXIT
+  # Left running if it already was, or for the dev server (KEEP=1).
+  [ -n "${KEEP:-}" ] || trap '"$PGBIN/pg_ctl" -D "$WORK/data" -m fast stop >/dev/null' EXIT
+fi
 psql() { "$PGBIN/psql" -X -q -v ON_ERROR_STOP=1 "$@"; }
 
 # The live schema before Clubs changes slowly, so it's kept as a template.

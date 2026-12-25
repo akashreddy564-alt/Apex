@@ -30,7 +30,6 @@ function text(raw: string | undefined): string {
       const code = dec ? Number(dec) : parseInt(hex!, 16);
       return code > 31 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
     });
-  // eslint-disable-next-line no-control-regex
   return plain.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
