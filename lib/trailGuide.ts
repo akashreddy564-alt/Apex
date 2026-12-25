@@ -227,14 +227,16 @@ export function guideView(route: GuideRoute, state: GuideState): GuideView {
   const ahead = route.stops
     .filter((stop) => (stop.atM - state.alongM) * state.heading > AT_STOP_M)
     .sort((a, b) => (a.atM - b.atM) * state.heading)[0];
+  // The summit the trail ends on: one line, with its name.
+  const goal = goalM !== homeM && ahead && Math.abs(ahead.atM - goalM) <= AT_STOP_M ? ahead : null;
   return {
     ...none,
     left: {
-      label: goalM === homeM ? 'Back to the start' : 'To the end of the trail',
+      label: goal ? `To ${goal.name}` : goalM === homeM ? 'Back to the start' : 'To the end of the trail',
       distanceM: Math.abs(goalM - state.alongM) * scale,
       climbM: climbBetween(route, line, state.alongM, goalM),
     },
-    next: ahead
+    next: ahead && !goal
       ? {
           name: ahead.name,
           distanceM: Math.abs(ahead.atM - state.alongM) * scale,
