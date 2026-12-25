@@ -15,10 +15,15 @@
 --                fill the list. When the text says "trail" (or "trai", half
 --                typed), a name must also resemble its other words. "trail" is in
 --                two of three names, so "mountian trail" resembled 48,000 of them.
+--   Starts       names that start with the text come first, so when those fill the
+--                list nothing else is read ("trail" is in 47,000 names).
 -- %, _ and \ are now plain text, as in search_trails. Trails that tie on
 -- everything keep one order (by id) instead of any.
 --
 -- To go back: run search_catalog from 047 again.
+
+-- Loads pg_trgm, or its setting on the function below is refused.
+select similarity('trail', 'trial');
 
 create or replace function public.search_catalog(
   q text,
@@ -44,27 +49,36 @@ as $$
 declare
   term text := lower(left(btrim(coalesce($1, '')), 60));
   pattern text := '%' || regexp_replace(term, '([\\%_])', '\\\1', 'g') || '%';
-  -- Longest first, but words most names have go last: the first narrows the search.
+  -- Longest first, but words many names have go last: the first narrows the search.
   words text[] := array(
     select '%' || regexp_replace(w, '([\\%_])', '\\\1', 'g') || '%'
     from unnest(regexp_split_to_array(term, '[\s,]+')) w
     where w <> ''
-    order by w in ('trail', 'trails', 'trailhead', 'path', 'loop', 'hike'), length(w) desc, w
+    order by w in ('trail', 'trails', 'trailhead', 'path', 'loop', 'hike'),
+      w in ('mountain', 'mount', 'creek', 'lake', 'falls', 'canyon', 'ridge', 'peak', 'park', 'river'),
+      length(w) desc, w
   );
   here geography := case
     when near_lon between -180 and 180 and near_lat between -90 and 90
     then st_setsrid(st_makepoint(near_lon, near_lat), 4326)::geography end;
   want integer := least(greatest(coalesce(lim, 30), 1), 50);
   -- The text without "trail", as far as it is typed, and other words most names have.
-  core text := btrim(regexp_replace(term, '\y(trai?|trail(s|h|he|hea|head)?|path|loop|hike)\y', ' ', 'g'), ' ,');
+  core text := btrim(regexp_replace(term, '\y(tra[il]{0,3}(s|h|he|hea|head)?|path|loop|hike)\y', ' ', 'g'), ' ,');
   filler boolean := core <> term;
   matches integer;
   fuzzy boolean := false;
+  starts_only boolean;
 begin
   if length(term) < 2 then return; end if;
+  starts_only := (
+    select count(*) from (
+      select 1 from public.trails t
+      where t.source = 'catalog' and lower(t.name) like substr(pattern, 2) limit want
+    ) c
+  ) >= want;
   -- With four letters or more a typo is possible. Count the real matches, no
   -- further than a full list.
-  if length(term) >= 4 then
+  if length(term) >= 4 and not starts_only then
     matches := (
       select count(*) from (
         select 1 from public.trails t
@@ -92,9 +106,10 @@ begin
     from public.trails t
     where t.source = 'catalog'
       and (
-        lower(t.name) like pattern
-        or lower(t.region) like pattern
-        or ((lower(t.name) like words[1] or lower(t.region) like words[1])
+        (starts_only and lower(t.name) like substr(pattern, 2))
+        or (not starts_only and lower(t.name) like pattern)
+        or (not starts_only and lower(t.region) like pattern)
+        or (not starts_only and (lower(t.name) like words[1] or lower(t.region) like words[1])
           and lower(t.name || ' ' || coalesce(t.region, '')) like all (words))
         or (fuzzy and not filler and lower(t.name) % term)
         or (fuzzy and filler and lower(t.name) % term and lower(t.name) %> core)
