@@ -121,7 +121,7 @@ function TrailCard({ card: { trail, awayM }, yours, opening, failed, onOpen }: T
         <View style={{ flex: 1, width: CARD_W, borderRadius: 16, borderWidth: 1, borderColor: withAlpha(c.climb, 0.25), backgroundColor: c.surface, overflow: 'hidden' }}>
           <MapPicture trail={trail} />
           {rating ? (
-            <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 6, maxWidth: CARD_W - 56 }}>
+            <View pointerEvents="none" style={{ position: 'absolute', top: MAP_H - 30, left: 6, maxWidth: CARD_W - 12 }}>
               <RatingTag rating={rating} onPhoto small />
             </View>
           ) : null}
