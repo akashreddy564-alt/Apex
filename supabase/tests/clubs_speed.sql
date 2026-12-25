@@ -9,6 +9,7 @@ insert into public.club_members (club_id, user_id) select 'cccccccc-0000-4000-80
 insert into public.club_shares (club_id, user_id, hikes, named, trails) select 'cccccccc-0000-4000-8000-000000000001', id, true, true, true from auth.users;
 insert into public.club_hikes select 'cccccccc-0000-4000-8000-000000000001', gen_random_uuid(), ('00000000-0000-4000-8000-' || lpad((1 + n % 500)::text, 12, '0'))::uuid,
   ('aaaaaaaa-0000-4000-8000-' || lpad((1 + (random() * 1999)::int)::text, 12, '0'))::uuid, now() - random() * interval '7 years', now() - interval '1 day', 8, 400 from generate_series(1, 250000) n;
+insert into public.hike_logs (id, user_id, trail_id, duration_seconds, created_at) select log_id, user_id, trail_id, 1, hiked_at from public.club_hikes;
 set session_replication_role = default;
 analyze;
 \o

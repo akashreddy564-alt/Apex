@@ -90,7 +90,7 @@ create table if not exists public.club_shares (
   imports boolean not null default false,
   -- Only hikes after this. Null means all of them.
   since timestamptz,
-  delay_hours integer not null default 24 check (delay_hours between 0 and 336),
+  delay_hours integer not null default 24 check (delay_hours between 24 and 336),
   updated_at timestamptz not null default now(),
   primary key (club_id, user_id),
   foreign key (club_id, user_id) references public.club_members (club_id, user_id) on delete cascade
@@ -187,12 +187,17 @@ security definer
 set search_path = public, extensions
 as $$
 begin
+  -- Takes turns with a change of mind, so a hike being saved right now can't
+  -- be counted under the old choice.
+  perform 1 from public.club_shares s where s.club_id = c and s.user_id = person for share;
   delete from public.club_hikes h where h.club_id = c and h.user_id = person and (only_log is null or h.log_id = only_log);
   insert into public.club_hikes (club_id, log_id, user_id, trail_id, hiked_at, shows_at, km, gain_m)
   select c, l.id, person,
     case when t.source = 'catalog' then t.id end,
     l.created_at,
-    l.created_at + make_interval(hours => s.delay_hours),
+    -- Always at midnight where the club is. Showing a hike the moment it
+    -- ended, or exactly a day later, would tell the club what time that was.
+    (date_trunc('day', l.created_at at time zone c2.time_zone) + make_interval(days => ceil(s.delay_hours / 24.0)::integer)) at time zone c2.time_zone,
     coalesce(src.km, round((st_length(l.recorded_path) / 1000)::numeric, 2)),
     case
       when src.log_id is null then apex_private.board_gain(l.trail_id, l.elevation_gain_m, l.recorded_path)
@@ -204,6 +209,7 @@ begin
       )
     end
   from public.club_shares s
+  join public.clubs c2 on c2.id = s.club_id
   join public.hike_logs l on l.user_id = person and (only_log is null or l.id = only_log)
   join public.trails t on t.id = l.trail_id
   left join public.hike_sources src on src.log_id = l.id
@@ -230,7 +236,7 @@ begin
   -- In the body, not above: only errors in here are caught below.
   if tg_table_name = 'hike_logs' then log := new.id; else log := new.log_id; end if;
   perform apex_private.sync_club_hikes(s.club_id, new.user_id, log)
-  from public.club_shares s where s.user_id = new.user_id and s.hikes;
+  from public.club_shares s where s.user_id = new.user_id;
   return null;
 exception when others then
   raise warning 'club sync failed for hike %: %', log, sqlerrm;
@@ -263,11 +269,12 @@ begin
     c, person,
     coalesce((p ->> 'hikes')::boolean, false),
     coalesce((p ->> 'named')::boolean, false),
-    coalesce((p ->> 'trails')::boolean, false),
+    -- A trail list without a name would only invite guessing.
+    coalesce((p ->> 'trails')::boolean and (p ->> 'named')::boolean, false),
     coalesce((p ->> 'imports')::boolean, false),
     -- "From now on" keeps the day it was first chosen.
     case when p ->> 'since' = 'all' then null when had and old_since is not null then old_since else now() end,
-    least(greatest(coalesce((p ->> 'delay_hours')::integer, 24), 0), 336)
+    least(greatest(coalesce((p ->> 'delay_hours')::integer, 24), 24), 336)
   )
   on conflict (club_id, user_id) do update set
     hikes = excluded.hikes, named = excluded.named, trails = excluded.trails, imports = excluded.imports,
@@ -284,15 +291,24 @@ language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  heir uuid;
 begin
-  if exists (select 1 from public.club_members m where m.club_id = old.club_id and m.role = 'owner') then return null; end if;
-  update public.club_members m set role = 'owner'
-  where m.club_id = old.club_id and m.user_id = (
-    select x.user_id from public.club_members x where x.club_id = old.club_id
-    order by (x.role = 'admin') desc, x.joined_at, x.user_id limit 1
-  );
-  if not found then delete from public.clubs c where c.id = old.club_id; end if;
-  return null;
+  -- One at a time. No row means the club itself is being deleted.
+  perform 1 from public.clubs c where c.id = old.club_id for update;
+  if not found then return null; end if;
+  -- The heir may be leaving at this very moment; then look again.
+  loop
+    if exists (select 1 from public.club_members m where m.club_id = old.club_id and m.role = 'owner') then return null; end if;
+    heir := null;
+    select x.user_id into heir from public.club_members x where x.club_id = old.club_id
+    order by (x.role = 'admin') desc, x.joined_at, x.user_id limit 1;
+    if heir is null then
+      delete from public.clubs c where c.id = old.club_id;
+      return null;
+    end if;
+    update public.club_members m set role = 'owner' where m.club_id = old.club_id and m.user_id = heir;
+  end loop;
 end;
 $$;
 drop trigger if exists club_members_keep_owner on public.club_members;
@@ -523,6 +539,23 @@ end;
 $$;
 
 -- Keeps one of your hikes out of every club, or lets it back in.
+-- Imports only, so a page left open can't bring back older choices. Turning
+-- them on also counts hikes from before you joined: that's what an import is.
+create or replace function public.set_club_imports(p_club uuid, p_on boolean)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if auth.uid() is null then raise exception 'Not signed in'; end if;
+  update public.club_shares s set imports = p_on, since = case when p_on then null else s.since end, updated_at = now()
+  where s.club_id = p_club and s.user_id = auth.uid() and s.hikes;
+  if not found then raise exception 'You''re not sharing hikes with this club'; end if;
+  perform apex_private.sync_club_hikes(p_club, auth.uid());
+end;
+$$;
+
 create or replace function public.keep_hike_from_clubs(p_log uuid, p_keep boolean)
 returns void
 language plpgsql
@@ -545,16 +578,17 @@ $$;
 -- ---------------------------------------------------------------------------
 -- Members and admins
 -- ---------------------------------------------------------------------------
-create or replace function public.club_people(p_club uuid)
+create or replace function public.club_people(p_club uuid, p_offset integer default 0)
 returns table (user_id uuid, username text, display_name text, avatar_path text, role text, joined_at timestamptz, is_me boolean)
 language sql stable security definer set search_path = ''
 as $$
   select p.id, p.username, p.display_name, p.avatar_path, m.role, m.joined_at, p.id = auth.uid()
   from public.club_members m join public.profiles p on p.id = m.user_id
   where m.club_id = p_club and apex_private.club_role(p_club) is not null
-    and not apex_private.blocked_between(auth.uid(), p.id)
+    -- Admins see everyone, or blocking them would be a way not to be removed.
+    and (apex_private.club_role(p_club) in ('owner', 'admin') or not apex_private.blocked_between(auth.uid(), p.id))
   order by array_position(array['owner', 'admin', 'member'], m.role), m.joined_at, p.id
-  limit 1000
+  limit 500 offset greatest(p_offset, 0)
 $$;
 
 create or replace function public.club_waiting(p_club uuid)
@@ -646,17 +680,43 @@ returns timestamptz
 language sql stable set search_path = ''
 as $$ select case when period in ('week', 'month', 'year') then public.period_start(tz, period) else '-infinity'::timestamptz end $$;
 
--- Totals for one stretch of time. Null fields when fewer than `least_people` make them up.
-create or replace function apex_private.club_totals(c uuid, since timestamptz, until timestamptz, least_people integer)
+-- What a club may add up in one stretch of time. People who share without
+-- their name count once three of them did something in it: with fewer, the
+-- total minus the board would be exactly what one of them did.
+create or replace function apex_private.club_counted(p_club uuid, p_from timestamptz, p_to timestamptz)
+returns table (user_id uuid, trail_id uuid, hiked_at timestamptz, km numeric, gain_m integer)
+language sql stable security definer set search_path = ''
+as $$
+  -- In two steps so the time index is used, however short the stretch.
+  with x as materialized (
+    select y.user_id, y.trail_id, y.hiked_at, y.km, y.gain_m from public.club_hikes y
+    where y.club_id = p_club and y.hiked_at >= p_from and y.hiked_at < p_to and y.shows_at <= now()
+  ), h as (
+    select x.*, s.named from x join public.club_shares s on s.club_id = p_club and s.user_id = x.user_id and s.hikes
+  ), quiet as (select count(distinct h.user_id) >= 3 as enough from h where not h.named)
+  select h.user_id, h.trail_id, h.hiked_at, h.km, h.gain_m from h cross join quiet where h.named or quiet.enough
+$$;
+
+-- Two figures: 25,164 is 25,000. Visitors could otherwise subtract one
+-- number from another to get one person's.
+create or replace function apex_private.about(n numeric)
+returns numeric
+language sql immutable set search_path = ''
+as $$ select case when abs(n) < 10 then round(n) else round(n, 1 - floor(log(abs(n)))::integer) end $$;
+
+-- Totals for one stretch of time. A visitor gets them rounded, and null when
+-- fewer than five people make them up.
+create or replace function apex_private.club_totals(c uuid, since timestamptz, until timestamptz, visitor boolean)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
-  select case when count(distinct h.user_id) >= least_people then jsonb_build_object(
-    'hikes', count(*), 'km', coalesce(sum(h.km), 0), 'gain_m', coalesce(sum(h.gain_m), 0),
-    'people', count(distinct h.user_id), 'trails', count(distinct h.trail_id),
-    'longest_km', max(h.km), 'average_km', round(avg(h.km), 2)) end
-  from public.club_hikes h
-  where h.club_id = c and h.hiked_at >= since and h.hiked_at < until and h.shows_at <= now()
+  select case
+    when not visitor then jsonb_build_object('hikes', count(*), 'km', coalesce(sum(h.km), 0), 'gain_m', coalesce(sum(h.gain_m), 0),
+      'people', count(distinct h.user_id), 'trails', count(distinct h.trail_id))
+    when count(distinct h.user_id) >= 5 then jsonb_build_object('hikes', apex_private.about(count(*)), 'km', apex_private.about(sum(h.km)), 'gain_m', apex_private.about(sum(h.gain_m)),
+      'people', count(distinct h.user_id), 'trails', count(distinct h.trail_id))
+  end
+  from apex_private.club_counted(c, since, until) h
 $$;
 
 create or replace function public.club_page(p_slug text, p_period text default 'month')
@@ -670,11 +730,11 @@ declare
   c public.clubs%rowtype;
   mine text;
   asked text;
-  floor_people integer;
   floor_trail integer;
   from_at timestamptz;
   before timestamptz;
   before_end timestamptz;
+  shorter timestamptz;
   step interval;
   result jsonb;
 begin
@@ -691,36 +751,37 @@ begin
       'logo_path', c.logo_path, 'cover_path', c.cover_path, 'visibility', c.visibility, 'joining', c.joining),
     'role', mine, 'asked', asked);
   -- Behind a closed door there is a name, and that you can ask.
-  if mine is null and c.visibility <> 'public' then return result || '{"locked": true}'; end if;
+  if mine is null and c.visibility <> 'public' then
+    return result || jsonb_build_object('locked', true, 'club', (result -> 'club') - 'id' - 'logo_path' - 'cover_path');
+  end if;
 
-  floor_people := case when mine is null then 5 else 0 end;
   floor_trail := case when mine is null then 3 else 1 end;
   from_at := apex_private.club_since(c.time_zone, p_period);
   step := case p_period when 'week' then interval '7 days' when 'month' then interval '1 month' when 'year' then interval '1 year' end;
   if step is not null then
     -- As far into last month as today is into this one.
     before := ((from_at at time zone c.time_zone) - step) at time zone c.time_zone;
-    before_end := least(before + (now() - from_at), from_at);
+    -- Whole days: an end that moved with the clock would give away the hour
+    -- of each hike as it passed.
+    before_end := least(((before at time zone c.time_zone) + (date_trunc('day', now() at time zone c.time_zone) - (from_at at time zone c.time_zone))) at time zone c.time_zone, from_at);
   end if;
+  -- For a visitor: the next shorter stretch, which this one could be compared with.
+  shorter := case p_period when 'all' then apex_private.club_since(c.time_zone, 'year') when 'year' then apex_private.club_since(c.time_zone, 'month') end;
 
   return result || jsonb_build_object(
     'locked', false,
     'club', (result -> 'club') || jsonb_build_object('description', c.description, 'website', c.website, 'created_at', c.created_at,
       'members', (select count(*) from public.club_members m where m.club_id = c.id)),
-    'totals', apex_private.club_totals(c.id, from_at, 'infinity', floor_people),
-    'before', case when step is not null then apex_private.club_totals(c.id, before, before_end, floor_people) end,
-    'sharing', (select count(*) from public.club_shares s where s.club_id = c.id and s.hikes),
+    'totals', case
+      when mine is null and (select count(distinct h.user_id) from apex_private.club_counted(c.id, from_at, shorter) h) between 1 and 4 then null
+      else apex_private.club_totals(c.id, from_at, 'infinity', mine is null) end,
+    'before', case when step is not null and mine is not null then apex_private.club_totals(c.id, before, before_end, false) end,
     'weeks', (
-      select jsonb_agg(jsonb_build_object('start', w.start, 'km', w.km, 'gain_m', w.gain, 'hikes', w.hikes) order by w.start)
+      select jsonb_agg(jsonb_build_object('start', w.start, 'km', w.t -> 'km', 'gain_m', w.t -> 'gain_m', 'hikes', w.t -> 'hikes') order by w.start)
       from (
         select g.start::date as start,
-          case when count(distinct h.user_id) >= floor_people or mine is not null then coalesce(sum(h.km), 0) end as km,
-          case when count(distinct h.user_id) >= floor_people or mine is not null then coalesce(sum(h.gain_m), 0) end as gain,
-          case when count(distinct h.user_id) >= floor_people or mine is not null then count(h.log_id) end as hikes
+          apex_private.club_totals(c.id, g.start at time zone c.time_zone, (g.start + interval '1 week') at time zone c.time_zone, mine is null) as t
         from generate_series(date_trunc('week', now() at time zone c.time_zone) - interval '11 weeks', date_trunc('week', now() at time zone c.time_zone), interval '1 week') g(start)
-        left join public.club_hikes h on h.club_id = c.id and h.shows_at <= now()
-          and h.hiked_at >= g.start at time zone c.time_zone and h.hiked_at < (g.start + interval '1 week') at time zone c.time_zone
-        group by g.start
       ) w
     ),
     -- Where the trail is comes from the public catalog, never from a hiker.
@@ -740,7 +801,9 @@ begin
     ))
     || case when mine is null then '{}'::jsonb else jsonb_build_object(
       -- False until the club's first hike shows, so a new club gets a start, not zeros.
-      'started', exists (select 1 from public.club_hikes h where h.club_id = c.id and h.shows_at <= now()),
+      'started', exists (select 1 from public.club_hikes h join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.named
+          where h.club_id = c.id and h.shows_at <= now())
+        or exists (select 1 from apex_private.club_counted(c.id, '-infinity', 'infinity')),
       'share', (select to_jsonb(s) - 'club_id' - 'user_id' - 'updated_at' from public.club_shares s where s.club_id = c.id and s.user_id = auth.uid()),
       'mine', (
         select jsonb_build_object('hikes', count(*), 'km', coalesce(sum(h.km), 0), 'gain_m', coalesce(sum(h.gain_m), 0),
@@ -760,7 +823,10 @@ begin
           join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.named and s.trails
           join public.profiles p on p.id = h.user_id
           join public.trails t on t.id = h.trail_id
-          where h.club_id = c.id and h.shows_at <= now() and not apex_private.blocked_between(auth.uid(), h.user_id)
+          join public.hike_logs l on l.id = h.log_id
+          -- Kept off the feed in the app means kept off this list. Imports are
+          -- always off the feed, so they go by the import choice alone.
+          where h.club_id = c.id and h.shows_at <= now() and (not l.hidden or exists (select 1 from public.hike_sources x where x.log_id = l.id)) and not apex_private.blocked_between(auth.uid(), h.user_id)
           order by h.hiked_at desc limit 12
         ) r
       )) end;
@@ -800,9 +866,18 @@ $$;
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('club-images', 'club-images', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do nothing;
+-- A made-up name and at most 20 files a club: enough for a cover and a logo
+-- and changing your mind, not for keeping other pictures here.
+create or replace function public.can_add_club_image(p_name text)
+returns boolean
+language sql stable security definer set search_path = ''
+as $$
+  select p_name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$' and public.can_edit_club(split_part(p_name, '/', 1))
+    and (select count(*) from storage.objects o where o.bucket_id = 'club-images' and o.name like split_part(p_name, '/', 1) || '/%') < 20
+$$;
 drop policy if exists club_images_insert on storage.objects;
 create policy club_images_insert on storage.objects for insert to authenticated
-  with check (bucket_id = 'club-images' and public.can_edit_club((storage.foldername(name))[1]));
+  with check (bucket_id = 'club-images' and public.can_add_club_image(name));
 drop policy if exists club_images_select on storage.objects;
 create policy club_images_select on storage.objects for select to authenticated
   using (bucket_id = 'club-images' and public.can_edit_club((storage.foldername(name))[1]));
@@ -817,9 +892,9 @@ do $$
 declare f regprocedure;
 begin
   for f in select p.oid::regprocedure from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where (n.nspname = 'apex_private' and p.proname in ('club_role', 'need_club_admin', 'sync_club_hikes', 'hike_to_clubs', 'save_club_share', 'club_keeps_owner', 'live_invite', 'club_since', 'club_totals'))
+    where (n.nspname = 'apex_private' and p.proname in ('club_role', 'need_club_admin', 'sync_club_hikes', 'hike_to_clubs', 'save_club_share', 'club_keeps_owner', 'live_invite', 'club_since', 'club_totals', 'club_counted', 'about'))
        or (n.nspname = 'public' and p.proname in ('can_edit_club', 'club_slug_free', 'create_club', 'update_club', 'delete_club', 'create_club_invite', 'revoke_club_invite',
-         'club_invites_list', 'club_invite', 'join_club', 'leave_club', 'set_club_share', 'keep_hike_from_clubs', 'club_people', 'club_waiting', 'answer_club_request',
+         'club_invites_list', 'club_invite', 'join_club', 'leave_club', 'set_club_share', 'set_club_imports', 'can_add_club_image', 'keep_hike_from_clubs', 'club_people', 'club_waiting', 'answer_club_request',
          'set_club_role', 'remove_from_club', 'my_clubs', 'club_page', 'club_board'))
   loop
     execute format('revoke all on function %s from public, anon, authenticated', f);

@@ -8,7 +8,7 @@ import TopoBackground from "@/components/kokonutui/topo-background";
 import { clubBoard, clubPage, fromShare, type BoardRow, type ClubPage, type Metric, type Period, type Totals } from "@/lib/clubs";
 import { useAccount } from "@/lib/session";
 import { pictureUrl } from "@/lib/supabase";
-import { climb, climbUnit, climbValue, count, distance, distanceValue, plural, shortDate, useUnits, type Units } from "@/lib/units";
+import { climb, climbUnit, climbValue, count, distance, distanceValue, plural, shortDate, useUnits, type Units, roughClimb, roughDistance } from "@/lib/units";
 import { useLoad } from "@/lib/useLoad";
 import { cn } from "@/lib/utils";
 
@@ -30,8 +30,13 @@ const METRICS: { id: Metric; label: string }[] = [
 
 export function ClubView({ slug }: { slug: string }) {
   const { state, session } = useAccount();
-  const [period, setPeriod] = useState<Period>("month");
   const who = state === "loading" ? null : (session?.user.id ?? "visitor");
+  // A new person starts from nothing: what the last one saw goes at once.
+  return <ClubFor key={who} slug={slug} who={who} />;
+}
+
+function ClubFor({ slug, who }: { slug: string; who: string | null }) {
+  const [period, setPeriod] = useState<Period>("month");
   const page = useLoad(who && `${who}:${slug}:${period}`, () => clubPage(slug, period));
 
   if (page.loading || who === null)
@@ -142,10 +147,11 @@ function Sky({ cover, seed, children }: { cover: string | null; seed: number; ch
 function Band({ page, period, setPeriod, stale }: { page: ClubPage; period: Period; setPeriod: (p: Period) => void; stale: boolean }) {
   const units = useUnits();
   const t = page.totals;
+  const visitor = page.role === null;
   const facts = t
     ? [
-        { label: "Climbed", value: climbValue(t.gain_m, units), unit: climbUnit(units) },
-        { label: "Hiked", value: distanceValue(t.km, units), unit: units },
+        { label: "Climbed", value: (visitor ? roughClimb : climbValue)(t.gain_m, units), unit: climbUnit(units) },
+        { label: "Hiked", value: (visitor ? roughDistance : distanceValue)(t.km, units), unit: units },
         { label: t.hikes === 1 ? "Hike" : "Hikes", value: count(t.hikes) },
         { label: t.people === 1 ? "Person out" : "People out", value: count(t.people) },
         { label: t.trails === 1 ? "Trail" : "Trails", value: count(t.trails) },
@@ -180,6 +186,7 @@ function Band({ page, period, setPeriod, stale }: { page: ClubPage; period: Peri
                 </div>
               ))}
             </dl>
+            {visitor && <p className="mt-6 text-[15px] text-paper/85">Rounded for visitors. Members see exact totals.</p>}
             <Compare before={page.before} now={t} period={period} units={units} />
           </>
         ) : (

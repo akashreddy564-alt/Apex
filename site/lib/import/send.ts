@@ -24,7 +24,7 @@ export async function steady<T>(run: () => Promise<T>, wait = (ms: number) => ne
     try {
       return await run();
     } catch (e) {
-      if (n >= 3 || (e as { code?: string }).code === "P0001") throw e;
+      if (n >= 3 || ["P0001", "P0429"].includes((e as { code?: string }).code ?? "")) throw e;
       await wait(700 * 2 ** n);
     }
   }

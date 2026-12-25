@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { History, type Summary } from "@/components/account/history";
 import { Button, buttonClass, Check, Notice, Tabs } from "@/components/account/ui";
 import { Confirm } from "@/components/club/invite";
-import { fromShare, myClubs, toShare, type MyClub, type Share } from "@/lib/clubs";
+import { myClubs, type MyClub, type Share } from "@/lib/clubs";
 import type { Doubt, FileProblem, FoundHike, Problem } from "@/lib/import/hikes";
 import { PLATFORMS, type PlatformId } from "@/lib/import/platforms";
 import { isSure, matchAll, saveAll, type Match, type Saved } from "@/lib/import/send";
@@ -38,6 +38,8 @@ export function ImportFlow() {
   const worker = useRef<Worker | null>(null);
   // Each start or stop gets a new number; work for an old number is ignored.
   const run = useRef(0);
+  // The save on its way, if any: undoing or carrying on waits for its answer.
+  const saving = useRef<Promise<void>>(Promise.resolve());
   const { profile } = useAccount();
   const past = useLoad(`imports:${profile?.id}`, () => rpc<PastImport[]>("my_imports"));
   const mine = useLoad(`import-clubs:${profile?.id}`, async () => {
@@ -150,18 +152,23 @@ export function ImportFlow() {
   async function shareWith(on: boolean) {
     for (const { club, share } of mine.data ?? []) {
       const want = clubs.get(club.id);
-      if (want !== on || want === share.imports) continue;
-      const now = fromShare(share);
-      await rpc("set_club_share", { p_club: club.id, p_share: toShare({ ...now, imports: on, past: on || now.past }) });
+      if (want !== on || want === countsAll(share)) continue;
+      await rpc("set_club_imports", { p_club: club.id, p_on: on });
     }
   }
 
   async function save() {
     const me = ++run.current;
-    const left = hikes.filter((h) => edits.get(h.key)?.on && !answers.has(h.key));
-    const got = new Map(answers);
     setError(null);
     setStep("saving");
+    await saving.current;
+    if (run.current !== me) return;
+    saving.current = send(me);
+  }
+
+  async function send(me: number) {
+    const left = hikes.filter((h) => edits.get(h.key)?.on && !answers.has(h.key));
+    const got = new Map(answers);
     setProgress({ done: got.size, total: got.size + left.length });
     try {
       // Off before saving, on after, so a club never counts a hike it shouldn't.
@@ -198,6 +205,7 @@ export function ImportFlow() {
 
   async function undo(id: string) {
     setError(null);
+    await saving.current;
     try {
       await rpc("undo_import", { p_batch: id });
       if (id === batch.current) reset();
@@ -234,10 +242,10 @@ export function ImportFlow() {
         <h2 className="font-display font-bold text-[1.7rem] tracking-[-0.025em]">The import stopped</h2>
         {error && <Notice tone="bad">{error}</Notice>}
         <p className="text-[1.05rem] leading-relaxed">
-          {plural(added, "hike is", "hikes are")} in. {plural(left, "is", "are")} left.
+          {plural(added, "hike is", "hikes are")} in. {left > 0 ? `${plural(left, "is", "are")} left.` : "Your club choice wasn’t saved yet."}
         </p>
         <div className="flex flex-wrap gap-3">
-          {left > 0 && <Button onClick={() => void save()}>Carry on</Button>}
+          <Button onClick={() => void save()}>Carry on</Button>
           {added > 0 && (
             <Confirm ask={`Take back ${plural(added, "hike")} from this import?`} onYes={() => undo(batch.current)} yes="Take them back">
               Undo what’s in
@@ -573,15 +581,18 @@ function Review(p: {
   );
 }
 
+/** Whether a whole history would count, not only hikes since joining. */
+const countsAll = (s: Share) => s.imports && s.since === null;
+
 function ClubChoice({ list, chosen, onChange }: { list: { club: MyClub; share: Share }[]; chosen: Map<string, boolean>; onChange: (id: string, on: boolean) => void }) {
   return (
     <section className="mt-9">
       <h3 className="font-display font-bold text-[1.3rem] tracking-[-0.02em]">Who sees them</h3>
       <p className="mt-1 max-w-[60ch] text-[15px] text-muted-ink leading-relaxed">Only you{list.length > 0 && ", unless you pick a club here"}. Friends, feeds and weekly boards in the app don’t change.</p>
       {list.map(({ club, share }) => (
-        <Check checked={chosen.get(club.id) ?? share.imports} key={club.id} onChange={(on) => onChange(club.id, on)}>
+        <Check checked={chosen.get(club.id) ?? countsAll(share)} key={club.id} onChange={(on) => onChange(club.id, on)}>
           Count imported hikes in <strong className="font-semibold">{club.name}</strong>
-          {!share.imports && share.since !== null && <span className="text-muted-ink">, along with your other hikes from before you joined</span>}
+          {share.since !== null && <span className="text-muted-ink">, along with your other hikes from before you joined{share.imports && ". Newer ones count already"}</span>}
         </Check>
       ))}
     </section>

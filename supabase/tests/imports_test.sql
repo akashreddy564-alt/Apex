@@ -121,3 +121,19 @@ select t.as_user('00000000-0000-4000-8000-000000000001');
 select public.delete_own_account();
 reset role;
 select t.eq((select count(*)::int from public.hike_sources) + (select count(*)::int from public.trails where private) + (select count(*)::int from public.import_batches), 0, 'nothing left');
+
+-- ---------------- phones, lost answers, missing heights -------------------
+select t.as_user('00000000-0000-4000-8000-000000000003');
+insert into public.hike_logs (user_id, trail_id, duration_seconds, recorded_path) values (auth.uid(), 'aaaaaaaa-0000-4000-8000-000000000001', 4000, 'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)');
+create temp table flat as select t.hike(9900, now() - interval '30 days', -82.1) - 'gain_m' as h;
+select t.eq((select r.status from flat, public.import_hikes('bbbbbbbb-0000-4000-8000-000000000099', 'garmin', jsonb_build_array(h)) r), 'added', 'no heights');
+select t.eq((select r.status from flat, public.import_hikes('bbbbbbbb-0000-4000-8000-000000000099', 'garmin', jsonb_build_array(h)) r), 'added', 'the same import asking again hears the same answer');
+select t.eq((select r.status from flat, public.import_hikes('bbbbbbbb-0000-4000-8000-000000000098', 'garmin', jsonb_build_array(h)) r), 'duplicate', 'another import does not');
+select t.ok((select s.gain_m is null from public.hike_sources s), 'unknown climb stays unknown');
+select t.eq((select count(*)::int from public.hike_logs), 2, 'both hikes are there');
+select t.eq((select count(*)::int from public.hike_logs_api where user_id = auth.uid()), 1, 'phones get only the recorded one');
+select t.eq((select count(*)::int from public.trails_api where owner_id = auth.uid()), 0, 'and no imported trails');
+select t.as_user(null);
+select t.eq((select count(*)::int from public.hike_logs_api), 0, 'signed out reads nothing, without an error');
+select t.refused('select track from public.hike_sources', 'permission denied');
+reset role;

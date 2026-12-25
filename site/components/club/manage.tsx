@@ -212,8 +212,18 @@ function Invites({ club }: { club: ClubFacts }) {
   );
 }
 
+const PAGE = 500;
+async function everyone(club: string): Promise<Person[]> {
+  const people: Person[] = [];
+  for (;;) {
+    const some = await rpc<Person[]>("club_people", { p_club: club, p_offset: people.length });
+    people.push(...some);
+    if (some.length < PAGE) return people;
+  }
+}
+
 function People({ club, owner }: { club: string; owner: boolean }) {
-  const list = useLoad(club, () => rpc<Person[]>("club_people", { p_club: club }));
+  const list = useLoad(club, () => everyone(club));
   const [error, setError] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [all, setAll] = useState(false);
@@ -337,7 +347,7 @@ function Details({ club, reload }: { club: ClubFacts; reload: () => void }) {
           <legend className="font-semibold text-[17px]">Who can see the page</legend>
           <div className="mt-2 border-line border-y">
             <Choice checked={form.visibility === "private"} name="visibility" onChange={() => set({ visibility: "private" })} title="Members only" value="private">
-              Everyone else sees the club’s name and nothing more.
+              Everyone else sees the club’s name, where it hikes and how to join.
             </Choice>
             <Choice checked={form.visibility === "public"} name="visibility" onChange={() => set({ visibility: "public" })} title="Anyone" value="public">
               Visitors see the about text, totals and trails, once enough people share. Never names, the leaderboard or single hikes.

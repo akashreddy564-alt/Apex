@@ -16,7 +16,7 @@ declare r text; begin
     'key', encode(sha256(n::text::bytea), 'hex'), 'name', 'Home Loop', 'started_at', now() - ago - interval '2 hours', 'ended_at', now() - ago, 'km', 5.1, 'gain_m', 150,
     'line', jsonb_build_array(jsonb_build_array(lon, 34.7), jsonb_build_array(lon, 34.745))))) i;
   return r; end $$;
-\set all '{"hikes": true, "named": true, "trails": true, "imports": true, "since": "all", "delay_hours": 0}'
+\set all '{"hikes": true, "named": true, "trails": true, "imports": true, "since": "all", "delay_hours": 24}'
 
 -- ---------------- making a club -----------------------------------------
 select t.me(1);
@@ -38,7 +38,7 @@ select t.eq(jsonb_array_length(public.club_page('test-club') -> 'weeks'), 12, 't
 -- ---------------- a private club's door ---------------------------------
 select t.me(9);
 select t.eq(public.club_page('test-club') ->> 'locked', 'true', 'outsider locked out');
-select t.ok(not (public.club_page('test-club') ? 'totals') and not (public.club_page('test-club') -> 'club' ? 'members'), 'and told nothing more');
+select t.ok(not (public.club_page('test-club') ? 'totals') and not (public.club_page('test-club') -> 'club' ?| array['members', 'id', 'logo_path', 'cover_path']), 'and told nothing more');
 select t.eq((select count(*)::int from public.club_board(t.club())), 0, 'no board for outsiders');
 select t.eq((select count(*)::int from public.club_people(t.club())), 0, 'no members for outsiders');
 select t.refused('select * from public.clubs', 'permission denied');
@@ -78,11 +78,11 @@ select public.set_club_role(t.club(), t.id(2), 'admin');
 select t.eq((select i.joined from public.club_invites_list(t.club()) i), 1, 'link counts who it brought');
 -- Someone approved gets exactly what they agreed to share.
 select t.me(3);
-select public.join_club('test-club', null, '{"hikes": true, "trails": true, "since": "all", "delay_hours": 0}');
+select public.join_club('test-club', null, '{"hikes": true, "trails": true, "since": "all", "delay_hours": 24}');
 select t.me(2);
 select public.answer_club_request(t.club(), t.id(3), true);
 select t.me(3);
-select t.ok((select s.hikes and s.trails and not s.named and not s.imports and s.since is null and s.delay_hours = 0 from public.club_shares s), 'consent carried over');
+select t.ok((select s.hikes and not s.trails and not s.named and not s.imports and s.since is null and s.delay_hours = 24 from public.club_shares s), 'consent carried over');
 select t.me(1);
 select public.revoke_club_invite((select i.id from public.club_invites_list(t.club()) i));
 select t.as_user(null);
@@ -90,25 +90,32 @@ select t.eq(public.club_invite(current_setting('t.code')), null, 'revoked');
 
 -- ---------------- what counts -------------------------------------------
 reset role;
-create temp table h as select t.record(2, interval '1 minute') as recorded, t.record(3, interval '2 minutes', 2) as threes;
+create temp table h as select t.record(2, interval '2 days 1 minute') as recorded, t.record(3, interval '2 days 2 minutes', 2) as threes;
 grant select on h to public;
+select t.ok((select bool_and(shows_at > hiked_at and (shows_at at time zone 'America/New_York')::time = '00:00') from public.club_hikes), 'a hike shows at midnight, which says nothing about when it was');
 insert into public.hike_logs (user_id, trail_id, duration_seconds, distance_km, elevation_gain_m) values (t.id(2), 'aaaaaaaa-0000-4000-8000-000000000001', 100, 400, 9000);
 select t.me(2);
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2, 'recorded counts, typed in does not');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,gain_m}')::int, 400, 'climb');
-select t.eq(t.import(2, 1, interval '10 minutes', -83.5), 'overlap', 'same hike by watch is not counted twice');
-select t.eq(t.import(2, 2, interval '3 days'), 'added', 'watch hike');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 3, 'import counts when shared');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,trails}')::int, 2, 'a private trail is not a trail here');
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 1, 'recorded counts, typed in does not');
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,gain_m}')::int, 200, 'climb');
+select t.eq(t.import(2, 1, interval '2 days 10 minutes', -83.5), 'overlap', 'same hike by watch is not counted twice');
+select t.eq(t.import(2, 2, interval '2 days 4 hours'), 'added', 'watch hike');
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2, 'import counts when shared');
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,trails}')::int, 1, 'a private trail is not a trail here');
 select t.eq(public.club_page('test-club') ->> 'started', 'true', 'started');
 select t.ok(not exists (select 1 from jsonb_array_elements(public.club_page('test-club', 'all') -> 'recent') r where r ? 'hiked_at' or r ->> 'day' !~ '^\d{4}-\d\d-\d\d$'), 'a day, never an hour');
 select t.ok(public.club_page('test-club', 'all')::text not like '%Home Loop%', 'a private trail is never named');
 select t.ok(public.club_page('test-club', 'all')::text not like '%83.5%', 'nor placed');
 select t.me(3);
-select t.import(3, 3, interval '4 days');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 3, 'imports stay out unless shared');
--- 3 counts in totals but is nameless everywhere else.
+select t.import(3, 3, interval '6 days');
+select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 1, 'imports stay out unless shared');
+-- 3 is nameless everywhere, and one nameless hiker isn't even in the totals:
+-- the total minus the board would be them.
 select t.me(2);
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2, 'one nameless hiker is not counted yet');
+select t.eq((select count(*)::int from jsonb_array_elements(public.club_page('test-club', 'all') -> 'recent')), 1, 'latest hikes');
+update public.hike_logs set hidden = true where id = (select recorded from h);
+select t.eq((select count(*)::int from jsonb_array_elements(public.club_page('test-club', 'all') -> 'recent')), 0, 'a hike kept off the feed is off this list');
+update public.hike_logs set hidden = false where id = (select recorded from h);
 select t.eq((select string_agg(b.username, ',') from public.club_board(t.club(), 'all') b), 'hiker2', 'nameless is off the board');
 select t.ok(public.club_page('test-club', 'all')::text not like '%hiker3%', 'nameless is unnamed');
 select t.me(3);
@@ -118,21 +125,26 @@ select t.eq((select count(*)::int from public.hike_sources where user_id <> auth
 
 -- ---------------- changing your mind -------------------------------------
 select public.keep_hike_from_clubs((select threes from h), true);
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2, 'one hike kept out');
+select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 0, 'one hike kept out');
 select t.refused($$select public.keep_hike_from_clubs((select recorded from h), true)$$, 'one of your hikes');
 select public.keep_hike_from_clubs((select threes from h), false);
-select public.set_club_share(t.club(), '{"hikes": true, "delay_hours": 48, "since": "all"}');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2, 'delayed');
+select public.set_club_share(t.club(), '{"hikes": true, "delay_hours": 168, "since": "all"}');
+select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 1, 'delayed');
 select t.eq((public.club_page('test-club', 'all') #>> '{mine,waiting}')::int, 1, 'and says one is waiting');
-select public.set_club_share(t.club(), '{"hikes": true, "delay_hours": 0, "since": "now"}');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2, 'from now on leaves the past out');
+select public.set_club_share(t.club(), '{"hikes": true, "delay_hours": 24, "since": "now"}');
+select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 0, 'from now on leaves the past out');
+select t.refused($$select public.set_club_share(t.club(), '{"hikes": true, "delay_hours": "soon"}')$$, 'invalid input');
+select public.set_club_share(t.club(), '{"hikes": true, "since": "now"}');
+select public.set_club_imports(t.club(), true);
+select t.ok((select s.imports and s.hikes and not s.named and s.since is null from public.club_shares s), 'the import switch changes only imports');
 select public.set_club_share(t.club(), '{}');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2, 'sharing off');
+select t.refused('select public.set_club_imports(t.club(), true)', 'not sharing');
+select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 0, 'sharing off');
 select public.set_club_share(t.club(), :'all');
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 4, 'all of it back');
+select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 2, 'all of it back');
 -- Editing or deleting the hike follows through.
 delete from public.hike_logs where id = (select threes from h);
-select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 3, 'deleted hike goes');
+select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 1, 'deleted hike goes');
 -- Same week last period, and blocks.
 select t.me(3);
 select public.block_user(t.id(2));
@@ -150,7 +162,7 @@ select t.eq(public.club_page('test-club', 'all') -> 'totals', 'null'::jsonb, 'bu
 select t.eq(jsonb_array_length(public.club_page('test-club', 'all') -> 'trails'), 0, 'or trails');
 select t.ok(not (public.club_page('test-club', 'all') ?| array['recent', 'favorites', 'mine', 'share']), 'members'' parts are missing');
 reset role;
-select t.record(n, interval '3 minutes', 1) from generate_series(4, 8) n;
+select t.record(n, interval '2 days 3 minutes', 1) from generate_series(4, 8) n;
 select t.me(4); select public.join_club('test-club', null, :'all');
 select t.me(5); select public.join_club('test-club', null, :'all');
 select t.me(6); select public.join_club('test-club', null, :'all');
@@ -158,6 +170,17 @@ select t.me(7); select public.join_club('test-club', null, :'all');
 select t.me(8); select public.join_club('test-club', null, '{}');
 select t.as_user(null);
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 6, 'six people is enough');
+select t.eq(public.club_page('test-club', 'all') #>> '{totals,gain_m}', '1300', 'rounded');
+select t.ok(not (public.club_page('test-club', 'month') ? 'sharing') and public.club_page('test-club', 'month') -> 'before' = 'null'::jsonb, 'nothing finer');
+reset role;
+create temp table old as select t.record(4, interval '400 days') as id;
+select t.as_user(null);
+select t.eq(public.club_page('test-club', 'all') -> 'totals', 'null'::jsonb, 'all time minus this year would be one person');
+select t.me(5);
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 6, 'members still get it');
+reset role;
+delete from public.hike_logs where id = (select id from old);
+select t.as_user(null);
 select t.eq(public.club_page('test-club', 'all') #>> '{trails,0,name}', 'Test Ridge', 'and a trail with three');
 select t.ok(public.club_page('test-club', 'all')::text !~ 'hiker[0-9]', 'still no names');
 select t.refused('select * from public.club_board(t.club())', 'permission denied');
@@ -168,6 +191,21 @@ reset role;
 insert into public.trail_rankings (user_id, trail_id, hike_type, bucket, position, score) select t.id(n), 'aaaaaaaa-0000-4000-8000-000000000001', 'hike', 'loved', 'a0', 9 from generate_series(4, 8) n;
 select t.me(4);
 select t.eq((public.club_page('test-club') #>> '{favorites,0,rankers}')::int, 4, 'only sharers'' rankings count');
+
+-- Nameless hikers count together, from three.
+select t.me(5); select public.set_club_share(t.club(), '{"hikes": true, "since": "all"}');
+select t.me(6); select public.set_club_share(t.club(), '{"hikes": true, "since": "all"}');
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 4, 'two nameless are left out');
+select t.me(7); select public.set_club_share(t.club(), '{"hikes": true, "since": "all"}');
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 6, 'three are counted');
+
+-- Blocking an admin is no way to stay.
+select t.me(7); select public.block_user(t.id(2));
+select t.me(2);
+select t.ok(exists (select 1 from public.club_people(t.club()) p where p.username = 'hiker7'), 'admins see who blocked them');
+select t.eq((select count(*)::int from public.club_people(t.club(), 6)), (select count(*)::int - 6 from public.club_people(t.club())), 'paging');
+select t.ok(public.can_add_club_image(t.club() || '/00000000-0000-4000-8000-000000000001.jpg'), 'admins add pictures');
+select t.ok(not public.can_add_club_image(t.club() || '/evil.html'), 'and only pictures');
 
 -- ---------------- admins, removal, leaving --------------------------------
 select t.me(2);

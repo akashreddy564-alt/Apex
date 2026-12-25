@@ -148,10 +148,11 @@ revoke all on function apex_private.line_of(jsonb) from public, anon, authentica
 -- `along` is the share of the hike spent on the trail, `covered` the share of
 -- the trail that was hiked. Both high is a match; the app decides the rest.
 -- ---------------------------------------------------------------------------
+-- Enough for 10,000 hikes and a second go; the work is heavy, so not endless.
+insert into apex_private.rate_limits (action, max_count) values ('import_match', 800) on conflict (action) do nothing;
 create or replace function public.match_hikes(p_hikes jsonb)
 returns table (key text, trail_id uuid, name text, region text, along real, covered real, trail_km numeric)
 language plpgsql
-stable
 security definer
 set search_path = public, extensions
 as $$
@@ -160,6 +161,7 @@ begin
   if jsonb_typeof(p_hikes) is distinct from 'array' or jsonb_array_length(p_hikes) > 25 then
     raise exception 'Send up to 25 hikes at a time';
   end if;
+  perform apex_private.hit('import_match');
   return query
   with hikes as materialized (
     select h ->> 'key' as k, apex_private.line_of(h -> 'line') as line
@@ -257,7 +259,9 @@ begin
       if key is null or key !~ '^[0-9a-f]{64}$' then return next; continue; end if;
       select s.log_id into existing from public.hike_sources s where s.user_id = uid and s.activity_key = key;
       if found then
-        status := 'duplicate'; log_id := existing;
+        -- Saved a moment ago by this same import, but the answer never arrived.
+        status := case when exists (select 1 from public.hike_sources s where s.log_id = existing and s.batch_id = p_batch) then 'added' else 'duplicate' end;
+        log_id := existing;
         return next; continue;
       end if;
 
@@ -275,8 +279,9 @@ begin
       hike_km := round((h ->> 'km')::numeric, 2);
       if hike_km is null or hike_km not between length_km * 0.95 and length_km * 1.4 + 0.2 then hike_km := length_km; end if;
       if hike_km > 9999 then return next; continue; end if;
-      -- Same limit as the boards (015): 450 m of climb per km.
-      gain := least(greatest(round((h ->> 'gain_m')::numeric), 0), round(hike_km * 450))::integer;
+      -- Same limit as the boards (015): 450 m of climb per km. No heights in the file stays unknown:
+      -- greatest() and least() skip nulls, which would make it 0.
+      gain := case when h ->> 'gain_m' is not null then least(greatest(round((h ->> 'gain_m')::numeric), 0), round(hike_km * 450))::integer end;
       moving := least(greatest(coalesce((h ->> 'moving_s')::numeric, 0), 0), extract(epoch from t1 - t0))::integer;
 
       -- The same outing, already here from the app or another platform.
@@ -372,6 +377,8 @@ declare
   gone integer;
 begin
   if auth.uid() is null then raise exception 'Not signed in'; end if;
+  -- Waits for a save still on its way, so nothing slips in behind the undo.
+  perform pg_advisory_xact_lock(hashtext('import:' || auth.uid()::text));
   delete from public.hike_logs l
   using public.hike_sources s
   where s.log_id = l.id and s.batch_id = p_batch and s.user_id = auth.uid() and l.user_id = auth.uid();
@@ -478,3 +485,80 @@ grant execute on function public.undo_import(uuid) to authenticated;
 grant execute on function public.my_hiking_summary() to authenticated;
 grant execute on function public.my_hikes(integer, integer) to authenticated;
 grant execute on function public.my_imports() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Phones don't get imports yet. Released apps read these two views whole,
+-- without paging, and keep their own copy of what they read. Hundreds of
+-- imported hikes could push real ones out of the answer, and an import undone
+-- on the web would stay on the phone and could be sent back. An app update
+-- will read imports on its own terms.
+-- ---------------------------------------------------------------------------
+-- The view runs as the caller. Signed out there are no rows to read, but the
+-- right to look must exist or the whole view fails.
+grant select (log_id) on public.hike_sources to anon;
+create or replace view public.hike_logs_api
+with (security_invoker = true) as
+select
+  id,
+  user_id,
+  trail_id,
+  duration_seconds,
+  photos,
+  notes,
+  case
+    when recorded_path is null then null
+    else st_asgeojson(recorded_path)::jsonb
+  end as recorded_path,
+  created_at,
+  distance_km,
+  terrain,
+  conditions,
+  difficulty,
+  hike_type,
+  elevation_gain_m,
+  companions,
+  gear,
+  hidden,
+  date_unknown
+from public.hike_logs l
+where not exists (select 1 from public.hike_sources s where s.log_id = l.id);
+
+-- As in 052, without private trails.
+create or replace view public.trails_api
+with (security_invoker = false) as
+select
+  t.id,
+  t.name,
+  t.region,
+  t.distance_km,
+  t.elevation_gain_m,
+  t.peak_elevation_m,
+  case
+    when t.path is null then null::jsonb
+    when s.shared then public.trim_route(t.path)
+    else st_asgeojson(t.path)::jsonb
+  end as path,
+  t.elevation_profile,
+  t.avg_moving_time_seconds,
+  t.created_at,
+  t.updated_at,
+  t.source,
+  t.owner_id,
+  t.osm_ref,
+  t.shape,
+  case
+    when s.shared then (
+      select case when r is null then null else jsonb_build_object('type', 'Point', 'coordinates', r -> 'coordinates' -> 0) end
+      from (select public.trim_route(t.path) as r) x
+    )
+    when t.trailhead is null then null::jsonb
+    else st_asgeojson(t.trailhead)::jsonb
+  end as trailhead,
+  t.state
+from public.trails t
+cross join lateral (
+  select t.owner_id is not null and t.owner_id is distinct from (select auth.uid()) as shared
+) s
+where auth.uid() is not null
+  and (t.owner_id is null or t.owner_id = (select auth.uid()) or public.can_read_trail(t.id))
+  and not t.private;

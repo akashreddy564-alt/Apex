@@ -13,7 +13,7 @@ const now = async () => {};
 const hikes = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, name: `Hike ${i}`, line: [] }) as unknown as FoundHike);
 
 test('signing in only ever leads to a page of this site', () => {
-  for (const bad of ['//evil.test', '/\\evil.test', 'https://evil.test', 'javascript:alert(1)', '/a\nb', '', null, '/sign-in?next=/x']) assert.equal(safeNext(bad), '/dashboard', String(bad));
+  for (const bad of ['//evil.test', '/.//evil.test', '/x/..//evil.test', '/./sign-in', '/\\evil.test', 'https://evil.test', 'javascript:alert(1)', '/a\nb', '', null, '/sign-in?next=/x']) assert.equal(safeNext(bad), '/dashboard', String(bad));
   for (const good of ['/clubs/a-b', '/join/ABC?x=1#y']) assert.equal(safeNext(good), good);
 });
 

@@ -43,6 +43,10 @@ const tenth = new Intl.NumberFormat("en-US", { minimumFractionDigits: 1, maximum
 export const count = (n: number) => whole.format(n);
 export const plural = (n: number, one: string, many = `${one}s`) => `${whole.format(n)} ${n === 1 ? one : many}`;
 export const climbValue = (m: number, u: Units) => whole.format(u === "mi" ? m * 3.28084 : m);
+/** Two figures, for numbers the server already rounded: 25,262 ft would look exact. */
+const rough = new Intl.NumberFormat("en-US", { maximumSignificantDigits: 2 });
+export const roughClimb = (m: number, u: Units) => rough.format(u === "mi" ? m * 3.28084 : m);
+export const roughDistance = (km: number, u: Units) => rough.format(u === "mi" ? km * 0.621371 : km);
 export const climbUnit = (u: Units) => (u === "mi" ? "ft" : "m");
 export const climb = (m: number, u: Units) => `${climbValue(m, u)} ${climbUnit(u)}`;
 export function distanceValue(km: number, u: Units) {

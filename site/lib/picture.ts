@@ -29,6 +29,15 @@ export async function putClubPicture(club: string, file: File, kind: "logo" | "c
   return error ? { problem: plain(error) } : { path };
 }
 
+/** A club goes when its last member does, and then nobody may remove its pictures. */
+export async function dropPicturesOfLast(clubs: { role: string | null; members: number | null; logo_path: string | null; cover_path: string | null }[]) {
+  for (const c of clubs)
+    if (c.role === "owner" && c.members === 1) {
+      await dropClubPicture(c.logo_path);
+      await dropClubPicture(c.cover_path);
+    }
+}
+
 export async function dropClubPicture(path: string | null) {
   if (path) await supabase().storage.from("club-images").remove([path]);
 }

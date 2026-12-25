@@ -7,6 +7,7 @@ import { Confirm } from "@/components/club/invite";
 import { ShareForm } from "@/components/club/share-form";
 import { displayNameProblem, normalizeUsername, usernameProblem } from "@/lib/account";
 import { fromShare, myClubs, toShare, type MyClub, type Share, type ShareChoice } from "@/lib/clubs";
+import { dropPicturesOfLast } from "@/lib/picture";
 import { PROFILE_COLUMNS, useAccount, type Profile } from "@/lib/session";
 import { plain, rpc, supabase } from "@/lib/supabase";
 import { setUnits, useUnits } from "@/lib/units";
@@ -112,6 +113,7 @@ function ClubSharing({ club, share, reload }: { club: MyClub; share?: Share; rel
           ask={`Your hikes leave ${club.name}’s totals. ${club.role === "owner" ? "Another member becomes the owner, or the club is deleted if you’re the only one. " : ""}You keep all your hikes.`}
           onYes={async () => {
             try {
+              await dropPicturesOfLast([club]);
               await rpc("leave_club", { p_club: club.id });
               reload();
             } catch (e) {
@@ -222,6 +224,7 @@ function Leave() {
           ask="Your account, hikes, rankings, photos and imports are deleted here and in the Apex app. This can’t be undone."
           onYes={async () => {
             try {
+              await dropPicturesOfLast(await myClubs());
               await deletePictures(session!.user.id);
               await rpc("delete_own_account");
               await supabase().auth.signOut({ scope: "local" });

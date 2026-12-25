@@ -45,6 +45,10 @@ export function initials(name: string): string {
 
 /** Where to go after signing in: only ever a page of this site. */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !/^\/(?![/\\])[^\s\\]*$/.test(next)) return "/dashboard";
-  return next.startsWith("/sign-in") ? "/dashboard" : next;
+  if (!next || !/^\/[^\s\\]*$/.test(next)) return "/dashboard";
+  // Read it the way a browser will: "/.//elsewhere" turns into "//elsewhere".
+  const site = "https://this.site";
+  const url = URL.canParse(next, site) ? new URL(next, site) : null;
+  if (!url || url.origin !== site || url.pathname.startsWith("//") || url.pathname.startsWith("/sign-in")) return "/dashboard";
+  return url.pathname + url.search + url.hash;
 }

@@ -19,8 +19,6 @@ export interface Totals {
   gain_m: number;
   people: number;
   trails: number;
-  longest_km: number | null;
-  average_km: number | null;
 }
 export interface Week {
   start: string;
@@ -57,7 +55,6 @@ export interface ClubPage {
   /** Null for visitors while fewer than five people make it up. */
   totals?: Totals | null;
   before?: Totals | null;
-  sharing?: number;
   /** Members only: whether any hike has shown here yet. */
   started?: boolean;
   weeks?: Week[];
