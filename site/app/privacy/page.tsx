@@ -127,7 +127,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             U.S. Geological Survey: maps that work with no signal. Your phone downloads the map around a trail
-            when you save it, or when you start hiking it. Apex sends no name, account or location with that.
+            when you save it, or when you start hiking it. That shows them which area’s map was asked for, not who
+            you are or where your phone is.
           </li>
           <li>
             Open-Meteo: weather. Apex sends the rough area of a trail or of your last hike, to about a

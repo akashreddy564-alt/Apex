@@ -63,17 +63,24 @@ export const useOfflineMaps = create<OfflineMapsState>()(
             return;
           }
           const running = get().saving[id];
-          if (running && !running.failed) return;
-          report(id, { done: 0, total: 0, forHike });
+          if (running && !running.failed) {
+            // Coming down for the hike, and now the hiker wants to keep it.
+            if (!forHike && running.forHike) report(id, { ...running, forHike: false });
+            return;
+          }
+          // A map the hiker saved stays theirs, even when a hike has to fetch it again.
+          report(id, { done: 0, total: 0, forHike: forHike && !(kept && !kept.forHike) && !(running && !running.forHike) });
           const mine = () => get().saving[id] !== undefined;
           try {
             const bytes = await downloadMap(id, path.coordinates, (done, total) => {
-              if (mine()) report(id, { done, total, forHike });
+              if (mine()) report(id, { done, total, forHike: get().saving[id]?.forHike });
             }, () => !mine());
             if (!mine()) throw new SaveStopped();
-            set((state) => ({
-              maps: [{ trailId: id, trail, bytes, savedAt: new Date().toISOString(), forHike }, ...state.maps.filter((map) => map.trailId !== id)],
-            }));
+            set((state) => {
+              const before = state.maps.find((map) => map.trailId === id);
+              const auto = state.saving[id]?.forHike === true && !(before && !before.forHike);
+              return { maps: [{ trailId: id, trail, bytes, savedAt: new Date().toISOString(), forHike: auto }, ...state.maps.filter((map) => map.trailId !== id)] };
+            });
             report(id, null);
           } catch (error) {
             // Stopped by the hiker: what came down so far goes too.

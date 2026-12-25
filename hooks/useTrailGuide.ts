@@ -11,6 +11,8 @@ import { useOfflineMaps } from '@/stores/offlineMapsStore';
 import { useSettings } from '@/stores/settingsStore';
 import type { Trail } from '@/types/trail';
 
+const MAP_RETRY_MS = 2 * 60_000;
+
 /** Whether a trail's line is the whole walk, so being off it means something. */
 export function canGuide(trail: Trail | null): trail is Trail {
   return trail !== null && (trail.path?.coordinates?.length ?? 0) >= 2 && !isParkNetwork(trail) && !isPartLoop(trail);
@@ -51,10 +53,22 @@ export function useTrailGuide(session: PersistedHike | null, hydrated: boolean, 
   }, [hydrated, on, route, startedAt, trail]);
 
   // The map comes down while there's still signal at the trailhead, and goes when the hike ends.
+  // Tried again while recording: a trailhead often has no signal, and the road up to the pass may.
   useEffect(() => {
     if (!hydrated || !canSaveMaps) return;
-    if (startedAt === null) useOfflineMaps.getState().dropHikeMaps();
-    else if (guided) void useOfflineMaps.getState().save(guided, true);
+    const sync = () => {
+      // Before the list of maps is read, a map the hiker saved would look like none.
+      if (!useOfflineMaps.persist.hasHydrated()) return;
+      if (startedAt === null) useOfflineMaps.getState().dropHikeMaps();
+      else if (guided) void useOfflineMaps.getState().save(guided, true);
+    };
+    sync();
+    const stop = useOfflineMaps.persist.onFinishHydration(sync);
+    const again = startedAt !== null && guided ? setInterval(sync, MAP_RETRY_MS) : null;
+    return () => {
+      stop();
+      if (again) clearInterval(again);
+    };
   }, [guided, hydrated, startedAt]);
 
   const guide = useSyncExternalStore(subscribeGuide, currentGuide, currentGuide);

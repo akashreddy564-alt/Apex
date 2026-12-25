@@ -3,7 +3,7 @@
  * you've left it. One small state, stepped once per GPS fix, so it runs the
  * same with the screen locked and can be saved between launches. Pure.
  */
-import { bearing, compassWord, matchNear, metresBetween, nearestOnLine, trailLine, type LonLat, type TrailLine, walkedPerMapped } from './trailLine.ts';
+import { bearing, compassWord, matchNear, metresBetween, nearestOnLine, pointAlong, trailLine, type LonLat, type TrailLine, walkedPerMapped } from './trailLine.ts';
 
 export interface GuideStop {
   name: string;
@@ -57,12 +57,10 @@ const LEFT_FIXES = 3;
 const LEFT_MS = 15_000;
 /** Just past the limit could still be the GPS, so it has to last. */
 const LEFT_NEAR_MS = 40_000;
-/**
- * A phone's own accuracy figure is too hopeful under cliffs and trees, so a warning
- * needs twice that. Simulated over 300 real trails with GPS bouncing 20 m: a false
- * warning on 1 hike in 100, from 41, and a wrong turn is still caught at about 100 m.
- */
+/** A phone's own accuracy figure is too hopeful under cliffs and trees, so a warning needs twice that. */
 const DOUBT = 2;
+/** The car, a viewpoint past the end, the path in to a loop: this near where a trail starts, ends or was joined, being off it is normal. */
+const END_M = 250;
 const JOIN_FIXES = 2;
 const TURN_M = 60;
 /** No fixes for this long (paused, or no signal): an old streak doesn't count. */
@@ -153,7 +151,9 @@ export function stepGuide(state: GuideState, route: GuideRoute, fix: GuideFix): 
     return { state: next, event: 'returned' };
   }
 
-  count(surelyOff > LEFT_M);
+  // Straight to the end, not along the line: a trail can curl back past its own parking lot.
+  const atEnd = [0, line.lengthM, state.joinedM ?? 0].some((endM) => metresBetween(p, pointAlong(line, endM)) <= END_M);
+  count(!atEnd && surelyOff > LEFT_M);
   if (next.streak >= LEFT_FIXES && fix.timestamp - next.streakSince >= (surelyOff > 2 * LEFT_M ? LEFT_MS : LEFT_NEAR_MS)) {
     return { state: { ...next, status: 'off', streak: 0 }, event: 'left' };
   }
