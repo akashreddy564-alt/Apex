@@ -1,0 +1,124 @@
+/**
+ * Reads GPX and TCX text. A small scanner, not an XML parser: it runs in a
+ * web worker (which has no DOMParser), never expands entities beyond the five
+ * XML has, and never fetches anything a file points at.
+ */
+import type { Point } from "./measure.ts";
+
+export interface Activity {
+  name: string;
+  /** The file's own word for the sport, lower case. Empty when it doesn't say. */
+  sport: string;
+  segments: Point[][];
+}
+
+export type ParseResult =
+  | { ok: true; activities: Activity[]; /** Planned routes in the file: not hikes. */ routes: number }
+  | { ok: false; why: "not-gps" | "broken" | "too-many-points" };
+
+export const MAX_POINTS = 400_000;
+
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+function text(raw: string | undefined): string {
+  if (!raw) return "";
+  const plain = raw
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, inner: string) => inner.replace(/&/g, "&amp;"))
+    .replace(/<[^>]*>/g, "")
+    .replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|(amp|lt|gt|quot|apos));/gi, (whole, dec?: string, hex?: string, name?: string) => {
+      if (name) return NAMED[name.toLowerCase()]!;
+      const code = dec ? Number(dec) : parseInt(hex!, 16);
+      return code > 31 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
+    });
+  // eslint-disable-next-line no-control-regex
+  return plain.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
+}
+
+/** The first <tag>…</tag> in a piece of XML, whatever its prefix. */
+function inner(xml: string, tag: string): string | undefined {
+  return new RegExp(`<(?:[\\w-]+:)?${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w-]+:)?${tag}\\s*>`, "i").exec(xml)?.[1];
+}
+
+function blocks(xml: string, tag: string): string[] {
+  return xml.match(new RegExp(`<(?:[\\w-]+:)?${tag}[\\s>][\\s\\S]*?</(?:[\\w-]+:)?${tag}\\s*>`, "gi")) ?? [];
+}
+
+function number(raw: string | undefined): number | null {
+  if (raw === undefined || raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function point(lon: number | null, lat: number | null, ele: number | null, time: string | undefined): Point | null {
+  if (lon === null || lat === null || Math.abs(lon) > 180 || Math.abs(lat) > 90) return null;
+  // Watches write 0,0 until they find themselves.
+  if (lon === 0 && lat === 0) return null;
+  const at = time ? Date.parse(time.trim()) : NaN;
+  const now = Date.now() + 86_400_000;
+  return {
+    lon,
+    lat,
+    ele: ele !== null && ele > -500 && ele < 9000 ? ele : null,
+    time: Number.isFinite(at) && at > 315_532_800_000 && at < now ? at : null,
+  };
+}
+
+const TRKPT = /<(?:[\w-]+:)?trkpt\s([^>]*?)(\/>|>([\s\S]*?)<\/(?:[\w-]+:)?trkpt\s*>)/gi;
+const LAT = /\blat\s*=\s*["']([^"']*)["']/i;
+const LON = /\blon\s*=\s*["']([^"']*)["']/i;
+const ELE = /<(?:[\w-]+:)?ele\s*>([^<]*)</i;
+const TIME = /<(?:[\w-]+:)?time\s*>([^<]*)</i;
+
+function gpx(xml: string): ParseResult {
+  const activities: Activity[] = [];
+  let total = 0;
+  const fallback = text(inner(inner(xml, "metadata") ?? "", "name"));
+  // One <trk> is one outing; its <trkseg>s are split by pauses. Gaia puts
+  // every hike you ever recorded in one file, one <trk> each.
+  for (const trk of blocks(xml, "trk")) {
+    const head = trk.slice(0, trk.search(/<(?:[\w-]+:)?trkseg[\s>]/i) >>> 0);
+    const segments = blocks(trk, "trkseg").map((seg) => {
+      const points: Point[] = [];
+      for (const m of seg.matchAll(TRKPT)) {
+        const body = m[3] ?? "";
+        const p = point(number(LON.exec(m[1]!)?.[1]), number(LAT.exec(m[1]!)?.[1]), number(ELE.exec(body)?.[1]), TIME.exec(body)?.[1]);
+        if (p) points.push(p);
+      }
+      total += points.length;
+      return points;
+    });
+    if (total > MAX_POINTS) return { ok: false, why: "too-many-points" };
+    const kept = segments.filter((s) => s.length > 1);
+    if (kept.length > 0) activities.push({ name: text(inner(head, "name")) || fallback, sport: text(inner(head, "type")).toLowerCase(), segments: kept });
+  }
+  return { ok: true, activities, routes: blocks(xml, "rte").length };
+}
+
+function tcx(xml: string): ParseResult {
+  const activities: Activity[] = [];
+  let total = 0;
+  for (const act of blocks(xml, "Activity")) {
+    const segments = blocks(act, "Track").map((track) =>
+      blocks(track, "Trackpoint").flatMap((tp) => {
+        const p = point(number(inner(tp, "LongitudeDegrees")), number(inner(tp, "LatitudeDegrees")), number(inner(tp, "AltitudeMeters")), inner(tp, "Time"));
+        return p ? [p] : [];
+      }),
+    );
+    total += segments.reduce((n, s) => n + s.length, 0);
+    if (total > MAX_POINTS) return { ok: false, why: "too-many-points" };
+    const kept = segments.filter((s) => s.length > 1);
+    const sport = /\bSport\s*=\s*["']([^"']*)["']/i.exec(act.slice(0, 200))?.[1] ?? "";
+    // "Other" is what Garmin writes for a hike in this format.
+    if (kept.length > 0) activities.push({ name: text(inner(act, "Notes")), sport: sport.toLowerCase() === "other" ? "" : sport.toLowerCase(), segments: kept });
+  }
+  return { ok: true, activities, routes: blocks(xml, "Course").length };
+}
+
+export function parse(xml: string): ParseResult {
+  // Nothing real has these, and they're how a small file becomes a huge one.
+  if (/<!(?:DOCTYPE|ENTITY)/i.test(xml)) return { ok: false, why: "broken" };
+  const start = xml.slice(0, 5000);
+  if (/<(?:[\w-]+:)?gpx[\s>]/i.test(start)) return /<\/(?:[\w-]+:)?gpx\s*>\s*$/i.test(xml) ? gpx(xml) : { ok: false, why: "broken" };
+  if (/<TrainingCenterDatabase[\s>]/i.test(start)) return tcx(xml);
+  return { ok: false, why: "not-gps" };
+}
