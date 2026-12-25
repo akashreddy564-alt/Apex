@@ -418,3 +418,16 @@ h3 {
 @media (prefers-reduced-motion: reduce) {
   .slide-shimmer { animation: none; }
 }
+
+/* hikeapex.com/georgia: a trail's line draws itself when you tick it. */
+.route-draw {
+  stroke-dasharray: 1;
+  animation: route-draw 620ms var(--ease-out) both;
+}
+@keyframes route-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-draw { animation: none; }
+}
