@@ -19,7 +19,9 @@ export default function SavedScreen() {
   const insets = useSafeAreaInsets();
   const saved = useSavedTrails((s) => s.saved);
   const toggle = useSavedTrails((s) => s.toggle);
-  const maps = useOfflineMaps((s) => s.maps);
+  // Not the one that came down by itself for a hike under way.
+  const allMaps = useOfflineMaps((s) => s.maps);
+  const maps = allMaps.filter((map) => !map.forHike);
   const remove = useOfflineMaps((s) => s.remove);
   const trails = useTrailCache((s) => s.trails);
   const { open, opening, failed } = useOpenTrail();

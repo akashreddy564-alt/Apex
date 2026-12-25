@@ -25,7 +25,7 @@ export function TrailActions({ trail }: { trail: Trail }) {
   const { id, name, region } = trail;
   const saved = useSavedTrails((s) => s.saved.some((row) => row.trailId === id));
   const toggle = useSavedTrails((s) => s.toggle);
-  const offline = useOfflineMaps((s) => s.maps.some((map) => map.trailId === id));
+  const offline = useOfflineMaps((s) => s.maps.some((map) => map.trailId === id && !map.forHike));
   const saving = useOfflineMaps((s) => s.saving[id]);
   const saveMap = useOfflineMaps((s) => s.save);
   const stopMap = useOfflineMaps((s) => s.remove);
