@@ -100,6 +100,7 @@ declare
   everything uuid[] := coalesce(p_ranked, '{}') || coalesce(p_rest, '{}');
   src text := case when p_source ~ '^[a-z0-9-]{1,20}$' then p_source end;
   headers jsonb := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb;
+  ip inet;
   address text;
   today_key uuid;
   used integer;
@@ -121,7 +122,14 @@ begin
     insert into public.ballot_keys (on_day) values (current_date) on conflict do nothing;
     select k.key into today_key from public.ballot_keys k where k.on_day = current_date;
     -- Cloudflare's own header; callers can't set it. The other is a fallback.
-    address := coalesce(headers ->> 'cf-connecting-ip', split_part(headers ->> 'x-forwarded-for', ',', 1), 'unknown');
+    -- One IPv6 connection has endless addresses, so it's counted by its /64.
+    begin
+      ip := btrim(coalesce(headers ->> 'cf-connecting-ip', split_part(headers ->> 'x-forwarded-for', ',', 1)))::inet;
+      if ip << '::ffff:0:0/96'::inet then ip := split_part(host(ip), ':', 4)::inet; end if;
+      address := coalesce(host(network(set_masklen(ip, case when family(ip) = 6 then 64 else 32 end))), 'unknown');
+    exception when others then
+      address := 'unknown';
+    end;
     insert into public.ballot_limits as l (on_day, who)
     values (current_date, encode(sha256(convert_to(today_key::text || address, 'UTF8')), 'hex'))
     on conflict (on_day, who) do update set n = l.n + 1
