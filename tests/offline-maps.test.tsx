@@ -156,8 +156,57 @@ it('stops a map still coming down when the hike ends', async () => {
     onProgress(1, 100);
     return new Promise(() => undefined);
   });
-  void act(() => void useOfflineMaps.getState().save(trail, true));
+  await act(async () => void useOfflineMaps.getState().save(trail, true));
   act(() => useOfflineMaps.getState().dropHikeMaps());
   expect(useOfflineMaps.getState().saving).toEqual({});
   expect(mockDelete).toHaveBeenCalledWith('far-trail');
+});
+
+it('never takes over a map the hiker saved, even when a hike has to fetch it again', async () => {
+  mockDownload.mockResolvedValue(1_000);
+  const { save, dropHikeMaps } = useOfflineMaps.getState();
+  await act(() => save(trail));
+  // The files went missing, so the hike downloads them again.
+  mockFiles = false;
+  await act(() => save(trail, true));
+  expect(mockDownload).toHaveBeenCalledTimes(2);
+  mockFiles = true;
+  act(() => dropHikeMaps());
+  expect(useOfflineMaps.getState().maps).toMatchObject([{ trailId: 'far-trail', forHike: false }]);
+});
+
+it('keeps a map saved by hand that turns up while the hike’s copy is still coming down', async () => {
+  let finish!: (bytes: number) => void;
+  mockDownload.mockImplementation(() => new Promise((done) => (finish = done)));
+  const { save, dropHikeMaps } = useOfflineMaps.getState();
+  let saving!: Promise<void>;
+  await act(async () => {
+    saving = save(trail, true);
+  });
+  act(() => void useOfflineMaps.setState({ maps: [{ trailId: 'far-trail', trail, bytes: 5, savedAt: '' }] }));
+  await act(async () => {
+    finish(1_000);
+    await saving;
+  });
+  act(() => dropHikeMaps());
+  expect(useOfflineMaps.getState().maps).toHaveLength(1);
+});
+
+it('tapping Offline map while the hike’s copy comes down keeps it', async () => {
+  let finish!: (bytes: number) => void;
+  mockDownload.mockImplementation(() => new Promise((done) => (finish = done)));
+  draw();
+  let saving!: Promise<void>;
+  await act(async () => {
+    saving = useOfflineMaps.getState().save(trail, true);
+  });
+  // Not the hiker's doing, so no progress shown for it.
+  expect(words()).toMatch(/Offline map/);
+  await press('Save the map for no signal');
+  await act(async () => {
+    finish(1_000);
+    await saving;
+  });
+  act(() => useOfflineMaps.getState().dropHikeMaps());
+  expect(useOfflineMaps.getState().maps).toMatchObject([{ forHike: false }]);
 });

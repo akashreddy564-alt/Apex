@@ -20,7 +20,7 @@ export function TrailGuideRow() {
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>Guide me on the trail</Text>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, marginTop: 2 }}>
-            A live map, what’s left, and a warning if you leave the trail. GPS and maps can be wrong, so watch the signs too.
+            A live map, what’s left, and a warning if you leave the trail. If there’s no signal at the trailhead, save the trail’s map at home. GPS and maps can be wrong, so watch the signs too.
           </Text>
         </View>
         <Switch

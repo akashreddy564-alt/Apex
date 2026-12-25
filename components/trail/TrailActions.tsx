@@ -26,7 +26,8 @@ export function TrailActions({ trail }: { trail: Trail }) {
   const saved = useSavedTrails((s) => s.saved.some((row) => row.trailId === id));
   const toggle = useSavedTrails((s) => s.toggle);
   const offline = useOfflineMaps((s) => s.maps.some((map) => map.trailId === id && !map.forHike));
-  const saving = useOfflineMaps((s) => s.saving[id]);
+  // A map coming down by itself for a hike isn't the hiker's to watch or retry.
+  const saving = useOfflineMaps((s) => (s.saving[id]?.forHike ? undefined : s.saving[id]));
   const saveMap = useOfflineMaps((s) => s.save);
   const stopMap = useOfflineMaps((s) => s.remove);
   const point = trailheadPoint(trail);
