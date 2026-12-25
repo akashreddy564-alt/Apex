@@ -115,6 +115,11 @@ from (values
                                            and to_regprocedure('apex_private.rebuild_trail_search(text)') is not null
                                            and to_regprocedure('public.find_places(text, double precision, double precision, integer)') is not null
                                            and to_regprocedure('public.trails_by_place(double precision, double precision, integer, text, boolean, text, text, text, integer)') is not null
-                                           and to_regprocedure('public.search_trails(text, text, double precision, double precision, text, text, text, integer)') is not null)
+                                           and to_regprocedure('public.search_trails(text, text, double precision, double precision, text, text, text, integer)') is not null),
+  (42, '066 hike imports',                to_regclass('public.hike_sources') is not null
+                                           and to_regclass('public.import_batches') is not null),
+  (43, '067 clubs',                       to_regclass('public.clubs') is not null
+                                           and to_regclass('public.club_hikes') is not null
+                                           and to_regprocedure('public.club_page(text, text)') is not null)
 ) as checks (n, step, ok)
 order by n;

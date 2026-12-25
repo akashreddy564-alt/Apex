@@ -1,0 +1,77 @@
+# Clubs: how it works
+
+## The pieces
+
+```
+Browser                                         Supabase
+-------                                         --------
+files -> worker reads and measures them
+      -> match_hikes (25 at a time) ----------> nearby catalog trails, same-day hikes already in Apex
+      -> person reviews and chooses
+      -> import_hikes (50 at a time) ---------> hike_logs      hidden, no recorded path
+                                                hike_sources   simplified track, owner only
+                                                import_batches what "undo" takes back
+                                                   |
+                                                   | triggers, using what the member agreed to
+                                                   v
+club page <- club_page, club_board <----------- club_hikes     day, distance, climb, trail id
+```
+
+The site talks to Supabase directly with the public key and the person's own session. There is no server of our own in between, so **every rule lives in the database**.
+
+## Tables
+
+066, imports:
+
+| Table | Holds | Who can read it |
+|---|---|---|
+| `import_batches` | One row per import | Its owner |
+| `hike_sources` | Platform, fingerprint, start and end, simplified track (160 points at most) | Its owner |
+
+067, clubs:
+
+| Table | Holds | Who can read it |
+|---|---|---|
+| `clubs` | Name, address, region, pictures, public or private, how people join | Nobody directly |
+| `club_members` | Who is in, and their role: owner, admin or member | Nobody directly |
+| `club_invites` | Codes, expiry, uses | Nobody directly |
+| `club_requests` | People asking to join | Nobody directly |
+| `club_shares` | What each member agreed to share | Its owner |
+| `club_hike_opt_outs` | Single hikes kept out | Its owner |
+| `club_hikes` | The hikes a club may count | Nobody directly |
+
+"Nobody directly" means access is revoked and row security is on. Those tables are reached only through functions that check the caller.
+
+## Privacy rules
+
+- `club_hikes` is the only thing club pages read. No agreement, no row. It has no route, start point or way back to one.
+- A row appears after the member's delay (`shows_at`). Changing what you share, leaving, deleting a hike or marking it "keep out" rewrites or removes rows straight away.
+- Members see names only for people who share with their name. Others add to totals, and their trails are never listed under them.
+- Visitors to a public club see totals only when at least five people contributed, and a trail only when at least three did.
+- A private club shows its name, region and join form.
+- Imports have `recorded_path` null and `hidden` true. Weekly boards, alerts, invites and feeds all need a recorded path or an unhidden hike, so an import can't reach them.
+
+## Duplicates
+
+1. The same file twice: the fingerprint is unique per person, so the second is skipped.
+2. The same hike from two apps: an overlap in time marks it as already in Apex, and it starts unticked.
+3. A retry after a lost connection: the same batch and fingerprints are sent again, so nothing doubles.
+
+## Limits
+
+25 hikes per match, 50 per import call, 10,000 imported hikes per account, 5,000 members per club. In the browser: 60 MB per file, 300 MB per ZIP, 400 MB unpacked, 12,000 files, 400,000 points. Sizes are read from the ZIP's list before anything is unpacked.
+
+## Speed
+
+Measured locally with 250,000 club hikes: club page this month 12 ms, all time 321 ms, slowest board 947 ms, visitor's all-time page 316 ms. The live limit is 3 s for visitors and 8 s for signed-in people.
+
+## Outings, planned for 068
+
+A leader closes an outing; members confirm from a link. Each number has one meaning:
+
+- **Club outings:** hikes the club ran.
+- **Participations:** people times outings.
+- **Member miles:** everyone's distance added up.
+- **Route distance:** the length of the route, counted once.
+
+One hike per person per outing. If someone also recorded or imported it, the measured hike wins. A leader's private trail is never shared: each person gets their own, by name.

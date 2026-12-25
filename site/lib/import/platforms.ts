@@ -1,6 +1,6 @@
 export type PlatformId = "alltrails" | "garmin" | "gaia" | "hiiker" | "strava" | "apple" | "other";
 
-/** How to get your own files out of each app. Checked against each app's help pages; see docs/clubs/INTEGRATIONS.md. */
+/** How to get your own files out of each app. What was checked, and where: docs/clubs/INTEGRATIONS.md. */
 export const PLATFORMS: { id: PlatformId; name: string; short: string; steps: string[]; note?: string; help?: string }[] = [
   {
     id: "alltrails",
@@ -36,8 +36,8 @@ export const PLATFORMS: { id: PlatformId; name: string; short: string; steps: st
     id: "hiiker",
     name: "HiiKER",
     short: "GPX files",
-    steps: ["Open a hike you recorded in HiiKER.", "Export or download it as GPX.", "Choose the files here."],
-    help: "https://support.hiiker.app/",
+    steps: ["Open a hike you recorded in HiiKER.", "Tap More, then Export GPX.", "Choose the files here."],
+    help: "https://support.hiiker.app/article/download-trail-gpx-files/",
   },
   {
     id: "other",
