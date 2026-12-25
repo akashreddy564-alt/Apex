@@ -41,7 +41,6 @@ const trail = {
 
 beforeEach(() => {
   mockQueries = {};
-  mockSave.mockClear();
 });
 afterEach(() => jest.restoreAllMocks());
 
