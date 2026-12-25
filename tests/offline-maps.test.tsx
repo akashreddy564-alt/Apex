@@ -127,3 +127,37 @@ it('a map whose files are gone does not count', () => {
   act(() => void (tree = create(<Probe />)));
   expect(seen.at(-1)).toBe(false);
 });
+
+it('a map that came down for a hike goes with the hike, unless the hiker saves it', async () => {
+  mockDownload.mockResolvedValue(1_000);
+  const { save, dropHikeMaps } = useOfflineMaps.getState();
+  await act(() => save(trail, true));
+  expect(useOfflineMaps.getState().maps[0]).toMatchObject({ trailId: 'far-trail', forHike: true });
+  // Not shown as saved: the hiker never asked for it.
+  draw();
+  expect(words()).toMatch(/Offline map/);
+  act(() => dropHikeMaps());
+  expect(useOfflineMaps.getState().maps).toEqual([]);
+  expect(mockDelete).toHaveBeenCalledWith('far-trail');
+
+  await act(() => save(trail, true));
+  await press('Save the map for no signal');
+  act(() => dropHikeMaps());
+  expect(useOfflineMaps.getState().maps).toHaveLength(1);
+  // Starting that hike again neither downloads it twice nor takes it over.
+  await act(() => save(trail, true));
+  act(() => dropHikeMaps());
+  expect(useOfflineMaps.getState().maps).toHaveLength(1);
+  expect(mockDownload).toHaveBeenCalledTimes(2);
+});
+
+it('stops a map still coming down when the hike ends', async () => {
+  mockDownload.mockImplementation((_id, _path, onProgress) => {
+    onProgress(1, 100);
+    return new Promise(() => undefined);
+  });
+  void act(() => void useOfflineMaps.getState().save(trail, true));
+  act(() => useOfflineMaps.getState().dropHikeMaps());
+  expect(useOfflineMaps.getState().saving).toEqual({});
+  expect(mockDelete).toHaveBeenCalledWith('far-trail');
+});

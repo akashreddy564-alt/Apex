@@ -129,6 +129,23 @@ describe('leaving the trail', () => {
     assert.deepEqual(walk.events, []);
   });
 
+  it('gives a canyon’s bouncing GPS longer before it warns', () => {
+    const walk = new Walk(straight).along(0, 300);
+    // 90 m off by a phone claiming 20 m: likely the GPS, unless it lasts.
+    for (let i = 0; i < 4; i++) walk.at(xy(300, 90), 20);
+    assert.deepEqual(walk.events, []);
+    for (let i = 0; i < 4; i++) walk.at(xy(300, 90), 20);
+    assert.deepEqual(walk.events, ['left']);
+  });
+
+  it('points the way to the trail until you reach it', () => {
+    const walk = new Walk(straight).at(xy(200, 300));
+    assert.equal(walk.view.toTrail?.toward, 'south');
+    near(walk.view.toTrail!.distanceM, 300, 5);
+    walk.along(200, 300);
+    assert.equal(walk.view.toTrail, null);
+  });
+
   it('needs time as well as fixes, so a burst cannot set it off', () => {
     const walk = new Walk(straight).along(0, 300);
     for (let i = 0; i < 5; i++) walk.at(xy(300, 100), 6, 2);

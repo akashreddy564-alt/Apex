@@ -63,8 +63,8 @@ export default function PrivacyPage() {
         <ul>
           <li>
             <b>Recording a hike:</b> to draw your route and measure your climb, including with the screen
-            off, until you end the hike. If you turn on the on-trail guide, also to show where you are on the
-            map and warn you when you leave the trail.
+            off, until you end the hike. On a trail you picked, also to show where you are on the map and warn
+            you when you leave the trail. You can turn that off in Settings.
           </li>
           <li>
             <b>Finding trails near you:</b> while the app is open, to show nearby trails and put closer ones
@@ -123,7 +123,11 @@ export default function PrivacyPage() {
             about a kilometer, if you’ve allowed location; when you name where a hike was, that hike’s
             starting point. A map of search results loads the map for the area it shows. To draw a map of a
             route, Apex sends Mapbox the route’s line, without your name. For your own hikes, that’s the full
-            route. The live map in the on-trail guide loads the map for the area around you.
+            route. The live map while you follow a trail loads the map for the area around you.
+          </li>
+          <li>
+            U.S. Geological Survey: maps that work with no signal. Your phone downloads the map around a trail
+            when you save it, or when you start hiking it. Apex sends no name, account or location with that.
           </li>
           <li>
             Open-Meteo: weather. Apex sends the rough area of a trail or of your last hike, to about a

@@ -14,21 +14,26 @@ export interface OfflineMap {
   trail: Trail;
   bytes: number;
   savedAt: string;
+  /** Saved by itself for the hike being recorded, so it goes when that hike ends. */
+  forHike?: boolean;
 }
 
 export interface MapSave {
   done: number;
   total: number;
   failed?: boolean;
+  forHike?: boolean;
 }
 
 interface OfflineMapsState {
   maps: OfflineMap[];
   /** Saves under way, or that failed, by trail. In memory only. */
   saving: Record<string, MapSave>;
-  save: (trail: Trail) => Promise<void>;
+  save: (trail: Trail, forHike?: boolean) => Promise<void>;
   /** Stops a save, or deletes a saved map. */
   remove: (trailId: string) => void;
+  /** The hike is over: maps the hiker didn't save themselves go. */
+  dropHikeMaps: () => void;
   /** The account was deleted: every map goes, and any save under way stops. */
   clearAll: () => void;
 }
@@ -47,33 +52,44 @@ export const useOfflineMaps = create<OfflineMapsState>()(
       return {
         maps: [],
         saving: {},
-        save: async (trail) => {
+        save: async (trail, forHike = false) => {
           // A hiker's own trail can be taken back from the friends who see it; a copy here would outlive that.
           if (!isCatalogTrail(trail)) return;
           const { id, path } = trail;
+          const kept = get().maps.find((map) => map.trailId === id);
+          if (kept && (forHike || kept.forHike) && hasMap(id)) {
+            // Already here for the hike, and now the hiker wants to keep it.
+            if (!forHike) set((state) => ({ maps: state.maps.map((map) => (map.trailId === id ? { ...map, forHike: false } : map)) }));
+            return;
+          }
           const running = get().saving[id];
           if (running && !running.failed) return;
-          report(id, { done: 0, total: 0 });
+          report(id, { done: 0, total: 0, forHike });
           const mine = () => get().saving[id] !== undefined;
           try {
             const bytes = await downloadMap(id, path.coordinates, (done, total) => {
-              if (mine()) report(id, { done, total });
+              if (mine()) report(id, { done, total, forHike });
             }, () => !mine());
             if (!mine()) throw new SaveStopped();
             set((state) => ({
-              maps: [{ trailId: id, trail, bytes, savedAt: new Date().toISOString() }, ...state.maps.filter((map) => map.trailId !== id)],
+              maps: [{ trailId: id, trail, bytes, savedAt: new Date().toISOString(), forHike }, ...state.maps.filter((map) => map.trailId !== id)],
             }));
             report(id, null);
           } catch (error) {
             // Stopped by the hiker: what came down so far goes too.
             if (error instanceof SaveStopped || !mine()) deleteMap(id);
-            else report(id, { ...(get().saving[id] ?? { done: 0, total: 0 }), failed: true });
+            else report(id, { ...(get().saving[id] ?? { done: 0, total: 0, forHike }), failed: true });
           }
         },
         remove: (trailId) => {
           report(trailId, null);
           set((state) => ({ maps: state.maps.filter((map) => map.trailId !== trailId) }));
           deleteMap(trailId);
+        },
+        dropHikeMaps: () => {
+          const { maps, saving, remove } = get();
+          for (const map of maps) if (map.forHike) remove(map.trailId);
+          for (const [id, save] of Object.entries(saving)) if (save.forHike && !maps.some((map) => map.trailId === id)) remove(id);
         },
         clearAll: () => {
           set({ maps: [], saving: {} });
