@@ -161,6 +161,17 @@ describe('leaving the trail', () => {
     assert.deepEqual(walk.events, ['left']);
   });
 
+  it('never gives the all-clear just for being near the trailhead', () => {
+    const walk = new Walk(straight).along(0, 600);
+    for (let y = 10; y <= 150; y += 10) walk.at(xy(600, y));
+    for (let x = 600; x >= 100; x -= 10) walk.at(xy(x, 150));
+    for (let i = 0; i < 15; i++) walk.at(xy(100, 150));
+    assert.deepEqual(walk.events, ['left']);
+    assert.notEqual(walk.view.offTrail, null);
+    walk.at(xy(100, 5)).at(xy(100, 5)).at(xy(100, 5)).at(xy(100, 5));
+    assert.deepEqual(walk.events, ['left', 'returned']);
+  });
+
   it('gives a canyon’s bouncing GPS longer before it warns', () => {
     const walk = new Walk(straight).along(0, 300);
     // 90 m off by a phone claiming 20 m: likely the GPS, unless it lasts.
