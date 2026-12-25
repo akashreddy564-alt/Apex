@@ -52,6 +52,7 @@ import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
 import { watchConnectivity } from '@/lib/connectivity';
 import { launchUpdate } from '@/lib/launchUpdate';
+import { launchGate } from '@/lib/peakIntro';
 import { persistOptions, queryClient } from '@/lib/queryClient';
 
 watchConnectivity();
@@ -169,12 +170,18 @@ export default function RootLayout() {
   const fontsSettled = fontsLoaded || Boolean(fontError);
   const openingSettled = opening.status === 'skip' || (opening.status === 'show' && photoShown);
 
+  // Onboarding doesn't wait for the opening photo; the intro after it does.
+  const { hideSplash, playIntro } = launchGate({
+    updateSettled,
+    fontsSettled,
+    onboardingLoaded,
+    onboarding,
+    openingSettled,
+  });
+
   useEffect(() => {
-    // Onboarding doesn't wait for the opening photo; the intro after it does.
-    if (updateSettled && fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
-      SplashScreen.hideAsync().catch(() => undefined);
-    }
-  }, [updateSettled, fontsSettled, onboarding, onboardingLoaded, openingSettled]);
+    if (hideSplash) SplashScreen.hideAsync().catch(() => undefined);
+  }, [hideSplash]);
 
   if (!fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
     return null;
@@ -287,7 +294,7 @@ export default function RootLayout() {
             <FirstAscentReveal blocked={tour.show || onboarding || (opening.status === 'show' && !openingDone)} />
             {/* Takes over from the splash once it hides, then opens onto the photo above. */}
             {opening.status === 'show' && !introDone ? (
-              <PeakIntro play={fontsSettled && openingSettled && !onboarding} onDone={onIntroDone} />
+              <PeakIntro play={playIntro} onDone={onIntroDone} />
             ) : null}
             {onboarding ? <Onboarding onDone={onOnboardingDone} /> : null}
             {onboardingShown.current && introDone ? <AfterOnboarding /> : null}
