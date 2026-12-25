@@ -23,6 +23,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
 
 import { Onboarding } from '@/components/opening/Onboarding';
+import { useGeorgiaLinks } from '@/hooks/useGeorgiaLinks';
 import { useInviteLinks } from '@/hooks/useInviteLinks';
 import { OpeningScreen } from '@/components/opening/OpeningScreen';
 import { PeakIntro } from '@/components/opening/PeakIntro';
@@ -86,6 +87,7 @@ function AfterOnboarding() {
 function NudgeKeeper() {
   useNudges();
   useInviteLinks();
+  useGeorgiaLinks();
   usePrefetchFeed();
   return null;
 }
@@ -219,6 +221,7 @@ export default function RootLayout() {
               <Stack.Screen name="username" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="invited-by" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="add-friends" options={{ title: 'Find hikers', headerBackTitle: 'Social' }} />
+              <Stack.Screen name="georgia" options={{ title: '', headerBackTitle: 'Home' }} />
               <Stack.Screen name="friend-requests" options={{ title: 'Friend requests', headerBackTitle: 'Social' }} />
               {/* Photo pagers swipe sideways on these two; back is the edge swipe. */}
               <Stack.Screen

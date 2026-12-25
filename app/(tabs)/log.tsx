@@ -111,7 +111,7 @@ export default function LogScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<{
     setOptions: (options: Record<string, unknown>) => void;
-    setParams: (params: { recording?: string }) => void;
+    setParams: (params: { recording?: string; past?: string }) => void;
   }>();
   const trails = useTrailCache((s) => s.trails);
   const logs = useTrailCache((s) => s.logs);
@@ -122,7 +122,7 @@ export default function LogScreen() {
   const tracker = useTrailTracker();
   const barInset = useTabBarInset();
   const location = useLiveLocation(tracker.isTracking, tracker.isPaused);
-  const params = useLocalSearchParams<{ recording?: string; view?: string }>();
+  const params = useLocalSearchParams<{ recording?: string; view?: string; past?: string }>();
   const router = useRouter();
   const [view, setView] = useState<LogView>(params.view === 'hikes' ? 'hikes' : 'rankings');
 
@@ -176,6 +176,14 @@ export default function LogScreen() {
   const [pastTrailId, setPastTrailId] = useState('');
   const [assignOpen, setAssignOpen] = useState(false);
   const [pastOpen, setPastOpen] = useState(false);
+  // Home's "Add past hikes" opens the sheet here. Never over a hike being recorded.
+  useEffect(() => {
+    if (params.past !== '1' || !tracker.hydrated) return;
+    navigation.setParams({ past: undefined });
+    if (tracker.isTracking) return;
+    setPastOpen(true);
+    void countStep('log_started');
+  }, [navigation, params.past, tracker.hydrated, tracker.isTracking]);
   const [detailOpen, setDetailOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   /** A picked trail is still loading, so Start would record without it. */

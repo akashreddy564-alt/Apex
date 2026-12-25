@@ -2,12 +2,34 @@
  * "People you may know" on Social: rows from discover_people (054), or
  * people_you_may_know (041) before 054 is applied, and why each is suggested.
  * 055 adds 'contact': someone whose email or number is in your phone.
+ * 062 adds 'school' (verified where you are), 'active' (shares hikes) and 'new'.
  */
 
 /** Why the server suggests them (054), strongest first. */
-export type SuggestionKind = 'invite' | 'contact' | 'follows_you' | 'mutual' | 'group' | 'followers' | 'popular';
+export type SuggestionKind =
+  | 'invite'
+  | 'contact'
+  | 'follows_you'
+  | 'school'
+  | 'mutual'
+  | 'group'
+  | 'followers'
+  | 'active'
+  | 'new'
+  | 'popular';
 
-const KINDS = new Set<SuggestionKind>(['invite', 'contact', 'follows_you', 'mutual', 'group', 'followers', 'popular']);
+const KINDS = new Set<SuggestionKind>([
+  'invite',
+  'contact',
+  'follows_you',
+  'school',
+  'mutual',
+  'group',
+  'followers',
+  'active',
+  'new',
+  'popular',
+]);
 
 export interface Suggestion {
   id: string;
@@ -19,7 +41,7 @@ export interface Suggestion {
   followsMe: boolean;
   /** Null from 041, which has only mutuals and follows-you. */
   kind: SuggestionKind | null;
-  /** The group's name, for kind 'group'. */
+  /** The group's name for kind 'group', the school or company's for 'school'. */
   kindName: string | null;
 }
 
@@ -59,8 +81,14 @@ export function suggestionReason(s: Suggestion): string {
       return 'Follows you';
     case 'group':
       return s.kindName ? `In ${s.kindName}` : 'In your group';
+    case 'school':
+      return s.kindName ? `Also at ${s.kindName}` : 'At your school or work';
     case 'followers':
       return 'Your followers follow them';
+    case 'active':
+      return followedBy(s) ?? 'Shares their hikes';
+    case 'new':
+      return 'New on Apex';
     case 'popular':
       return followedBy(s) ?? 'Popular on Apex';
     default:

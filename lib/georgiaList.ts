@@ -47,3 +47,18 @@ export function parseGeorgiaList(l: unknown, t: unknown): GeorgiaList | null {
   if (ranked.length === 0) return null;
   return { ranked, rest, token: typeof t === 'string' && /^[0-9a-f]{32}$/.test(t) ? t : null };
 }
+
+/** The list in an `apex://georgia?l=…&t=…` link. Null for any other link. */
+export function georgiaFromUrl(url: string | null | undefined): GeorgiaList | null {
+  if (!url || !/^[a-z][a-z0-9+.-]*:\/\/(?:[^?#]*\/)?georgia\/?\?/i.test(url)) return null;
+  const part = (name: string) => {
+    const raw = new RegExp(`[?&]${name}=([^&#]*)`).exec(url)?.[1];
+    if (raw == null) return null;
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return null;
+    }
+  };
+  return parseGeorgiaList(part('l'), part('t'));
+}
