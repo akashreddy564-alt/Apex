@@ -62,6 +62,12 @@ describe('distance left', () => {
     near(view.next!.climbM!, 100, 3);
   });
 
+  it('names the summit a trail ends on, once', () => {
+    const walk = new Walk(route([xy(0, 0), xy(3000, 0)], { stops: [{ name: 'Test Peak', atM: 2990 }] })).along(0, 500);
+    assert.equal(walk.view.left?.label, 'To Test Peak');
+    assert.equal(walk.view.next, null);
+  });
+
   it('turns round with you on an out and back', () => {
     const { view } = new Walk(straight).along(0, 2000).along(2000, 1000);
     assert.equal(view.left?.label, 'Back to the start');
