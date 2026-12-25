@@ -15,6 +15,45 @@ export const INTRO_MS = 1_600;
 /** Holds on the wordmark first, so the splash's own fade-out doesn't hide the start. */
 export const INTRO_DELAY_MS = 200;
 
+/**
+ * The most the intro moves on in one frame. A longer gap means the phone was
+ * busy (Home mounting underneath), so the intro waits instead of skipping ahead.
+ */
+export const MAX_FRAME_MS = 34;
+
+/** Time played after one more frame, `sinceLast` ms after the one before (null on the first). */
+export function nextElapsed(elapsed: number, sinceLast: number | null): number {
+  'worklet';
+  return elapsed + Math.min(Math.max(sinceLast ?? 0, 0), MAX_FRAME_MS);
+}
+
+/** Intro progress (0–1) after `elapsed` ms, counting the hold on the wordmark. */
+export function introProgress(elapsed: number): number {
+  'worklet';
+  return clamp01((elapsed - INTRO_DELAY_MS) / INTRO_MS);
+}
+
+/**
+ * When the native splash lifts and when the intro plays, decided together: the
+ * intro must never start while the splash still covers it, or its opening is lost.
+ */
+export function launchGate(s: {
+  /** The update check is over and no reload is coming (lib/launchUpdate). */
+  updateSettled: boolean;
+  fontsSettled: boolean;
+  onboardingLoaded: boolean;
+  /** Onboarding is on screen; the splash lifts onto it and the intro waits for it. */
+  onboarding: boolean;
+  /** The opening photo is up, or this launch has none. */
+  openingSettled: boolean;
+}): { hideSplash: boolean; playIntro: boolean } {
+  const ready = s.updateSettled && s.fontsSettled && s.onboardingLoaded;
+  return {
+    hideSplash: ready && (s.onboarding || s.openingSettled),
+    playIntro: ready && !s.onboarding && s.openingSettled,
+  };
+}
+
 /** The splash PNG: a square canvas with the wordmark centred across `MARK_PX`. */
 export const SPLASH = {
   canvasPx: 1024,
