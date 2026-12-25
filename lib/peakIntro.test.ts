@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
-import { A_SHAPE, MARK_WIDTH, PEAK_SHAPE, SPLASH, introFrame, span, splashScale, toSvgPath } from './peakIntro.ts';
+import {
+  A_SHAPE,
+  INTRO_DELAY_MS,
+  INTRO_MS,
+  MARK_WIDTH,
+  MAX_FRAME_MS,
+  PEAK_SHAPE,
+  SPLASH,
+  introFrame,
+  introProgress,
+  launchGate,
+  nextElapsed,
+  span,
+  splashScale,
+  toSvgPath,
+} from './peakIntro.ts';
 
 const W = 390;
 const H = 844;
@@ -68,5 +83,46 @@ describe('peak intro', () => {
 
   it('writes holes as extra subpaths', () => {
     assert.equal(toSvgPath([0, 0, 1, 0, 1, 1], [[0.2, 0.2, 0.4, 0.2, 0.4, 0.4]]), 'M0.00 0.00L1.00 0.00L1.00 1.00ZM0.20 0.20L0.40 0.20L0.40 0.40Z');
+  });
+});
+
+describe('intro clock', () => {
+  it('takes the hold plus the intro at a steady 60 and 120 frames a second', () => {
+    for (const frameMs of [1000 / 60, 1000 / 120]) {
+      let elapsed = nextElapsed(0, null);
+      let shown = 0;
+      while (introProgress(elapsed) < 1) {
+        elapsed = nextElapsed(elapsed, frameMs);
+        shown += frameMs;
+      }
+      assert.ok(Math.abs(shown - (INTRO_DELAY_MS + INTRO_MS)) <= frameMs + 1e-6);
+    }
+  });
+
+  it('waits through a stall instead of skipping ahead', () => {
+    const before = INTRO_DELAY_MS + 400;
+    assert.equal(nextElapsed(before, 900), before + MAX_FRAME_MS);
+    assert.ok(introProgress(nextElapsed(before, 900)) - introProgress(before) < 0.03);
+  });
+});
+
+describe('launch gate', () => {
+  const ready = { updateSettled: true, fontsSettled: true, onboardingLoaded: true, onboarding: false, openingSettled: true };
+
+  it('never plays the intro while the splash is still up', () => {
+    for (let bits = 0; bits < 32; bits++) {
+      const on = (i: number) => Boolean(bits & (1 << i));
+      const gate = launchGate({ updateSettled: on(0), fontsSettled: on(1), onboardingLoaded: on(2), onboarding: on(3), openingSettled: on(4) });
+      if (gate.playIntro) assert.ok(gate.hideSplash);
+    }
+  });
+
+  it('holds both for the update check, then starts them together', () => {
+    assert.deepEqual(launchGate({ ...ready, updateSettled: false }), { hideSplash: false, playIntro: false });
+    assert.deepEqual(launchGate(ready), { hideSplash: true, playIntro: true });
+  });
+
+  it('lifts the splash onto onboarding and keeps the intro for after it', () => {
+    assert.deepEqual(launchGate({ ...ready, onboarding: true, openingSettled: false }), { hideSplash: true, playIntro: false });
   });
 });
