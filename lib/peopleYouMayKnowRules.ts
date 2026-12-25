@@ -82,7 +82,7 @@ export function suggestionReason(s: Suggestion): string {
     case 'group':
       return s.kindName ? `In ${s.kindName}` : 'In your group';
     case 'school':
-      return s.kindName ? `Also at ${s.kindName}` : 'At your school or work';
+      return s.kindName ? `At ${s.kindName}` : 'At your school or work';
     case 'followers':
       return 'Your followers follow them';
     case 'active':

@@ -137,7 +137,7 @@ afterEach(async () => {
 it('nothing ranked: starts with hikes you’ve done, and people under it', async () => {
   await show();
   expect(words()).toContain('Start with hikes you’ve done');
-  expect(words()).toContain('Also at Georgia Tech');
+  expect(words()).toContain('At Georgia Tech');
   await press('Add past hikes');
   expect(mockNavigate).toHaveBeenCalledWith('/(tabs)/log?past=1');
 });
