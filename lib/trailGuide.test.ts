@@ -62,6 +62,12 @@ describe('distance left', () => {
     near(view.next!.climbM!, 100, 3);
   });
 
+  it('names the summit a trail ends on, once', () => {
+    const walk = new Walk(route([xy(0, 0), xy(3000, 0)], { stops: [{ name: 'Test Peak', atM: 2990 }] })).along(0, 500);
+    assert.equal(walk.view.left?.label, 'To Test Peak');
+    assert.equal(walk.view.next, null);
+  });
+
   it('turns round with you on an out and back', () => {
     const { view } = new Walk(straight).along(0, 2000).along(2000, 1000);
     assert.equal(view.left?.label, 'Back to the start');
@@ -127,6 +133,60 @@ describe('leaving the trail', () => {
     for (let i = 0; i < 10; i++) walk.at(xy(330 + i * 5, 65), 30);
     for (let i = 0; i < 10; i++) walk.at(xy(380 + i * 5, 300), 80);
     assert.deepEqual(walk.events, []);
+  });
+
+  it('stays quiet at the car, at a viewpoint past the end, and on the path in to a loop', () => {
+    const wait = (walk: Walk, x: number, y: number) => {
+      for (let i = 0; i < 15; i++) walk.at(xy(x, y), 8);
+      return walk;
+    };
+    const home = new Walk(straight).along(0, 3000).along(3000, 0);
+    for (let x = 0; x >= -100; x -= 10) home.at(xy(x, 0));
+    assert.deepEqual(wait(home, -100, 0).events, []);
+
+    const view = new Walk(straight).along(0, 3000);
+    for (let x = 3000; x <= 3150; x += 10) view.at(xy(x, 0));
+    assert.deepEqual(wait(view, 3150, 0).events, []);
+
+    // Joined partway round, by a path from the parking lot.
+    const loop = new Walk(route([xy(0, 0), xy(800, 0), xy(800, 800), xy(0, 800), xy(0, 0)], { loop: true })).along(400, 800);
+    loop.along(800, 3200).along(0, 400);
+    for (let y = 0; y >= -120; y -= 10) loop.at(xy(400, y));
+    assert.deepEqual(wait(loop, 400, -120).events, []);
+  });
+
+  it('still warns when you wander far from the end', () => {
+    const walk = new Walk(straight).along(0, 3000);
+    for (let x = 3000; x <= 3600; x += 10) walk.at(xy(x, 0));
+    assert.deepEqual(walk.events, ['left']);
+  });
+
+  it('never gives the all-clear just for being near the trailhead', () => {
+    const walk = new Walk(straight).along(0, 600);
+    for (let y = 10; y <= 150; y += 10) walk.at(xy(600, y));
+    for (let x = 600; x >= 100; x -= 10) walk.at(xy(x, 150));
+    for (let i = 0; i < 15; i++) walk.at(xy(100, 150));
+    assert.deepEqual(walk.events, ['left']);
+    assert.notEqual(walk.view.offTrail, null);
+    walk.at(xy(100, 5)).at(xy(100, 5)).at(xy(100, 5)).at(xy(100, 5));
+    assert.deepEqual(walk.events, ['left', 'returned']);
+  });
+
+  it('gives a canyon’s bouncing GPS longer before it warns', () => {
+    const walk = new Walk(straight).along(0, 300);
+    // 90 m off by a phone claiming 20 m: likely the GPS, unless it lasts.
+    for (let i = 0; i < 4; i++) walk.at(xy(300, 90), 20);
+    assert.deepEqual(walk.events, []);
+    for (let i = 0; i < 4; i++) walk.at(xy(300, 90), 20);
+    assert.deepEqual(walk.events, ['left']);
+  });
+
+  it('points the way to the trail until you reach it', () => {
+    const walk = new Walk(straight).at(xy(200, 300));
+    assert.equal(walk.view.toTrail?.toward, 'south');
+    near(walk.view.toTrail!.distanceM, 300, 5);
+    walk.along(200, 300);
+    assert.equal(walk.view.toTrail, null);
   });
 
   it('needs time as well as fixes, so a burst cannot set it off', () => {

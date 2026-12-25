@@ -3,7 +3,7 @@
  * you've left it. One small state, stepped once per GPS fix, so it runs the
  * same with the screen locked and can be saved between launches. Pure.
  */
-import { bearing, compassWord, matchNear, metresBetween, nearestOnLine, trailLine, type LonLat, type TrailLine, walkedPerMapped } from './trailLine.ts';
+import { bearing, compassWord, matchNear, metresBetween, nearestOnLine, pointAlong, trailLine, type LonLat, type TrailLine, walkedPerMapped } from './trailLine.ts';
 
 export interface GuideStop {
   name: string;
@@ -55,6 +55,12 @@ const LEFT_M = 40;
 const BACK_M = 25;
 const LEFT_FIXES = 3;
 const LEFT_MS = 15_000;
+/** Just past the limit could still be the GPS, so it has to last. */
+const LEFT_NEAR_MS = 40_000;
+/** A phone's own accuracy figure is too hopeful under cliffs and trees, so a warning needs twice that. */
+const DOUBT = 2;
+/** The car, a viewpoint past the end, the path in to a loop: this near where a trail starts, ends or was joined, being off it is normal. */
+const END_M = 250;
 const JOIN_FIXES = 2;
 const TURN_M = 60;
 /** No fixes for this long (paused, or no signal): an old streak doesn't count. */
@@ -110,6 +116,7 @@ export function stepGuide(state: GuideState, route: GuideRoute, fix: GuideFix): 
   // Anywhere on the line counts as on the trail, even a leg you skipped to.
   const nearest = nearestOnLine(line, p);
   const sure = nearest.offM - (fix.accuracy ?? 10);
+  const surelyOff = nearest.offM - (fix.accuracy ?? 10) * DOUBT;
   const gap = state.last ? fix.timestamp - state.last.t : 0;
   const moved = state.last ? metresBetween(state.last.at, p) : 0;
   let next: GuideState = { ...state, offM: nearest.offM, back: nearest.point, last: { at: p, t: fix.timestamp } };
@@ -144,8 +151,10 @@ export function stepGuide(state: GuideState, route: GuideRoute, fix: GuideFix): 
     return { state: next, event: 'returned' };
   }
 
-  count(sure > LEFT_M);
-  if (next.streak >= LEFT_FIXES && fix.timestamp - next.streakSince >= LEFT_MS) {
+  // Straight to the end, not along the line: a trail can curl back past its own parking lot.
+  const atEnd = [0, line.lengthM, state.joinedM ?? 0].some((endM) => metresBetween(p, pointAlong(line, endM)) <= END_M);
+  count(!atEnd && surelyOff > LEFT_M);
+  if (next.streak >= LEFT_FIXES && fix.timestamp - next.streakSince >= (surelyOff > 2 * LEFT_M ? LEFT_MS : LEFT_NEAR_MS)) {
     return { state: { ...next, status: 'off', streak: 0 }, event: 'left' };
   }
   // Not clearly on the line: keep your place rather than guess.
@@ -164,6 +173,8 @@ export interface GuideView {
   next: { name: string; distanceM: number; climbM: number | null } | null;
   /** Set only while off the trail. */
   off: { distanceM: number; toward: string } | null;
+  /** Set until you first reach the trail: how far it is, and which way. */
+  toTrail: { distanceM: number; toward: string } | null;
 }
 
 /** Climb between two places on the line, in the direction walked. */
@@ -195,10 +206,11 @@ const AT_STOP_M = 40;
 
 export function guideView(route: GuideRoute, state: GuideState): GuideView {
   const line = guideLine(route);
-  const none: GuideView = { status: state.status, left: null, next: null, off: null };
-  if (!line || state.status === 'waiting') return none;
+  const none: GuideView = { status: state.status, left: null, next: null, off: null, toTrail: null };
+  if (!line) return none;
+  const toward = state.back && state.last ? compassWord(bearing(state.last.at, state.back)) : '';
+  if (state.status === 'waiting') return state.last && state.offM > BACK_M ? { ...none, toTrail: { distanceM: state.offM, toward } } : none;
   if (state.status === 'off') {
-    const toward = state.back && state.last ? compassWord(bearing(state.last.at, state.back)) : '';
     return { ...none, off: { distanceM: state.offM, toward } };
   }
   if (state.heading === 0) return none;
@@ -215,14 +227,16 @@ export function guideView(route: GuideRoute, state: GuideState): GuideView {
   const ahead = route.stops
     .filter((stop) => (stop.atM - state.alongM) * state.heading > AT_STOP_M)
     .sort((a, b) => (a.atM - b.atM) * state.heading)[0];
+  // The summit the trail ends on: one line, with its name.
+  const goal = goalM !== homeM && ahead && Math.abs(ahead.atM - goalM) <= AT_STOP_M ? ahead : null;
   return {
     ...none,
     left: {
-      label: goalM === homeM ? 'Back to the start' : 'To the end of the trail',
+      label: goal ? `To ${goal.name}` : goalM === homeM ? 'Back to the start' : 'To the end of the trail',
       distanceM: Math.abs(goalM - state.alongM) * scale,
       climbM: climbBetween(route, line, state.alongM, goalM),
     },
-    next: ahead
+    next: ahead && !goal
       ? {
           name: ahead.name,
           distanceM: Math.abs(ahead.atM - state.alongM) * scale,

@@ -66,6 +66,16 @@ ROAD_SUFFIX = re.compile(
     r"parkway|pkwy|court|ct|place|pl|circle|cir|terrace|ter|alley|sidewalk|crossing)\.?$",
     re.I,
 )
+# A road or a bike path along one, whatever follows its name: "Forest Road 429",
+# "Bell Road Trail", "Main Street Sidepath". Old roads that became trails stay.
+ROAD_NAME = re.compile(
+    r"^(national )?(forest|county|state|logging|ranch) *(service |development )*(road|route|highway)s? *[\w-]*\d"
+    r"|\b(side ?path|bike lanes?|cycle ?track|protected bike)\b"
+    r"|\b(road|rd|street|avenue|ave|boulevard|blvd|highway|hwy|parkway|pkwy|lane) "
+    r"((multi-?use|shared-?use|mixed-?use|side|bike) )*(trail|path|bikeway|mup)$",
+    re.I,
+)
+OLD_ROAD = re.compile(r"\b(old|historic|fire|logging|wagon|carriage|haul|mine|mining|toll|railroad|ranch|jeep) ", re.I)
 
 
 def keep_name(name):
@@ -74,6 +84,8 @@ def keep_name(name):
     if len(clean) < 4 or low in GENERIC:
         return False
     if ROAD_SUFFIX.search(clean):
+        return False
+    if ROAD_NAME.search(clean) and not OLD_ROAD.search(clean):
         return False
     return True
 

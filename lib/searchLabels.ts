@@ -9,6 +9,9 @@ import { containing, FOREIGN_NOTE, isGeneralNote, startingWith, type TrailHit } 
 import type { SearchResult } from './trailSearch.ts';
 
 export const QUERY_MAX = 60;
+/** Trails within 10 miles of the hiker, and those further out. */
+export const CLOSE_TITLE = 'Close by';
+export const DRIVE_TITLE = 'Worth the drive';
 
 /** Text from a link: the first value, trimmed, at most 60 characters. */
 export function cleanQuery(param: string | string[] | undefined): string {
@@ -104,8 +107,8 @@ export function describeResult(text: string, result: SearchResult, kept: string 
     notes,
     emptyNotes,
     heading,
-    knownTitle: state ? 'Well known' : 'Well known nearby',
-    moreTitle: known.length === 0 ? null : state ? 'More trails' : 'More trails nearby',
+    knownTitle: result.mixed ? CLOSE_TITLE : state ? 'Well known' : 'Well known nearby',
+    moreTitle: result.mixed ? DRIVE_TITLE : known.length === 0 ? null : state ? 'More trails' : 'More trails nearby',
     namedFirst,
     namedFirstTitle: `Trails named “${text.replace(/\s+/g, ' ').trim()}”`,
     named,
