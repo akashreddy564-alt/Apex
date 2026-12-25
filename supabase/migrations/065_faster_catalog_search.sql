@@ -20,7 +20,10 @@
 -- %, _ and \ are now plain text, as in search_trails. Trails that tie on
 -- everything keep one order (by id) instead of any.
 --
--- To go back: run search_catalog from 047 again.
+-- Needs 063: roads (trail_audit) stay hidden, as there. 063 also defines
+-- search_catalog, the slow way, so run this after it, every time.
+--
+-- To go back: run search_catalog from 063 again.
 
 -- Loads pg_trgm, or its setting on the function below is refused.
 select similarity('trail', 'trial');
@@ -73,7 +76,9 @@ begin
   starts_only := (
     select count(*) from (
       select 1 from public.trails t
-      where t.source = 'catalog' and lower(t.name) like substr(pattern, 2) limit want
+      where t.source = 'catalog' and lower(t.name) like substr(pattern, 2)
+        and not exists (select 1 from apex_private.trail_audit a where a.trail_id = t.id and a.verdict = 'road' offset 0)
+      limit want
     ) c
   ) >= want;
   -- With four letters or more a typo is possible. Count the real matches, no
@@ -83,6 +88,7 @@ begin
       select count(*) from (
         select 1 from public.trails t
         where t.source = 'catalog'
+          and not exists (select 1 from apex_private.trail_audit a where a.trail_id = t.id and a.verdict = 'road' offset 0)
           and (
             lower(t.name) like pattern
             or lower(t.region) like pattern
@@ -105,6 +111,7 @@ begin
       case when here is null or t.trailhead is null then null else st_distance(t.trailhead, here) end as away
     from public.trails t
     where t.source = 'catalog'
+      and not exists (select 1 from apex_private.trail_audit a where a.trail_id = t.id and a.verdict = 'road' offset 0)
       and (
         (starts_only and lower(t.name) like substr(pattern, 2))
         or (not starts_only and lower(t.name) like pattern)
