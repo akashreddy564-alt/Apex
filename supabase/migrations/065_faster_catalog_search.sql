@@ -20,10 +20,19 @@
 -- %, _ and \ are now plain text, as in search_trails. Trails that tie on
 -- everything keep one order (by id) instead of any.
 --
--- Needs 063: roads (trail_audit) stay hidden, as there. 063 also defines
--- search_catalog, the slow way, so run this after it, every time.
+-- Roads (trail_audit, from 063) stay hidden, as there. This can go live before
+-- 063: it makes the same table, empty, if it isn't there yet. But 063 also
+-- defines search_catalog, the slow way, so run this again right after 063.
 --
--- To go back: run search_catalog from 063 again.
+-- To go back: run search_catalog from 047 again, or from 063 once that is live.
+-- Safe to run again.
+
+create table if not exists apex_private.trail_audit (
+  trail_id uuid primary key references public.trails (id) on delete cascade,
+  verdict text not null check (verdict in ('road', 'roadside'))
+);
+alter table apex_private.trail_audit enable row level security;
+revoke all on apex_private.trail_audit from public, anon, authenticated;
 
 -- Loads pg_trgm, or its setting on the function below is refused.
 select similarity('trail', 'trial');
