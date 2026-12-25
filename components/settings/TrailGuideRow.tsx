@@ -42,7 +42,7 @@ export function TrailGuideRow() {
         <View style={{ flex: 1 }}>
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>On-trail guide (testing)</Text>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, marginTop: 2 }}>
-            A live map, what’s left, and a warning if you leave the trail. The map needs a signal. Don’t rely on it to find your way.
+            A live map, what’s left, and a warning if you leave the trail. Save the trail’s map first if there’s no signal there. Don’t rely on it to find your way.
           </Text>
         </View>
         <Switch accessibilityLabel="On-trail guide" value={on} onValueChange={change} trackColor={{ true: c.accent, false: c.raised }} />

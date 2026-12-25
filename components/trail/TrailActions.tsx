@@ -1,10 +1,9 @@
-import { Bookmark, CircleCheck, Download, Navigation, Watch, type LucideIcon } from 'lucide-react-native';
+import { Bookmark, CircleCheck, Download, Navigation, type LucideIcon } from 'lucide-react-native';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 
 import { haptics, PressScale } from '@/components/motion';
 import { DirectionsPanel } from '@/components/trail/DirectionsPanel';
-import { GpxPanel, hasGpx } from '@/components/trail/GpxPanel';
 import { OfflineMapPanel } from '@/components/trail/OfflineMapPanel';
 import { useColors } from '@/hooks/useColors';
 import { isCatalogTrail } from '@/lib/catalog';
@@ -16,9 +15,9 @@ import { useSavedTrails } from '@/stores/savedTrailsStore';
 import { fonts } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
 
-type Panel = 'directions' | 'offline' | 'gpx';
+type Panel = 'directions' | 'offline';
 
-/** The four things to do with a trail before you go, at the top of its page. */
+/** The things to do with a trail before you go, at the top of its page. */
 export function TrailActions({ trail }: { trail: Trail }) {
   const c = useColors();
   const [panel, setPanel] = useState<Panel | null>(null);
@@ -81,10 +80,8 @@ export function TrailActions({ trail }: { trail: Trail }) {
             saving?.failed === true,
           )
         : null}
-      {hasGpx(trail) ? action(Watch, 'To watch', 'Send this trail to a watch or another app', () => setPanel('gpx')) : null}
       {point ? <DirectionsPanel trail={trail} point={point} open={panel === 'directions'} onClose={close} /> : null}
       <OfflineMapPanel trailId={id} open={panel === 'offline'} onClose={close} />
-      {hasGpx(trail) ? <GpxPanel trail={trail} open={panel === 'gpx'} onClose={close} /> : null}
     </View>
   );
 }
