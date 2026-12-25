@@ -18,11 +18,13 @@ export function OfflineMapView({ trailId, input, state, onMoved }: { trailId: st
   const post = useRef<((what: PageMessage) => void) | null>(null);
   const latest = useRef(state);
   latest.current = state;
+  // By what is in it, not by object: the same route read again must not redraw the page mid-hike.
+  const drawn = [trailId, input.path.length, input.recorded?.length ?? 0, input.stops?.length ?? 0, input.miles].join('|');
   const html = useMemo(
     () => offlineMapHtml(input, latest.current, { route: TOPO_ROUTE, recorded: '#1C211C', me: ME, bg: c.surface, text: c.fg }),
     // The state is sent to the open page; a new route, or a page the system closed, needs a new one.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [trailId, input, attempt],
+    [drawn, attempt],
   );
   const { me, track, recenter } = state;
   const send = useMemo(

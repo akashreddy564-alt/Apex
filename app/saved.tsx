@@ -74,6 +74,11 @@ export default function SavedScreen() {
               </Pressable>
             </View>
           ))}
+          {maps.length > 0 ? (
+            <Text style={{ color: c.fgFaint, fontFamily: fonts.ui, fontSize: 11, lineHeight: 15 }}>
+              Map services and data available from U.S. Geological Survey, National Geospatial Program.
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </ScrollView>
