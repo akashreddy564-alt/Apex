@@ -243,12 +243,6 @@ function Feed({ profile }: { profile: Profile }) {
         <SecondaryButton label="Try again" onPress={() => void refetch()} />
       </View>
     );
-  } else {
-    empty = (
-      <View>
-        <EmptyFeed profile={profile} />
-      </View>
-    );
   }
 
   return (
@@ -292,6 +286,8 @@ function Feed({ profile }: { profile: Profile }) {
           <GeorgiaCard />
           <WeekHero tourTarget />
           <StartHikeCard />
+          {/* The first step, up here where a new hiker sees it without scrolling past everything else. */}
+          {items.length === 0 && !loading && !error ? <EmptyFeed profile={profile} /> : null}
           <SavedTrails />
           <TrailWordsCard />
           <NearbyTrails />

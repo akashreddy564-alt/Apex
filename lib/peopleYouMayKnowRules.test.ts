@@ -52,7 +52,7 @@ describe('people you may know', () => {
     assert.equal(as('group'), 'In your group');
     assert.equal(as('followers'), 'Your followers follow them');
     assert.equal(as('popular'), 'Popular on Apex');
-    assert.equal(as('school', 'Georgia Tech'), 'Also at Georgia Tech');
+    assert.equal(as('school', 'Georgia Tech'), 'At Georgia Tech');
     assert.equal(as('school'), 'At your school or work');
     assert.equal(as('active'), 'Shares their hikes');
     assert.equal(as('new'), 'New on Apex');
