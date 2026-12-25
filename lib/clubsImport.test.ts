@@ -68,9 +68,15 @@ test('broken and hostile files are refused without stopping', () => {
   assert.equal(odd.ok && odd.activities[0]!.segments[0]!.length, 2);
   assert.ok(odd.ok && !/[<\u202e]/.test(odd.activities[0]!.name), 'names are plain text');
   // Many unclosed tags must not take forever.
-  const t = performance.now();
-  parse(`<gpx>${'<trk><trkseg>'.repeat(20000)}</gpx>`);
-  assert.ok(performance.now() - t < 2000, 'unclosed tags are quick');
+  // These took minutes when each tag searched to the end of the file.
+  for (const junk of ['<trk><trkseg>', '<trk ', '<name>', '<rte>']) {
+    const before = process.cpuUsage();
+    parse(`<gpx>${junk.repeat(200_000)}</gpx>`);
+    parse(`<gpx><trk><trkseg>${junk.repeat(200_000)}</trkseg></trk></gpx>`);
+    const used = process.cpuUsage(before);
+    assert.ok((used.user + used.system) / 1000 < 1500, `${junk} is quick`);
+  }
+  parse(`<gpx><trk><trkseg>${"<trkpt lat='1' lon='1'>".repeat(20_000)}</trkseg></trk></gpx>`);
 });
 
 test('TCX from Garmin', async () => {

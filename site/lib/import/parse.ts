@@ -33,14 +33,30 @@ function text(raw: string | undefined): string {
   return plain.replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 80);
 }
 
-/** The first <tag>…</tag> in a piece of XML, whatever its prefix. */
-function inner(xml: string, tag: string): string | undefined {
-  return new RegExp(`<(?:[\\w-]+:)?${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</(?:[\\w-]+:)?${tag}\\s*>`, "i").exec(xml)?.[1];
+/**
+ * Each <tag …>…</tag> in a piece of XML, whatever its prefix. The end is
+ * looked for once per block, and not again when there is none left, so a file
+ * full of unclosed tags takes no longer than a real one.
+ */
+function* elements(xml: string, tag: string): Generator<{ whole: string; inside: string }> {
+  const opening = new RegExp(`<(?:[\\w-]+:)?${tag}(?:\\s[^<>]*)?>`, "gi");
+  const closing = new RegExp(`</(?:[\\w-]+:)?${tag}\\s*>`, "gi");
+  for (let open = opening.exec(xml); open; open = opening.exec(xml)) {
+    if (open[0].endsWith("/>")) continue;
+    closing.lastIndex = opening.lastIndex;
+    const close = closing.exec(xml);
+    if (!close) return;
+    yield { whole: xml.slice(open.index, closing.lastIndex), inside: xml.slice(opening.lastIndex, close.index) };
+    opening.lastIndex = closing.lastIndex;
+  }
 }
 
-function blocks(xml: string, tag: string): string[] {
-  return xml.match(new RegExp(`<(?:[\\w-]+:)?${tag}[\\s>][\\s\\S]*?</(?:[\\w-]+:)?${tag}\\s*>`, "gi")) ?? [];
+function inner(xml: string, tag: string): string | undefined {
+  for (const e of elements(xml, tag)) return e.inside;
+  return undefined;
 }
+
+const blocks = (xml: string, tag: string): string[] => Array.from(elements(xml, tag), (e) => e.whole);
 
 function number(raw: string | undefined): number | null {
   if (raw === undefined || raw.trim() === "") return null;
@@ -62,7 +78,8 @@ function point(lon: number | null, lat: number | null, ele: number | null, time:
   };
 }
 
-const TRKPT = /<(?:[\w-]+:)?trkpt\s([^>]*?)(\/>|>([\s\S]*?)<\/(?:[\w-]+:)?trkpt\s*>)/gi;
+// What's inside one point is short, even with a watch's extras; the limit keeps broken files quick.
+const TRKPT = /<(?:[\w-]+:)?trkpt\s([^<>]*?)(\/>|>([\s\S]{0,4000}?)<\/(?:[\w-]+:)?trkpt\s*>)/gi;
 const LAT = /\blat\s*=\s*["']([^"']*)["']/i;
 const LON = /\blon\s*=\s*["']([^"']*)["']/i;
 const ELE = /<(?:[\w-]+:)?ele\s*>([^<]*)</i;

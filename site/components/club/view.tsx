@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Bones, Button, buttonClass, Face, Notice, Tabs } from "@/components/account/ui";
 import TopoBackground from "@/components/kokonutui/topo-background";
@@ -66,6 +66,11 @@ function Loaded({ page, period, setPeriod, stale, error, reload }: { page: ClubP
   const leads = role === "owner" || role === "admin";
   const cover = pictureUrl("club-images", club.cover_path);
   const weeks = page.weeks ?? [];
+  const fresh = role !== null && page.started === false;
+  // The server can't name a private club in the title; its members can see it.
+  useEffect(() => {
+    if (role) document.title = `${club.name} on Apex`;
+  }, [role, club.name]);
   const ridge = weeks.length > 1 && weeks.every((w) => w.gain_m !== null) && weeks.some((w) => (w.gain_m ?? 0) > 0);
 
   return (
@@ -99,7 +104,7 @@ function Loaded({ page, period, setPeriod, stale, error, reload }: { page: ClubP
         {ridge && <Ridge className="-mb-px" weeks={weeks} />}
       </Sky>
 
-      {!page.locked && <Band page={page} period={period} setPeriod={setPeriod} stale={stale} />}
+      {!page.locked && !fresh && <Band page={page} period={period} setPeriod={setPeriod} stale={stale} />}
 
       <div className="mx-auto w-full max-w-6xl px-5 sm:px-8">
         {error && (
@@ -147,7 +152,7 @@ function Band({ page, period, setPeriod, stale }: { page: ClubPage; period: Peri
       ]
     : [];
   return (
-    <section aria-label="Club totals" className="bg-forest text-paper">
+    <section aria-label="Club totals" className="relative -mt-px bg-forest text-paper">
       <div className="mx-auto max-w-6xl px-5 pt-5 pb-9 sm:px-8">
         <div aria-label="Time" className="-mx-3 flex overflow-x-auto" role="group">
           {PERIODS.map((p) => (
@@ -214,10 +219,10 @@ function Section({ title, note, children, action }: { title: string; note?: stri
 function Member({ page, period, leads }: { page: ClubPage; period: Period; leads: boolean }) {
   const units = useUnits();
   const share = fromShare(page.share);
-  const empty = (page.weeks ?? []).every((w) => !w.hikes) && period !== "all" ? !page.totals?.hikes : !page.totals?.hikes;
+  const fresh = page.started === false;
   return (
     <>
-      {share.how === "off" ? (
+      {share.how === "off" ? !fresh && (
         <div className="mt-8">
           <Notice action={<Link className={buttonClass()} href={`/settings#${page.club.slug}`}>Choose what to share</Link>}>
             None of your hikes count here yet. You decide what this club sees.
@@ -234,7 +239,7 @@ function Member({ page, period, leads }: { page: ClubPage; period: Period; leads
           </div>
         )
       )}
-      {empty && page.sharing !== undefined && page.sharing <= 1 && (page.club.members ?? 0) <= 2 ? (
+      {fresh ? (
         <Start leads={leads} page={page} />
       ) : (
         <div className="grid gap-x-14 lg:grid-cols-[1.55fr_1fr]">

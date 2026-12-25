@@ -57,6 +57,8 @@ export interface ClubPage {
   totals?: Totals | null;
   before?: Totals | null;
   sharing?: number;
+  /** Members only: whether any hike has shown here yet. */
+  started?: boolean;
   weeks?: Week[];
   trails?: ClubTrail[];
   share?: Share | null;

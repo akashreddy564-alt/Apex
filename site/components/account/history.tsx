@@ -31,7 +31,7 @@ export function History({ summary }: { summary: Summary }) {
       </p>
       <p className="mt-4 text-[1.05rem] text-muted-ink leading-relaxed">
         {plural(summary.trails, "different trail")}
-        {summary.longest_km ? `, and ${distance(summary.longest_km, units)} on the longest day out` : ""}.
+        {summary.longest_km ? `, and ${distance(summary.longest_km, units)} on the longest` : ""}.
         {everests >= 1.5 && ` That’s Everest from sea level ${count(Math.floor(everests))}${everests % 1 >= 0.5 ? "½" : ""} times.`}
       </p>
       {years.length > 1 && (

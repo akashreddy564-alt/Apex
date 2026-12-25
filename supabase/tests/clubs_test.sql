@@ -32,6 +32,7 @@ select t.me(1);
 select t.eq((select count(*)::int from public.club_shares where hikes), 0, 'nothing shared by making a club');
 select t.eq(public.club_page('test-club') ->> 'role', 'owner', 'owner sees it');
 select t.eq((public.club_page('test-club') #>> '{totals,hikes}')::int, 0, 'an empty club has zeros');
+select t.eq(public.club_page('test-club') ->> 'started', 'false', 'and has not started');
 select t.eq(jsonb_array_length(public.club_page('test-club') -> 'weeks'), 12, 'twelve weeks');
 
 -- ---------------- a private club's door ---------------------------------
@@ -99,6 +100,8 @@ select t.eq(t.import(2, 1, interval '10 minutes', -83.5), 'overlap', 'same hike 
 select t.eq(t.import(2, 2, interval '3 days'), 'added', 'watch hike');
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 3, 'import counts when shared');
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,trails}')::int, 2, 'a private trail is not a trail here');
+select t.eq(public.club_page('test-club') ->> 'started', 'true', 'started');
+select t.ok(not exists (select 1 from jsonb_array_elements(public.club_page('test-club', 'all') -> 'recent') r where r ? 'hiked_at' or r ->> 'day' !~ '^\d{4}-\d\d-\d\d$'), 'a day, never an hour');
 select t.ok(public.club_page('test-club', 'all')::text not like '%Home Loop%', 'a private trail is never named');
 select t.ok(public.club_page('test-club', 'all')::text not like '%83.5%', 'nor placed');
 select t.me(3);

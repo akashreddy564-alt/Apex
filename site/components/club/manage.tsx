@@ -38,6 +38,7 @@ interface Invite {
 }
 
 export function Manage({ slug }: { slug: string }) {
+  const [letIn, setLetIn] = useState(0);
   const page = useLoad(slug, () => clubPage(slug, "month"));
   if (page.loading) return <Bones />;
   if (!page.data && page.error)
@@ -59,9 +60,9 @@ export function Manage({ slug }: { slug: string }) {
           {club.name}
         </Link>
       </p>
-      <Requests club={club.id} />
+      <Requests club={club.id} onLetIn={() => setLetIn((n) => n + 1)} />
       <Invites club={club} />
-      <People club={club.id} owner={role === "owner"} />
+      <People club={club.id} key={letIn} owner={role === "owner"} />
       <Details club={club} reload={page.reload} />
       {role === "owner" && <End club={club} />}
     </div>
@@ -78,7 +79,7 @@ function Part({ title, note, children }: { title: string; note?: ReactNode; chil
   );
 }
 
-function Requests({ club }: { club: string }) {
+function Requests({ club, onLetIn }: { club: string; onLetIn: () => void }) {
   const list = useLoad(club, () => rpc<Waiting[]>("club_waiting", { p_club: club }));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +90,7 @@ function Requests({ club }: { club: string }) {
     try {
       await rpc("answer_club_request", { p_club: club, p_person: person, p_yes: yes });
       list.reload();
+      if (yes) onLetIn();
     } catch (e) {
       setError(plain(e));
     }

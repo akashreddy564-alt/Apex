@@ -739,6 +739,8 @@ begin
       ) x
     ))
     || case when mine is null then '{}'::jsonb else jsonb_build_object(
+      -- False until the club's first hike shows, so a new club gets a start, not zeros.
+      'started', exists (select 1 from public.club_hikes h where h.club_id = c.id and h.shows_at <= now()),
       'share', (select to_jsonb(s) - 'club_id' - 'user_id' - 'updated_at' from public.club_shares s where s.club_id = c.id and s.user_id = auth.uid()),
       'mine', (
         select jsonb_build_object('hikes', count(*), 'km', coalesce(sum(h.km), 0), 'gain_m', coalesce(sum(h.gain_m), 0),
