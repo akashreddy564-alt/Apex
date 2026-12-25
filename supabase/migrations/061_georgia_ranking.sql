@@ -2,8 +2,10 @@
 --
 -- Anyone can rank the hikes they've done, without an account. One list per
 -- browser, under a random token made there; ranking again replaces it. No
--- name, email, IP address or location is kept: the list, the day, and the
--- link it came from ("ig", "flyer").
+-- name, email or location is kept: the list, the day, and the link it came
+-- from ("ig", "flyer"). To stop one connection stuffing the board, today's
+-- new lists are counted per scrambled address (never next to the lists, and
+-- the scrambling key and counts are deleted the next day).
 --
 --   submit_ballot   saves or replaces a list. Only trails on the board count.
 --   ballot_results  how often each trail beats the others, once 10 lists are in.
@@ -13,6 +15,7 @@
 -- To take it out: drop function public.submit_ballot(text, text, uuid[], uuid[], text);
 --   drop function public.ballot_results(text); drop function public.claim_ballot(text);
 --   drop table public.trail_ballots; drop table public.ballot_trails;
+--   drop table public.ballot_limits; drop table public.ballot_keys;
 
 -- Two of Georgia's best-known hikes that the bulk catalog missed. Distances
 -- from Georgia State Parks (about 2 and 2.5 miles). No route line until one is
@@ -65,11 +68,26 @@ create table if not exists public.trail_ballots (
 create index if not exists trail_ballots_day on public.trail_ballots (on_day);
 create index if not exists trail_ballots_claimed on public.trail_ballots (claimed_by) where claimed_by is not null;
 
+create table if not exists public.ballot_keys (
+  on_day date primary key,
+  key uuid not null default gen_random_uuid()
+);
+create table if not exists public.ballot_limits (
+  on_day date not null,
+  who text not null,
+  n integer not null default 1,
+  primary key (on_day, who)
+);
+
 -- Nobody reads or writes these directly; only the functions below do.
 alter table public.ballot_trails enable row level security;
 alter table public.trail_ballots enable row level security;
+alter table public.ballot_keys enable row level security;
+alter table public.ballot_limits enable row level security;
 revoke all on public.ballot_trails from public, anon, authenticated;
 revoke all on public.trail_ballots from public, anon, authenticated;
+revoke all on public.ballot_keys from public, anon, authenticated;
+revoke all on public.ballot_limits from public, anon, authenticated;
 
 -- True once the list is counted. False when it isn't taken.
 create or replace function public.submit_ballot(p_board text, p_token text, p_ranked uuid[], p_rest uuid[] default '{}', p_source text default null)
@@ -81,6 +99,10 @@ as $$
 declare
   everything uuid[] := coalesce(p_ranked, '{}') || coalesce(p_rest, '{}');
   src text := case when p_source ~ '^[a-z0-9-]{1,20}$' then p_source end;
+  headers jsonb := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::jsonb;
+  address text;
+  today_key uuid;
+  used integer;
 begin
   if p_token is null or p_token !~ '^[0-9a-f]{32}$' then return false; end if;
   if cardinality(coalesce(p_ranked, '{}')) not between 2 and 16 or cardinality(everything) > 16 then return false; end if;
@@ -89,11 +111,22 @@ begin
       join public.ballot_trails b on b.trail_id = e.id and b.board = p_board) <> cardinality(everything) then
     return false;
   end if;
-  -- Open to anyone, so a daily cap keeps junk from filling the table. A new
-  -- list over the cap is refused; changing one you already sent always works.
-  if not exists (select 1 from public.trail_ballots t where t.token = p_token)
-    and (select count(*) from public.trail_ballots t where t.on_day = current_date) >= 5000 then
-    return false;
+  -- Open to anyone, so new lists are limited: 300 a day from one connection
+  -- (a campus or a dorm shares one), and 5000 in all as a backstop. Changing a
+  -- list you already sent always works.
+  if not exists (select 1 from public.trail_ballots t where t.token = p_token) then
+    if (select count(*) from public.trail_ballots t where t.on_day = current_date) >= 5000 then return false; end if;
+    delete from public.ballot_limits l where l.on_day < current_date;
+    delete from public.ballot_keys k where k.on_day < current_date;
+    insert into public.ballot_keys (on_day) values (current_date) on conflict do nothing;
+    select k.key into today_key from public.ballot_keys k where k.on_day = current_date;
+    -- Cloudflare's own header; callers can't set it. The other is a fallback.
+    address := coalesce(headers ->> 'cf-connecting-ip', split_part(headers ->> 'x-forwarded-for', ',', 1), 'unknown');
+    insert into public.ballot_limits as l (on_day, who)
+    values (current_date, encode(sha256(convert_to(today_key::text || address, 'UTF8')), 'hex'))
+    on conflict (on_day, who) do update set n = l.n + 1
+    returning l.n into used;
+    if used > 300 then return false; end if;
   end if;
   insert into public.trail_ballots (token, board, ranked, rest, source)
   values (p_token, p_board, p_ranked, coalesce(p_rest, '{}'), src)

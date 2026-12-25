@@ -17,12 +17,16 @@ export function YourList({
   ranked,
   rest,
   results,
+  shared,
   token,
   onChange,
 }: {
   ranked: string[];
   rest: string[];
   results: Results | null;
+  /** Opened from someone's link, so it isn't called yours. */
+  shared: boolean;
+  /** Empty when this list wasn't made in this browser. */
   token: string;
   onChange: () => void;
 }) {
@@ -76,21 +80,22 @@ export function YourList({
     }
   };
 
-  const line = disagreement(ranked, results);
-  const open = `apex://georgia?l=${encodeList(ranked, rest)}&t=${token}`;
+  const line = shared ? null : disagreement(ranked, results);
+  const open = `apex://georgia?l=${encodeList(ranked, rest)}${token && !shared ? `&t=${token}` : ""}`;
 
   return (
     <div>
-      <h1 className="font-display font-extrabold text-[clamp(2rem,9vw,3rem)] leading-[1] tracking-[-0.035em]">Settled.</h1>
+      <h1 className="font-display font-extrabold text-[clamp(2rem,9vw,3rem)] leading-[1] tracking-[-0.035em]">{shared ? "Agree with this list?" : "Settled."}</h1>
       <p className="mt-2 text-[1.06rem] text-muted-ink">
-        {names[0]} is your best hike in Georgia.{line ? ` ${line}` : ""}
+        {shared ? `${names[0]} came out on top.` : `${names[0]} is your best hike in Georgia.`}
+        {line ? ` ${line}` : ""}
       </p>
 
       <div className="mx-auto mt-5 w-full max-w-[18.5rem] overflow-hidden rounded-3xl border border-line bg-raised" style={{ aspectRatio: "1080 / 1920" }}>
         {picture ? (
           // A blob made on this page: next/image has nothing to optimise.
           // eslint-disable-next-line @next/next/no-img-element
-          <img alt={`Your ranked list: ${names.map((name, i) => `${i + 1}, ${name}`).join("; ")}.`} className="block h-full w-full" src={picture.url} />
+          <img alt={`${shared ? "The" : "Your"} ranked list: ${names.map((name, i) => `${i + 1}, ${name}`).join("; ")}.`} className="block h-full w-full" src={picture.url} />
         ) : failed ? (
           <ol className="flex h-full flex-col justify-center gap-4 p-6 font-display font-bold text-[1.2rem]">
             {names.map((name, i) => (
@@ -108,7 +113,12 @@ export function YourList({
         </p>
       ) : null}
 
-      <div className="mt-5 flex flex-col gap-3">
+      {shared ? (
+        <button className="press mt-5 flex h-14 w-full items-center justify-center rounded-full bg-ink font-semibold text-[17px] text-paper" onClick={onChange} type="button">
+          Rank mine
+        </button>
+      ) : null}
+      <div className={`mt-5 flex-col gap-3 ${shared ? "hidden" : "flex"}`}>
         <button
           className="press flex h-14 items-center justify-center rounded-full bg-ink font-semibold text-[17px] text-paper disabled:opacity-50"
           disabled={!picture}
@@ -132,12 +142,12 @@ export function YourList({
         <h2 className="font-display font-extrabold text-[1.7rem] tracking-[-0.03em]" id="everyone">
           Georgia’s ranking
         </h2>
-        <Standings mine={ranked} results={results} />
+        <Standings mine={shared ? [] : ranked} results={results} />
       </section>
 
       <section aria-labelledby="keep" className="mt-12 rounded-3xl bg-ink px-5 py-7 text-paper">
         <h2 className="font-display font-extrabold text-[1.7rem] leading-[1.05] tracking-[-0.03em]" id="keep">
-          Keep your list going.
+          {shared ? "Is this your list?" : "Keep your list going."}
         </h2>
         <p className="mt-3 max-w-[36ch] text-[1rem] text-paper/75 leading-relaxed">
           Apex starts you with these {ranked.length + rest.length} hikes, then ranks every new one against them. Free on iPhone.
@@ -147,10 +157,10 @@ export function YourList({
             Get Apex
           </a>
           <a className="press flex h-14 items-center justify-center gap-2 rounded-full border border-paper/30 font-semibold text-[17px]" href={open}>
-            <Peak className="size-5" /> Open my list in Apex
+            <Peak className="size-5" /> {shared ? "Open this list in Apex" : "Open my list in Apex"}
           </a>
         </div>
-        <p className="mt-4 text-[14px] text-paper/70 leading-relaxed">New to Apex? Get it, come back to this page, and tap Open my list.</p>
+        <p className="mt-4 text-[14px] text-paper/70 leading-relaxed">New to Apex? Get it, come back to this page, and tap Open {shared ? "this" : "my"} list.</p>
       </section>
     </div>
   );

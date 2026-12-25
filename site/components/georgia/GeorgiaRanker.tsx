@@ -13,7 +13,7 @@ import { answer, decodeList, encodeList, pair, progress, startDuel, type Answer,
 type View =
   | { at: "pick" }
   | { at: "duel"; states: Duel[] }
-  | { at: "list"; ranked: string[]; rest: string[] }
+  | { at: "list"; ranked: string[]; rest: string[]; shared: boolean }
   | { at: "standings" };
 
 const SAVED = "apex-georgia";
@@ -25,21 +25,29 @@ function newToken(): string {
 
 const ids = (slugs: string[]) => slugs.flatMap((slug) => HIKE.get(slug)?.id ?? []);
 
-/** The list in this page's address, or the last one made in this browser. */
-function savedList(): { ranked: string[]; rest: string[]; token: string } | null {
-  let raw = window.location.hash.slice(1);
-  if (!raw.includes("l=")) {
-    try {
-      raw = window.localStorage.getItem(SAVED) ?? "";
-    } catch {
-      return null;
-    }
+interface Saved {
+  ranked: string[];
+  rest: string[];
+  /** Null when the list came in the address: it may be a friend's, so it's shown but never sent as yours. */
+  token: string | null;
+}
+
+/** The last list made in this browser, or the one in this page's address. */
+function savedList(): Saved | null {
+  const inAddress = new URLSearchParams(window.location.hash.slice(1)).get("l");
+  const linked = inAddress ? decodeList(inAddress, HIKE) : null;
+  let mine: Saved | null = null;
+  try {
+    const params = new URLSearchParams(window.localStorage.getItem(SAVED) ?? "");
+    const list = decodeList(params.get("l") ?? "", HIKE);
+    const token = params.get("t") ?? "";
+    if (list && /^[0-9a-f]{32}$/.test(token)) mine = { ...list, token };
+  } catch {
+    // No storage: the address still has the list.
   }
-  const params = new URLSearchParams(raw);
-  const list = decodeList(params.get("l") ?? "", HIKE);
-  if (!list) return null;
-  const token = params.get("t") ?? "";
-  return { ...list, token: /^[0-9a-f]{32}$/.test(token) ? token : newToken() };
+  if (!linked) return mine;
+  const same = mine !== null && encodeList(mine.ranked, mine.rest) === encodeList(linked.ranked, linked.rest);
+  return same ? mine : { ...linked, token: null };
 }
 
 /** hikeapex.com/georgia: tick what you've hiked, settle the match-ups, get your list. */
@@ -53,17 +61,18 @@ export function GeorgiaRanker() {
   const source = useRef<string | null>(null);
 
   const finish = useCallback((ranked: string[], rest: string[], key: string) => {
-    const saved = `l=${encodeList(ranked, rest)}&t=${key}`;
-    // In the address too: Instagram's browser forgets everything else, and coming back from the App Store reloads the page.
-    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${saved}`);
+    const list = `l=${encodeList(ranked, rest)}`;
+    // In the address too, so a browser that forgets everything else still has the list. Never the
+    // token: whoever has it can change this vote, and people share the address.
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}#${list}`);
     try {
-      window.localStorage.setItem(SAVED, saved);
+      window.localStorage.setItem(SAVED, `${list}&t=${key}`);
     } catch {
       // Private browsing: the address still has it.
     }
     setToken(key);
     setDone([...ranked, ...rest]);
-    setView({ at: "list", ranked, rest });
+    setView({ at: "list", ranked, rest, shared: false });
     window.scrollTo(0, 0);
     // Sent again on every visit, so a list made with no signal still counts. Same token, one vote.
     void sendList(key, ids(ranked), ids(rest), source.current).then(async () => setResults(await fetchResults()));
@@ -75,8 +84,12 @@ export function GeorgiaRanker() {
     // After the first paint: the page itself is the same for everyone.
     const timer = window.setTimeout(() => {
       const saved = savedList();
-      if (saved) finish(saved.ranked, saved.rest, saved.token);
-      else void fetchResults().then(setResults);
+      if (saved?.token) {
+        finish(saved.ranked, saved.rest, saved.token);
+        return;
+      }
+      if (saved) setView({ at: "list", ranked: saved.ranked, rest: saved.rest, shared: true });
+      void fetchResults().then(setResults);
     }, 0);
     return () => window.clearTimeout(timer);
   }, [finish]);
@@ -89,6 +102,7 @@ export function GeorgiaRanker() {
   };
 
   const pickAgain = () => {
+    window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
     setView({ at: "pick" });
     window.scrollTo(0, 0);
   };
@@ -112,7 +126,7 @@ export function GeorgiaRanker() {
   }
 
   if (view.at === "list") {
-    return <YourList onChange={pickAgain} ranked={view.ranked} rest={view.rest} results={results} token={token} />;
+    return <YourList onChange={pickAgain} ranked={view.ranked} rest={view.rest} results={results} shared={view.shared} token={token} />;
   }
 
   if (view.at === "standings") {

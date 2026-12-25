@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { BookUser, Flag, Link2, TrendingUp, UserCheck, Users, X, type LucideIcon } from 'lucide-react-native';
+import { BadgeCheck, BookUser, Flag, Link2, MountainSnow, TrendingUp, UserCheck, UserPlus, Users, X, type LucideIcon } from 'lucide-react-native';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition } from 'react-native-reanimated';
 
@@ -26,6 +26,12 @@ function reasonIcon(s: Suggestion): LucideIcon {
       return UserCheck;
     case 'group':
       return Flag;
+    case 'school':
+      return BadgeCheck;
+    case 'active':
+      return s.mutuals > 0 ? Users : MountainSnow;
+    case 'new':
+      return UserPlus;
     case 'popular':
       return s.mutuals > 0 ? Users : TrendingUp;
     default:
@@ -37,8 +43,8 @@ export function SuggestionCard({ p, following, onHide }: { p: Suggestion; follow
   const c = useColors();
   const router = useRouter();
   const Icon = reasonIcon(p);
-  // Personal reasons (an invite, a contact, a follow back, a shared group) get the warm color; popular stays quiet.
-  const strong = p.kind === 'invite' || p.kind === 'contact' || p.kind === 'follows_you' || p.kind === 'group' || (p.kind === null && p.followsMe);
+  // Personal reasons (an invite, a contact, a follow back, your school, a shared group) get the warm color; the rest stay quiet.
+  const strong = p.kind === 'invite' || p.kind === 'contact' || p.kind === 'follows_you' || p.kind === 'school' || p.kind === 'group' || (p.kind === null && p.followsMe);
   const tint = strong ? c.climb : c.fgMuted;
   return (
     <Animated.View
@@ -104,10 +110,46 @@ export function SuggestionCard({ p, following, onHide }: { p: Suggestion; follow
   );
 }
 
+function Cards({ people, following, onHide, inset = 16 }: { people: Suggestion[]; following: ReadonlySet<string>; onHide: (id: string) => void; inset?: number }) {
+  return (
+    <ScrollView
+      horizontal
+      scrollsToTop={false}
+      showsHorizontalScrollIndicator={false}
+      style={{ marginHorizontal: inset - 16 }}
+      contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingTop: 12 }}
+    >
+      {people.map((p) => (
+        <SuggestionCard key={p.id} p={p} following={following.has(p.id)} onHide={() => onHide(p.id)} />
+      ))}
+    </ScrollView>
+  );
+}
+
 /**
- * People you may know (054, 055): who invited you, who's in your contacts, who
- * follows you, who your follows follow, who's in your groups, then the
- * hikers most people follow, so there's always someone. Hidden faces stay
+ * The same people, for Home's feed and Find hikers: a title and the cards, and
+ * nothing at all when there's no one to suggest. `inset` is the side padding of
+ * the screen it's on, so the cards still run to the edge.
+ */
+export function SuggestedHikers({ title, inset = 0 }: { title: string; inset?: number }) {
+  const c = useColors();
+  const { people, dismiss } = usePeopleYouMayKnow();
+  const { ids } = useMyFollowing();
+  if (people.length === 0) return null;
+  return (
+    <Animated.View entering={FadeIn.duration(260)}>
+      <Text accessibilityRole="header" style={{ marginHorizontal: 16 - inset, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>
+        {title}
+      </Text>
+      <Cards people={people} following={ids} onHide={dismiss} inset={16 - inset} />
+    </Animated.View>
+  );
+}
+
+/**
+ * People you may know (054, 062): who invited you, who follows you, who's at
+ * your school or company, who your follows follow, who's in your groups, then
+ * hikers who share, new hikers and the most followed, so there's always someone. Hidden faces stay
  * hidden on this phone. With no one left, it points you at your invite link.
  */
 export function PeopleYouMayKnow() {
@@ -139,16 +181,7 @@ export function PeopleYouMayKnow() {
         </Animated.View>
       ) : (
         <Animated.View entering={FadeIn.duration(260)}>
-          <ScrollView
-            horizontal
-            scrollsToTop={false}
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 16, gap: 10, paddingTop: 12 }}
-          >
-            {people.map((p) => (
-              <SuggestionCard key={p.id} p={p} following={ids.has(p.id)} onHide={() => dismiss(p.id)} />
-            ))}
-          </ScrollView>
+          <Cards people={people} following={ids} onHide={dismiss} />
         </Animated.View>
       )}
     </View>

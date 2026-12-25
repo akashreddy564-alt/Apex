@@ -68,8 +68,10 @@ export function mapTrail(row: Record<string, unknown>): Trail | null {
   if (typeof row.id !== 'string' || typeof row.name !== 'string') return null;
   const source = row.source === 'user' ? 'user' : 'catalog';
   const path = asLineString(row.path);
-  // Only a user trail may lack a line (a past hike logged without GPS).
-  if (!path && source !== 'user') return null;
+  const trailhead = point(row.trailhead);
+  // A user trail may lack a line (a past hike logged without GPS), and so may a
+  // catalog trail added by hand (049, 061), which always has its trailhead.
+  if (!path && source !== 'user' && !trailhead) return null;
   const profile = Array.isArray(row.elevation_profile) ? row.elevation_profile : [];
   return {
     id: row.id,
@@ -97,7 +99,7 @@ export function mapTrail(row: Record<string, unknown>): Trail | null {
     owner_id: typeof row.owner_id === 'string' ? row.owner_id : null,
     osm_ref: typeof row.osm_ref === 'string' ? row.osm_ref : null,
     shape: typeof row.shape === 'string' && SHAPES.has(row.shape) ? (row.shape as Trail['shape']) : null,
-    trailhead: point(row.trailhead),
+    trailhead,
   };
 }
 

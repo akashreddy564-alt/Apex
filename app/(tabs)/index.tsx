@@ -14,6 +14,7 @@ import { TrailWordsCard } from '@/components/social/TrailWordsCard';
 import { NearbyTrails } from '@/components/home/NearbyTrails';
 import { Wordmark } from '@/components/brand/Wordmark';
 import { useMyFollowing } from '@/hooks/useFollows';
+import { GeorgiaCard } from '@/components/home/GeorgiaCard';
 import { SavedTrails } from '@/components/home/SavedTrails';
 import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
@@ -22,16 +23,22 @@ import { HomeSearchBar, HomeSearchButton } from '@/components/search/HomeSearchB
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Avatar } from '@/components/social/Avatar';
+import { SuggestedHikers } from '@/components/social/PeopleYouMayKnow';
+import { shareInvite } from '@/components/social/shareInvite';
 import { SymbolIcon } from '@/components/SymbolIcon';
 import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { useFeed, useLike } from '@/hooks/useFeed';
 import { useGameLike, useGamePosts } from '@/hooks/useGamePosts';
+import { useInviteToken } from '@/hooks/useInviteProgress';
 import { useMyRankedTrails } from '@/hooks/useMyRankedTrails';
 import { useUnreadCount } from '@/hooks/useNotifications';
 import { useMyProfile } from '@/hooks/useProfile';
 import { caughtUpIndex, fetchComments, type FeedPost } from '@/lib/feed';
+import { feedStart, suggestAfter } from '@/lib/feedStart';
 import { mergeFeed, type FeedItem, type GamePost } from '@/lib/gamePostRules';
+import type { Profile } from '@/lib/profile';
+import { useRankingStore } from '@/stores/rankingStore';
 import { fonts, tabletColumn } from '@/theme/tokens';
 import { riseIn, Skeleton } from '@/components/motion';
 import { TopoHeader } from '@/components/motion/TopoHeader';
@@ -95,33 +102,57 @@ function Header({ search = false }: { search?: boolean }) {
   );
 }
 
-function EmptyFeed() {
+/** Which first step to show; see feedStart. */
+function EmptyFeed({ profile }: { profile: Profile }) {
   const c = useColors();
   const router = useRouter();
   const { people, loading } = useMyFollowing();
-  const noOne = !loading && people.length === 0;
+  const ranked = useRankingStore((s) => s.rankings.length);
+  const token = useInviteToken();
+  if (loading) return null;
+  const start = feedStart({ ranked, following: people.length });
+  const copy = {
+    rank: {
+      title: 'Start with hikes you’ve done',
+      text: 'Rate a few and Apex ranks them. They land here right away, and followers see them too.',
+    },
+    follow: {
+      title: 'Follow a few hikers',
+      text: 'Their hikes and ranked lists show up here.',
+    },
+    quiet: {
+      title: 'Quiet so far',
+      text:
+        people.length === 1
+          ? 'The hiker you follow hasn’t shared a hike yet. Follow a few more, or bring a friend.'
+          : `The ${people.length} hikers you follow haven’t shared a hike yet. Follow a few more, or bring a friend.`,
+    },
+  }[start];
   return (
-    <View className="mx-4 mt-6 rounded-2xl bg-surface px-5 py-7">
-      <Text style={{ color: c.fg, fontFamily: fonts.display, fontSize: 19 }}>
-        {noOne ? 'Follow the people you hike with' : 'No hikes yet'}
-      </Text>
-      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21, marginTop: 6 }}>
-        {noOne
-          ? 'Their hikes and ranked lists show up here, and yours show up for anyone who follows you.'
-          : 'When you or people you follow log a hike, it shows up here.'}
-      </Text>
-      <View className="mt-5">
-        {noOne ? (
-          <PrimaryButton tone="ink" label="Find hikers" onPress={() => router.push('/add-friends')} />
-        ) : (
-          <SecondaryButton label="Browse trails" onPress={() => router.push('/trails')} />
-        )}
+    <View className="mt-6">
+      <View className="mx-4 rounded-2xl bg-surface px-5 py-6">
+        <Text accessibilityRole="header" style={{ color: c.fg, fontFamily: fonts.display, fontSize: 20 }}>
+          {copy.title}
+        </Text>
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, lineHeight: 21, marginTop: 6 }}>{copy.text}</Text>
+        <View className="mt-5">
+          {start === 'rank' ? (
+            <PrimaryButton tone="ink" label="Add past hikes" onPress={() => router.navigate('/(tabs)/log?past=1')} />
+          ) : start === 'follow' ? (
+            <PrimaryButton tone="ink" label="Find hikers" onPress={() => router.push('/add-friends')} />
+          ) : (
+            <PrimaryButton tone="ink" label="Invite a friend" onPress={() => shareInvite(profile, token)} />
+          )}
+        </View>
+      </View>
+      <View className="mt-7">
+        <SuggestedHikers title={start === 'rank' ? 'Then follow a few hikers' : 'Hikers to follow'} />
       </View>
     </View>
   );
 }
 
-function Feed() {
+function Feed({ profile }: { profile: Profile }) {
   const c = useColors();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -131,6 +162,8 @@ function Feed() {
   const games = useGamePosts();
   const gameLike = useGameLike();
   const items = useMemo(() => mergeFeed(posts, games.posts, hasMore), [posts, games.posts, hasMore]);
+  const { people: following, loading: followingLoading } = useMyFollowing();
+  const suggestAt = followingLoading ? -1 : suggestAfter({ posts: items.length, following: following.length });
   const safety = useSafetyMenu();
   const mine = useMyRankedTrails();
   const lastFetch = useRef(0);
@@ -213,7 +246,7 @@ function Feed() {
   } else {
     empty = (
       <View>
-        <EmptyFeed />
+        <EmptyFeed profile={profile} />
       </View>
     );
   }
@@ -243,6 +276,11 @@ function Feed() {
               />
             )}
           </Animated.View>
+          {index === suggestAt ? (
+            <View className="pb-6 pt-1">
+              <SuggestedHikers title="Hikers to follow" />
+            </View>
+          ) : null}
           {index === Math.min(2, items.length - 1) ? <TastePicks /> : null}
         </View>
       )}
@@ -251,6 +289,7 @@ function Feed() {
         <View>
           <HeaderContours scrollY={scrollY} />
           <Header search />
+          <GeorgiaCard />
           <WeekHero tourTarget />
           <StartHikeCard />
           <SavedTrails />
@@ -313,7 +352,7 @@ export default function HomeScreen() {
     scrollY.value = e.contentOffset.y;
   });
 
-  if (session && profile) return <Feed />;
+  if (session && profile) return <Feed profile={profile} />;
 
   return (
     <Animated.ScrollView
@@ -326,6 +365,7 @@ export default function HomeScreen() {
       <HeaderContours scrollY={scrollY} />
       <Header />
       <HomeSearchBar />
+      <GeorgiaCard />
       <WeekHero tourTarget />
       <StartHikeCard />
       <SavedTrails />
