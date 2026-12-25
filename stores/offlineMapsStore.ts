@@ -3,7 +3,8 @@ import { useMemo } from 'react';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import { deleteMap, downloadMap, hasMap, SaveStopped } from '@/lib/offlineMapFiles';
+import { isCatalogTrail } from '@/lib/catalog';
+import { deleteAllMaps, deleteMap, downloadMap, hasMap, SaveStopped } from '@/lib/offlineMapFiles';
 import { useTrailCache } from '@/stores/trailCache';
 import type { Trail } from '@/types/trail';
 
@@ -28,6 +29,8 @@ interface OfflineMapsState {
   save: (trail: Trail) => Promise<void>;
   /** Stops a save, or deletes a saved map. */
   remove: (trailId: string) => void;
+  /** The account was deleted: every map goes, and any save under way stops. */
+  clearAll: () => void;
 }
 
 /** Trails whose map works with no signal. The pictures are files (lib/offlineMapFiles.ts); this is the list of them. */
@@ -45,6 +48,8 @@ export const useOfflineMaps = create<OfflineMapsState>()(
         maps: [],
         saving: {},
         save: async (trail) => {
+          // A hiker's own trail can be taken back from the friends who see it; a copy here would outlive that.
+          if (!isCatalogTrail(trail)) return;
           const { id, path } = trail;
           const running = get().saving[id];
           if (running && !running.failed) return;
@@ -69,6 +74,10 @@ export const useOfflineMaps = create<OfflineMapsState>()(
           report(trailId, null);
           set((state) => ({ maps: state.maps.filter((map) => map.trailId !== trailId) }));
           deleteMap(trailId);
+        },
+        clearAll: () => {
+          set({ maps: [], saving: {} });
+          deleteAllMaps();
         },
       };
     },
@@ -96,7 +105,7 @@ export function keepOfflineTrails(): () => void {
   const restore = () => {
     if (!useOfflineMaps.persist.hasHydrated() || !useTrailCache.persist.hasHydrated()) return;
     const { getTrail, rememberTrails } = useTrailCache.getState();
-    rememberTrails(useOfflineMaps.getState().maps.map((map) => map.trail).filter((trail) => trail && !getTrail(trail.id)));
+    rememberTrails(useOfflineMaps.getState().maps.map((map) => map.trail).filter((trail) => trail && isCatalogTrail(trail) && !getTrail(trail.id)));
   };
   restore();
   const stops = [useOfflineMaps.persist.onFinishHydration(restore), useTrailCache.persist.onFinishHydration(restore)];
