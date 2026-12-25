@@ -27,12 +27,6 @@ export function nextElapsed(elapsed: number, sinceLast: number | null): number {
   return elapsed + Math.min(Math.max(sinceLast ?? 0, 0), MAX_FRAME_MS);
 }
 
-/** Intro progress (0–1) after `elapsed` ms, counting the hold on the wordmark. */
-export function introProgress(elapsed: number): number {
-  'worklet';
-  return clamp01((elapsed - INTRO_DELAY_MS) / INTRO_MS);
-}
-
 /**
  * When the native splash lifts and when the intro plays, decided together: the
  * intro must never start while the splash still covers it, or its opening is lost.
@@ -197,6 +191,12 @@ export interface IntroFrame {
 function clamp01(v: number): number {
   'worklet';
   return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+
+/** Intro progress (0–1) after `elapsed` ms, counting the hold on the wordmark. */
+export function introProgress(elapsed: number): number {
+  'worklet';
+  return clamp01((elapsed - INTRO_DELAY_MS) / INTRO_MS);
 }
 
 /** 0 → 1 as t runs from a to b. */
