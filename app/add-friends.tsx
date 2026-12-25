@@ -5,6 +5,7 @@ import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-nativ
 
 import { PrimaryButton } from '@/components/social/Buttons';
 import { PersonRow } from '@/components/social/PersonRow';
+import { SuggestedHikers } from '@/components/social/PeopleYouMayKnow';
 import { QrCode } from '@/components/social/QrCode';
 import { FollowButton } from '@/components/social/FollowButton';
 import { SignInGate } from '@/components/social/SignInGate';
@@ -199,6 +200,9 @@ export default function AddFriendsScreen() {
         {(profile) => (
           <>
             <Search />
+            <View style={{ marginTop: 24 }}>
+              <SuggestedHikers title="People you may know" inset={16} />
+            </View>
             <Rewards profile={profile} />
             <Invite profile={profile} />
           </>
