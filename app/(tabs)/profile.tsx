@@ -1,5 +1,5 @@
 import { useRouter, useScrollToTop } from "expo-router";
-import { Settings } from "lucide-react-native";
+import { Bookmark, Settings } from "lucide-react-native";
 import { useRef } from "react";
 import { ScrollView, Text, View, useWindowDimensions } from "react-native";
 import Animated, {
@@ -74,6 +74,25 @@ export default function ProfileScreen() {
               self
             />
           ) : null}
+          <PressScale
+            to={0.9}
+            accessibilityRole="button"
+            accessibilityLabel="Saved trails and maps"
+            onPress={() => router.push("/saved")}
+            hitSlop={4}
+            style={{
+              alignItems: "center",
+              justifyContent: "center",
+              borderRadius: 999,
+              backgroundColor: c.surface,
+              width: 44,
+              height: 44,
+              borderWidth: 1,
+              borderColor: c.raised,
+            }}
+          >
+            <Bookmark size={19} strokeWidth={1.7} color={c.fg2} />
+          </PressScale>
           <PressScale
             to={0.9}
             accessibilityRole="button"

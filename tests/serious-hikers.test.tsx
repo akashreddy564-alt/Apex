@@ -80,12 +80,16 @@ it('lists each mile, and nothing for a short walk', () => {
 describe('take it with you', () => {
   it('saves the trail with its stops', async () => {
     const tree = render(<TakeItWithYou trail={trail} distanceKm={4.4} gainM={400} seconds={7200} />);
-    await press(tree, 'Save this trail as a GPX file');
+    await press(tree, 'Send this trail to a watch or another app');
+    // Said before the share sheet: a phone has nothing that opens the file.
+    expect(texts(tree)).toMatch(/can’t open one by itself/);
+    expect(mockSave).not.toHaveBeenCalled();
+    await press(tree, 'Choose the app. Or Save to Files to keep the file');
     expect(mockSave).toHaveBeenCalledWith('Test-Ridge.gpx', expect.stringContaining('<name>Mirror Lake</name>'));
   });
   it('offers no file for a park, where only one path is mapped', () => {
     const tree = render(<TakeItWithYou trail={{ ...trail, osm_ref: 'park/way/1' }} distanceKm={null} gainM={null} seconds={null} />);
-    expect(texts(tree)).not.toMatch(/GPX/);
+    expect(texts(tree)).not.toMatch(/watch/);
     expect(texts(tree)).toMatch(/Share plan/);
   });
   it('asks when you’ll be back where the walking time isn’t known', async () => {

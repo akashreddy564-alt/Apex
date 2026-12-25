@@ -4,6 +4,7 @@ import { Keyboard, ScrollView, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SearchField } from '@/components/search/SearchField';
+import { SearchMap } from '@/components/search/SearchMap';
 import { SearchResults, type Search } from '@/components/search/SearchResults';
 import { SearchStart } from '@/components/search/SearchStart';
 import { useColors } from '@/hooks/useColors';
@@ -104,6 +105,7 @@ export default function TrailsScreen() {
           }}
         />
         <View style={{ paddingHorizontal: 14 }}>
+          <SearchMap onOpen={opener.open} />
           {searching ? (
             <SearchResults
               search={search}

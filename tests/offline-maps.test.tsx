@@ -1,0 +1,117 @@
+import { Text } from 'react-native';
+import { act, create, type ReactTestRenderer } from 'react-test-renderer';
+
+import type { Trail } from '@/types/trail';
+
+const mockDownload = jest.fn();
+const mockDelete = jest.fn();
+let mockFiles = true;
+jest.mock('@react-native-async-storage/async-storage', () => require('@react-native-async-storage/async-storage/jest/async-storage-mock'));
+jest.mock('@/lib/offlineMapFiles', () => ({
+  canSaveMaps: true,
+  SaveStopped: class extends Error {},
+  downloadMap: (...args: unknown[]) => mockDownload(...args),
+  deleteMap: (id: string) => mockDelete(id),
+  hasMap: () => mockFiles,
+}));
+jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('@/hooks/useTrailSights', () => ({ useTrailSights: () => ({ data: [] }) }));
+jest.mock('@/lib/saveGpx', () => ({ saveGpx: jest.fn() }));
+jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
+
+import { TrailActions } from '@/components/trail/TrailActions';
+import { keepOfflineTrails, useHasOfflineMap, useOfflineMaps } from '@/stores/offlineMapsStore';
+import { useSavedTrails } from '@/stores/savedTrailsStore';
+import { useTrailCache } from '@/stores/trailCache';
+
+const trail = {
+  id: 'far-trail', name: 'Test Ridge', region: 'Lone Pine, CA', source: 'catalog', osm_ref: 'way/1', distance_km: 2.2, elevation_gain_m: 400, peak_elevation_m: 1400,
+  path: { type: 'LineString', coordinates: [[-118, 36], [-118, 36.02]] },
+  elevation_profile: [], avg_moving_time_seconds: null, created_at: '', updated_at: '',
+} as unknown as Trail;
+
+let tree: ReactTestRenderer;
+const draw = () => act(() => void (tree = create(<TrailActions trail={trail} />)));
+const press = (label: string) => act(async () => tree.root.find((n) => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function').props.onPress());
+const words = () => tree.root.findAllByType(Text).map((n) => [n.props.children].flat(5).join('')).join(' | ');
+
+beforeEach(() => {
+  mockDownload.mockReset();
+  mockDelete.mockReset();
+  mockFiles = true;
+  useOfflineMaps.setState({ maps: [], saving: {} });
+  useSavedTrails.setState({ saved: [] });
+});
+afterEach(() => act(() => tree?.unmount()));
+
+it('saves a trail for later, and takes it off again', async () => {
+  draw();
+  await press('Save Test Ridge for later');
+  expect(useSavedTrails.getState().saved).toEqual([expect.objectContaining({ trailId: 'far-trail', name: 'Test Ridge' })]);
+  await press('Remove Test Ridge from saved');
+  expect(useSavedTrails.getState().saved).toEqual([]);
+});
+
+it('shows how far along the map is, then that it is saved', async () => {
+  let finish!: (bytes: number) => void;
+  mockDownload.mockImplementation((_id, _path, onProgress) => {
+    onProgress(25, 100);
+    return new Promise((done) => (finish = done));
+  });
+  draw();
+  await press('Save the map for no signal');
+  expect(words()).toMatch(/25%/);
+  await act(async () => finish(2_400_000));
+  expect(words()).toMatch(/Offline(?! map)/);
+  expect(useOfflineMaps.getState().maps[0]).toMatchObject({ trailId: 'far-trail', bytes: 2_400_000 });
+});
+
+it('a tap while saving stops it, and nothing is kept', async () => {
+  let fail!: (error: Error) => void;
+  let stopped!: () => boolean;
+  mockDownload.mockImplementation((_id, _path, onProgress, isStopped) => {
+    stopped = isStopped;
+    onProgress(1, 10);
+    return new Promise((_, reject) => (fail = reject));
+  });
+  draw();
+  await press('Save the map for no signal');
+  await press('Saving the map, 10 percent. Tap to stop');
+  expect(stopped()).toBe(true);
+  await act(async () => fail(new Error('gone')));
+  expect(useOfflineMaps.getState()).toMatchObject({ maps: [], saving: {} });
+  expect(mockDelete).toHaveBeenCalledWith('far-trail');
+});
+
+it('a failed save says so and can be tried again', async () => {
+  mockDownload.mockRejectedValueOnce(new Error('no signal')).mockResolvedValueOnce(1_000_000);
+  draw();
+  await press('Save the map for no signal');
+  expect(words()).toMatch(/Try again/);
+  await press('Couldn’t save the map. Try again');
+  expect(useOfflineMaps.getState().maps).toHaveLength(1);
+});
+
+it('puts a trail with a saved map back in the trail list after a restart', async () => {
+  useOfflineMaps.setState({ maps: [{ trailId: trail.id, trail, bytes: 1, savedAt: '' }] });
+  await act(async () => {
+    await Promise.all([useOfflineMaps.persist.rehydrate(), useTrailCache.persist.rehydrate()]);
+  });
+  useOfflineMaps.setState({ maps: [{ trailId: trail.id, trail, bytes: 1, savedAt: '' }] });
+  expect(useTrailCache.getState().getTrail(trail.id)).toBeUndefined();
+  keepOfflineTrails()();
+  expect(useTrailCache.getState().getTrail(trail.id)?.name).toBe('Test Ridge');
+});
+
+it('a map whose files are gone does not count', () => {
+  const seen: boolean[] = [];
+  const Probe = () => {
+    seen.push(useHasOfflineMap(trail.id));
+    return null;
+  };
+  mockFiles = false;
+  useOfflineMaps.setState({ maps: [{ trailId: trail.id, trail, bytes: 1, savedAt: '' }] });
+  act(() => void (tree = create(<Probe />)));
+  expect(seen.at(-1)).toBe(false);
+});

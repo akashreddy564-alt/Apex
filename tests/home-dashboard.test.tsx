@@ -1,7 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { AccessibilityInfo, AppState, Dimensions, Linking, StyleSheet, Text } from 'react-native';
 
-import type { TrailHit } from '@/lib/trailSearchRules';
+import type { NearMix, TrailHit } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -65,11 +65,11 @@ jest.mock('@/lib/catalogRemote', () => ({
   fetchCatalogTrails: (...args: unknown[]) => mockFetchCatalogTrails(...args),
   ensureTrail: (id: string) => mockEnsure(id),
 }));
-const mockNear = jest.fn<Promise<TrailHit[]>, [[number, number], { known?: boolean; limit?: number }]>();
+const mockNear = jest.fn<Promise<NearMix>, [[number, number]]>();
 jest.mock('@/lib/trailSearch', () => ({
   // A rejected mock is a call that failed.
-  trailsNear: (point: [number, number], options: { known?: boolean }) =>
-    mockNear(point, options).then((hits) => ({ hits, state: 'ok' }), () => ({ hits: [], state: 'failed' })),
+  trailsMix: (point: [number, number]) =>
+    mockNear(point).then((mix) => ({ ...mix, state: 'ok' }), () => ({ close: [], drive: [], state: 'failed' })),
 }));
 
 // The rest of Home, which isn't tested here.
@@ -147,7 +147,7 @@ beforeEach(() => {
   mockRequest.mockClear();
   mockKnownPosition.mockReset().mockResolvedValue(null);
   mockPopularNear.mockReset().mockResolvedValue([]);
-  mockNear.mockReset().mockResolvedValue([]);
+  mockNear.mockReset().mockResolvedValue({ close: [], drive: [] });
   mockEnsure.mockReset().mockImplementation(async (id: string) => ({ id }));
   mockFetchCatalogTrails.mockReset().mockResolvedValue([]);
   queryClient.clear();
@@ -222,7 +222,7 @@ describe('Your top trails', () => {
 const HERE: [number, number] = [-104.98765, 39.71234];
 /** About 1.7 km away. */
 const ALONG: [number, number] = [-104.96765, 39.71234];
-const TITLES = ['Well-known trails near you', 'Trails near you', 'Popular on Apex'];
+const TITLES = ['Trails near you', 'Popular on Apex'];
 
 const hit = (id: string, over: Partial<TrailHit> = {}): TrailHit => ({
   id, name: `Trail ${id}`, region: 'Morrison, CO', tag: null, wellKnown: false, point: null, awayM: 22_531, ...over,
@@ -268,9 +268,8 @@ const located = (point: [number, number] | null = HERE) => {
   mockPermission = GRANTED;
   mockKnownPosition.mockResolvedValue(point);
 };
-/** The server: well-known trails, then any. Lines load into the cache. */
-const serve = (known: TrailHit[], any: TrailHit[]) =>
-  mockNear.mockImplementation(async (_, options) => (options.known ? known : any));
+/** The server: trails worth the drive, then close ones. Lines load into the cache. */
+const serve = (drive: TrailHit[], close: TrailHit[]) => mockNear.mockResolvedValue({ drive, close });
 const lines = (without: string[] = []) =>
   mockFetchCatalogTrails.mockImplementation(async (ids: string[]) => {
     const cache = useTrailCache.getState();
@@ -292,37 +291,28 @@ describe('trails near you', () => {
     expect(mockRequest).not.toHaveBeenCalled();
   });
 
-  it('eight well-known trails in the server’s order, with the distance away only', async () => {
+  it('close trails and ones worth the drive take turns, ten in all, with the distance away only', async () => {
     located();
-    serve(hits('k', 10), []);
+    serve(hits('d', 12), hits('c', 12).map((h) => ({ ...h, awayM: 3219 })));
     // One is on the phone already, so the fetch doesn't return it.
-    useTrailCache.getState().rememberTrails([line('k3')]);
+    useTrailCache.getState().rememberTrails([line('d3')]);
     lines();
     await openRow();
-    expect(title()).toBe('Well-known trails near you');
-    expect(names()).toEqual(hits('k', 8).map((h) => h.name));
-    expect(mockNear).toHaveBeenCalledWith(HERE, expect.objectContaining({ known: true }));
+    expect(title()).toBe('Trails near you');
+    expect(names()).toEqual(['c1', 'd1', 'c2', 'd2', 'c3', 'd3', 'c4', 'd4', 'c5', 'd5'].map((id) => `Trail ${id}`));
+    expect(mockNear).toHaveBeenCalledWith(HERE);
+    expect(text(tree)).toContain('Morrison · 2.0 mi away');
     expect(text(tree)).toContain('Morrison · 14 mi away');
     expect(text(tree)).not.toMatch(/61\.5|4,049|hiker|popular/i);
     expect(pressable(tree, 'Near me')).toBeUndefined();
   });
 
-  it('fills up with other trails, without repeats, known ones first', async () => {
+  it('when one list is short, the other fills the row', async () => {
     located();
-    serve(hits('k', 2), [hit('a1'), hit('k2'), ...hits('b', 12)]);
+    serve(hits('d', 12), [hit('c1', { awayM: 900 })]);
     lines();
     await openRow();
-    expect(title()).toBe('Well-known trails near you');
-    expect(names()).toEqual(['Trail k1', 'Trail k2', 'Trail a1', 'Trail b1', 'Trail b2', 'Trail b3', 'Trail b4', 'Trail b5']);
-  });
-
-  it('nothing well known: Trails near you', async () => {
-    located();
-    serve([], hits('a', 3));
-    lines();
-    await openRow();
-    expect(title()).toBe('Trails near you');
-    expect(names()).toEqual(['Trail a1', 'Trail a2', 'Trail a3']);
+    expect(names()).toEqual(['c1', ...Array.from({ length: 9 }, (_, i) => `d${i + 1}`)].map((id) => `Trail ${id}`));
   });
 
   it('leaves out a trail whose line doesn’t load', async () => {
@@ -331,8 +321,6 @@ describe('trails near you', () => {
     lines(['k1', 'a2']);
     await openRow();
     expect(names()).toEqual(['Trail a1', 'Trail a3']);
-    // The only well-known one isn't here.
-    expect(title()).toBe('Trails near you');
   });
 
   it('without the new functions: popularNear, with no hiker counts', async () => {
@@ -438,7 +426,7 @@ describe('Near me on Home', () => {
     await act(async () => pressable(tree, 'Near me').props.onPress({}));
     await settle();
     expect(mockRequest).toHaveBeenCalledTimes(1);
-    expect(title()).toBe('Well-known trails near you');
+    expect(title()).toBe('Trails near you');
   });
 
   it('a first "Don’t Allow" doesn’t open Settings; the next tap does', async () => {
@@ -491,7 +479,7 @@ describe('the row stays calm', () => {
     expect(text(tree)).not.toContain(CATALOG_TRAILS[0].name);
     waiting.forEach((finish) => finish());
     await settle();
-    expect(title()).toBe('Well-known trails near you');
+    expect(title()).toBe('Trails near you');
   });
 
   it('coming back soon loads nothing', async () => {
@@ -503,74 +491,31 @@ describe('the row stays calm', () => {
     // A few hundred metres is the same place.
     mockKnownPosition.mockResolvedValue([HERE[0] + 0.003, HERE[1]]);
     await comeBack();
-    // The well-known ones and the others, once.
-    expect(mockNear).toHaveBeenCalledTimes(2);
+    expect(mockNear).toHaveBeenCalledTimes(1);
   });
 
   it('coming back where there are no trails at all loads nothing either', async () => {
     located();
     await openRow();
-    expect(mockNear).toHaveBeenCalledTimes(2);
+    expect(mockNear).toHaveBeenCalledTimes(1);
     await comeBack();
-    expect(mockNear).toHaveBeenCalledTimes(2);
+    expect(mockNear).toHaveBeenCalledTimes(1);
     expect(mockPopularNear).toHaveBeenCalledTimes(1);
   });
 
-  it('looks again soon when only the well-known lookup failed', async () => {
-    located();
-    lines();
-    mockNear.mockImplementation(async (_, { known }) => {
-      if (known) throw new Error('down');
-      return hits('a', 8);
-    });
-    await openRow();
-    expect(title()).toBe('Trails near you');
-    serve(hits('k', 8), []);
-    await comeBack();
-    expect(title()).toBe('Well-known trails near you');
-  });
-
-  it('keeps a well-known row when only that lookup fails later', async () => {
+  it('keeps the row when a line or two of a later one doesn’t load', async () => {
     located();
     serve(hits('k', 8), []);
     lines();
     await openRow();
-    mockNear.mockImplementation(async (_, { known }) => {
-      if (known) throw new Error('down');
-      return hits('a', 8);
-    });
+    serve(hits('m', 8), []);
+    lines(['m1', 'm2', 'm3']);
     mockKnownPosition.mockResolvedValue(ALONG);
-    await comeBack();
-    expect(title()).toBe('Well-known trails near you');
-    expect(names()).toEqual(hits('k', 8).map((h) => h.name));
-  });
-
-  it('keeps a part row with well-known trails too', async () => {
-    located();
-    lines();
-    mockNear.mockImplementation(async (_, { known }) => {
-      if (!known) throw new Error('down');
-      return hits('k', 3);
-    });
-    await openRow();
-    expect(names()).toEqual(['Trail k1', 'Trail k2', 'Trail k3']);
-    mockNear.mockImplementation(async (_, { known }) => {
-      if (known) throw new Error('down');
-      return hits('a', 8);
-    });
     // Twice: what was kept can be kept again.
     for (let i = 0; i < 2; i++) {
       await comeBack();
-      expect(title()).toBe('Well-known trails near you');
-      expect(names()).toEqual(['Trail k1', 'Trail k2', 'Trail k3']);
+      expect(names()).toEqual(hits('k', 8).map((h) => h.name));
     }
-  });
-
-  it('looks for both lists at once', async () => {
-    located();
-    mockNear.mockImplementation(() => new Promise(() => {}));
-    await openRow();
-    expect(mockNear.mock.calls.map(([, options]) => options.known ?? false)).toEqual([true, false]);
   });
 
   it('the app coming back: one look for the hiker, and old trails load again', async () => {
@@ -585,7 +530,7 @@ describe('the row stays calm', () => {
     mockKnownPosition.mockClear();
     await resume(listen);
     expect(mockKnownPosition).toHaveBeenCalledTimes(1);
-    expect(mockNear).toHaveBeenCalledTimes(2);
+    expect(mockNear).toHaveBeenCalledTimes(1);
   });
 
   it('nothing loads while Home isn’t in view', async () => {
@@ -601,7 +546,7 @@ describe('the row stays calm', () => {
     expect(mockKnownPosition).not.toHaveBeenCalled();
     expect(mockNear).not.toHaveBeenCalled();
     await comeBack();
-    expect(mockNear).toHaveBeenLastCalledWith(ALONG, expect.anything());
+    expect(mockNear).toHaveBeenLastCalledWith(ALONG);
   });
 
   it('a position that arrives after Home is left loads nothing until Home is back', async () => {
@@ -617,7 +562,7 @@ describe('the row stays calm', () => {
     expect(mockNear).not.toHaveBeenCalled();
     mockKnownPosition.mockResolvedValue(HERE);
     await comeBack();
-    expect(title()).toBe('Well-known trails near you');
+    expect(title()).toBe('Trails near you');
   });
 
   describe('a slow first position', () => {
@@ -636,7 +581,7 @@ describe('the row stays calm', () => {
       expect(text(tree)).not.toContain('Popular on Apex');
       await act(async () => arrive(HERE));
       await settle();
-      expect(title()).toBe('Well-known trails near you');
+      expect(title()).toBe('Trails near you');
     });
 
     it('then Popular on Apex, which a late position replaces only when the hiker comes back', async () => {
@@ -649,7 +594,7 @@ describe('the row stays calm', () => {
       mockKnownPosition.mockResolvedValue(HERE);
       await leave();
       await comeBack();
-      expect(title()).toBe('Well-known trails near you');
+      expect(title()).toBe('Trails near you');
     });
 
     it('or when they tap Near me', async () => {
@@ -658,7 +603,7 @@ describe('the row stays calm', () => {
       await settle();
       await act(async () => pressable(tree, 'Near me').props.onPress({}));
       await settle();
-      expect(title()).toBe('Well-known trails near you');
+      expect(title()).toBe('Trails near you');
     });
 
     it('a tap while it is still looking shows the trails as soon as it arrives', async () => {
@@ -668,7 +613,7 @@ describe('the row stays calm', () => {
       await settle(3_000);
       await act(async () => arrive(HERE));
       await settle();
-      expect(title()).toBe('Well-known trails near you');
+      expect(title()).toBe('Trails near you');
     });
   });
 
@@ -682,7 +627,7 @@ describe('the row stays calm', () => {
     expect(title()).toBe('Trails near you');
     serve(hits('k', 8), []);
     await comeBack();
-    expect(title()).toBe('Well-known trails near you');
+    expect(title()).toBe('Trails near you');
 
     mockNear.mockClear();
     await settle(4 * 60_000);
@@ -690,13 +635,13 @@ describe('the row stays calm', () => {
     expect(mockNear).not.toHaveBeenCalled();
     await settle(61_000);
     await comeBack();
-    expect(mockNear).toHaveBeenCalledTimes(2);
+    expect(mockNear).toHaveBeenCalledTimes(1);
 
     const waiting: (() => void)[] = [];
-    mockNear.mockImplementation(() => new Promise((done) => waiting.push(() => done(hits('m', 8)))));
+    mockNear.mockImplementation(() => new Promise((done) => waiting.push(() => done({ drive: hits('m', 8), close: [] }))));
     mockKnownPosition.mockResolvedValue(ALONG);
     await comeBack();
-    expect(mockNear).toHaveBeenLastCalledWith(ALONG, expect.anything());
+    expect(mockNear).toHaveBeenLastCalledWith(ALONG);
     expect(names()).toEqual(hits('k', 8).map((h) => h.name));
     waiting.forEach((finish) => finish());
     await settle();
@@ -712,23 +657,23 @@ describe('the row stays calm', () => {
     mockKnownPosition.mockResolvedValue(ALONG);
     await comeBack();
     expect(names()).toEqual(hits('k', 8).map((h) => h.name));
-    expect(title()).toBe('Well-known trails near you');
+    expect(title()).toBe('Trails near you');
     // Distances are from where the hiker is now.
     expect(text(tree)).toContain('Morrison · 13 mi away');
   });
 
   it('an old answer never replaces a newer one', async () => {
     located();
-    const answers: ((found: TrailHit[]) => void)[] = [];
+    const answers: ((found: NearMix) => void)[] = [];
     mockNear.mockImplementation(() => new Promise((done) => answers.push(done)));
     lines();
     await openRow();
     mockKnownPosition.mockResolvedValue(ALONG);
     await comeBack();
-    expect(answers).toHaveLength(4);
-    answers.slice(2).forEach((answer) => answer(hits('m', 8)));
+    expect(answers).toHaveLength(2);
+    answers[1]!({ drive: hits('m', 8), close: [] });
     await settle();
-    answers.slice(0, 2).forEach((answer) => answer(hits('k', 8)));
+    answers[0]!({ drive: hits('k', 8), close: [] });
     await settle();
     expect(names()).toEqual(hits('m', 8).map((h) => h.name));
   });
@@ -765,7 +710,7 @@ describe('the row stays calm', () => {
     lines();
     await act(async () => useOnboarding.setState({ seen: true }));
     await settle();
-    expect(title()).toBe('Well-known trails near you');
+    expect(title()).toBe('Trails near you');
   });
 
   it.each([['the app becomes active, then onboarding ends', true], ['onboarding ends, then the app becomes active', false]])(
@@ -792,7 +737,7 @@ describe('the row stays calm', () => {
       await settle(3_000);
       await act(async () => arrive(HERE));
       await settle();
-      expect(title()).toBe('Well-known trails near you');
+      expect(title()).toBe('Trails near you');
     },
   );
 
@@ -855,7 +800,7 @@ describe('the search bar on Home', () => {
     expect(shown.indexOf(LABEL)).toBeLessThan(shown.indexOf('THIS WEEK'));
   });
 
-  it('opens the search screen with the keyboard up, once per visit', async () => {
+  it('opens the search screen, once per visit', async () => {
     await home();
     const twice = () => act(() => {
       const { onPress } = pressable(tree, LABEL).props;
@@ -863,7 +808,7 @@ describe('the search bar on Home', () => {
       onPress({});
     });
     twice();
-    expect(mockPush.mock.calls).toEqual([['/trails?focus=1']]);
+    expect(mockPush.mock.calls).toEqual([['/trails']]);
     await comeBack();
     twice();
     expect(mockPush).toHaveBeenCalledTimes(2);

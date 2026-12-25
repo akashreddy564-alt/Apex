@@ -8,7 +8,7 @@ import { SymbolIcon } from '@/components/SymbolIcon';
 import { SEARCH_PROMPT, SearchBox, searchText } from '@/components/search/SearchField';
 import { useColors } from '@/hooks/useColors';
 
-/** Opens the search screen with the keyboard up; a double tap opens one page. */
+/** Opens the search screen on its map, with the keyboard down so it doesn't cover it; a double tap opens one page. */
 function useOpenSearch() {
   const router = useRouter();
   /** Set from the tap until Home is back. */
@@ -21,7 +21,7 @@ function useOpenSearch() {
   return useCallback(() => {
     if (leaving.current) return;
     leaving.current = true;
-    router.push('/trails?focus=1');
+    router.push('/trails');
   }, [router]);
 }
 
@@ -43,7 +43,7 @@ export function HomeSearchButton() {
   );
 }
 
-/** Looks like the search screen's field, and opens that screen with the keyboard up. */
+/** Looks like the search screen's field, and opens that screen. */
 export function HomeSearchBar() {
   const c = useColors();
   const open = useOpenSearch();

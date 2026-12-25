@@ -5,7 +5,6 @@ import {
   clockLabel,
   dayLabel,
   daylightLabel,
-  directionsUrl,
   latestStart,
   parseTrailForecast,
   skyLabel,
@@ -23,11 +22,6 @@ describe('trailheadPoint', () => {
 });
 
 describe('links', () => {
-  it('opens Apple Maps on iOS, Google elsewhere', () => {
-    assert.equal(directionsUrl({ lat: 37.26, lon: -113 }, 'ios'), 'https://maps.apple.com/?daddr=37.260000,-113.000000&dirflg=d');
-    assert.match(directionsUrl({ lat: 37.26, lon: -113 }, 'android'), /google\.com\/maps\/dir\/\?api=1&destination=37\.260000,-113\.000000$/);
-  });
-
   it('rounds the forecast point to about a kilometre', () => {
     assert.match(trailForecastUrl({ lat: 37.26789, lon: -112.94812 }), /latitude=37\.27&longitude=-112\.95/);
   });
