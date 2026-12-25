@@ -45,10 +45,13 @@ The site talks to Supabase directly with the public key and the person's own ses
 ## Privacy rules
 
 - `club_hikes` is the only thing club pages read. No agreement, no row. It has no route, start point or way back to one.
-- A row appears after the member's delay (`shows_at`). Changing what you share, leaving, deleting a hike or marking it "keep out" rewrites or removes rows straight away.
-- Members see names only for people who share with their name. Others add to totals, and their trails are never listed under them.
-- Visitors to a public club see totals only when at least five people contributed, and a trail only when at least three did.
-- A private club shows its name, region and join form.
+- A row appears at midnight in the club's time zone, one day later at the earliest (`shows_at`). The comparison with last month also ends on whole days. Anything that moved with the clock would give away the hour of a hike.
+- Changing what you share, leaving, deleting a hike or marking it "keep out" rewrites or removes rows straight away.
+- Members see names only for people who share with their name. Others add to totals only when at least three of them did something in that stretch of time, and their trails are never counted or listed.
+- Visitors to a public club see totals rounded to two figures, only when at least five people contributed. A longer stretch is left out when the part beyond the shorter one comes from fewer than five. A trail needs three people.
+- A private club shows its name, region and how to join.
+- Admins see every member, also ones who blocked them. Otherwise blocking would be a way not to be removed.
+- Phones don't read imports: `hike_logs_api` and `trails_api` leave them out until an app update can handle them.
 - Imports have `recorded_path` null and `hidden` true. Weekly boards, alerts, invites and feeds all need a recorded path or an unhidden hike, so an import can't reach them.
 
 ## Duplicates
@@ -63,7 +66,7 @@ The site talks to Supabase directly with the public key and the person's own ses
 
 ## Speed
 
-Measured locally with 250,000 club hikes: club page this month 12 ms, all time 321 ms, slowest board 947 ms, visitor's all-time page 316 ms. The live limit is 3 s for visitors and 8 s for signed-in people.
+Measured locally with 250,000 club hikes (500 people with 500 each): club page this month 66 ms, all time 1.4 s, slowest board 1 to 2 s, a visitor's all-time page 1.9 to 2.8 s. That's close to the visitor limit, so save all-time totals before a club gets that big. The live limit is 3 s for visitors and 8 s for signed-in people.
 
 ## Outings, planned for 068
 

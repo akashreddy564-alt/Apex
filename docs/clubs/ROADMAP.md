@@ -23,7 +23,7 @@ About 60% of what Clubs needs already existed and is reused as it is:
 3. **AllTrails has no bulk export that we could find.** Someone with hundreds of AllTrails hikes downloads them one at a time. This is the largest risk to the "bring your whole history" promise.
 4. **Apple Health needs a new App Store build.** It can't ship in an over-the-air update.
 5. **An import can't be allowed to look like hiking today.** Weekly boards, alerts and invites all key on a recorded path, so imports carry none and are hidden from friends.
-6. **The iPhone app keeps its own copy of hikes.** An import undone on the web can stay on a phone that already downloaded it, until an app update handles it.
+6. **The iPhone app isn't ready for hundreds of extra hikes.** It reads all hikes in one go and keeps its own copy, so a big import could push real hikes out, and an undone one would stay on the phone. For now imports show on the web only (066 keeps them out of what phones read).
 7. **New tables are open by default on the live database**, although `docs/supabase-grants.md` says otherwise. Every new object revokes access itself.
 
 ## Plan
@@ -41,8 +41,8 @@ Order follows dependencies. Dates are targets.
 | 7 | Outings (068): leader closes a hike, members confirm by link | P0 | 2, 4 | One hike per person per outing; measured beats confirmed; confirming works in a browser | Not started. Dec 27–28 |
 | 8 | Funnel counts without personal data | P0 | 5, 6 | Joined, imported, shared: counts only, no location, no names | Not started. Dec 28 |
 | 9 | Privacy page and terms for imports and clubs | P0 | – | Says what clubs see and what's kept | Not started. Dec 28 |
-| 10 | App update: undone imports, club link | P0 | 1 | An undone import disappears from the phone | Not started. Dec 29 |
-| 11 | Go live, then test on production | P0 | 1–10, owner | Scenarios A–J pass on the live site | Dec 30–Jan 2 |
+| 10 | App update: read imports in pages, drop undone ones, link to clubs | P1 | 1 | Imports show on the phone, and an undone one disappears. No longer blocks launch | Not started |
+| 11 | Go live, then test on production | P0 | 1–9, owner | Scenarios A–J pass on the live site | Dec 30–Jan 2 |
 | 12 | Club search visibility, share cards, weekly recap | P1 | 11 | | After launch |
 | 13 | FIT files (Garmin's and Strava's bulk downloads) | P2 in the brief; suggest P1 | 3 | | Opens whole-account Garmin history without any approval |
 | 14 | Apple Health, Garmin connection | P1 | Store build, Garmin approval | | After launch |
@@ -55,15 +55,14 @@ Order follows dependencies. Dates are targets.
 | Emailed sign-in codes don't arrive (no custom email sender yet) | Owner sets up the sender by Dec 29; Google sign-in works without it |
 | Someone who signed up with Apple's hidden email makes a second account on the web | Set up Apple web sign-in before launch, or tell them so on the sign-in form |
 | Clubs start with nobody sharing | Sharing is asked while joining, and a new club opens on three clear steps |
-| Big clubs load slowly | Measured with 250,000 hikes: the slowest page query took 0.95 s. Add saved totals if real use passes that |
-| People in a tiny club guess who a nameless member is | Said plainly before they choose; visitors only see totals from five or more people |
+| Big clubs load slowly | Measured with 250,000 hikes: a month's page takes 0.07 s, all time 1 to 3 s. Save the all-time totals once a club passes about 50,000 hikes |
+| People in a tiny club guess who a nameless member is | Nameless hikes only count once three people share that way; visitors get rounded totals from five or more people. Said plainly before they choose |
 
 ## Go live (each step needs the owner's yes)
 
 1. Back up. Run 066, then 067, then `supabase/checks/migration_status.sql`. Both only add things. **If 063 goes live, run 065 again straight after it.**
-2. Publish the app update from step 10 for 1.0.4 and 1.0.5.
-3. Merge to `main`. **That publishes the site.**
-4. Run scenarios A–J on the live site with test accounts.
+2. Merge to `main`. **That publishes the site.**
+3. Run scenarios A–J on the live site with test accounts.
 
 To go back: revert the site. The new tables can stay; nothing else reads them.
 
@@ -72,13 +71,16 @@ To go back: revert the site. The new tables can stay; nothing else reads them.
 1. Imported hikes are ordinary hikes, hidden from friends, with no recorded path. The simplified track sits in a table only its owner can read.
 2. A hike that matches no trail gets a private trail of its own, by name only.
 3. A club sees a hike only through `club_hikes`, which is filled from the member's choices.
-4. Hikes show up in a club a day later unless the member picks otherwise. Clubs see the day, never the time.
+4. Hikes show up in a club at midnight, the next day at the earliest. Showing them sooner would tell the club what time someone was out.
 5. Hikes typed in by hand and hikes without a date never count for a club.
 6. Files are read on the person's own device. The original file is never uploaded.
 7. Sharing has three choices, and none is picked for you: with my name, without my name, nothing for now.
 8. A club's web address can't change. Private clubs and invite pages stay out of search engines.
-9. Outings will count hikes and trails. Distance and climb boards only use measured hikes.
-10. Accounts that use Apple sign-in are deleted in the iPhone app, because Apple requires a step the site can't do.
+9. Without-a-name hikes join the totals only when three or more people share that way, because the total minus the board would otherwise be one person.
+10. Visitors see rounded totals, and no all-time total when it would give away one person's older hikes.
+11. A hike hidden from the feed in the app stays off a club's latest hikes, but still counts.
+12. Outings will count hikes and trails. Distance and climb boards only use measured hikes.
+13. Accounts that use Apple sign-in are deleted in the iPhone app, because Apple requires a step the site can't do.
 
 ## Tests
 
@@ -90,7 +92,17 @@ Run on December 25, 2026, on this branch with main merged. See **Latest results*
 
 ### Latest results
 
-RESULTS_HERE
+| Check | Result |
+|---|---|
+| Migrations 001 to 067 on a fresh database, 066 and 067 twice | Pass |
+| Database tests: base, clubs, imports | Pass |
+| Logic tests | 986 of 986 |
+| App screen tests | 611 of 611 |
+| Typecheck: app and site; lint on new site files; site production build | Pass |
+| Browser at 390, 820, 1280 and 1440 px, against the local server | Pass |
+| Independent security review | 15 findings, all fixed or listed under known issues |
+
+Not run: anything on the live database, a real phone, a screen reader, or two people leaving at the same moment (fixed by reading the code, not reproduced).
 
 ### Scenarios
 
@@ -109,7 +121,9 @@ RESULTS_HERE
 
 ## Known issues
 
-- Undoing an import on the web can leave copies on a phone that already downloaded them (step 10).
+- Imported hikes don't show in the iPhone app yet (step 10).
+- A new nameless member who shares their whole past moves the club's totals by that much on that day. Someone who knows they just joined could tell.
+- Pictures of a club that disappears with a deleted account can be left in storage. `supabase/checks/unused_club_images.sql` lists them.
 - Garmin's in-browser export steps come from general knowledge; Garmin's own help page wasn't found.
 - Google sign-in on the web hasn't been tried: it needs the redirect address below.
 - `docs/supabase-grants.md` is wrong about default access.
@@ -120,4 +134,4 @@ See [INTEGRATIONS.md](INTEGRATIONS.md#what-the-owner-needs-to-get) for each step
 
 ## Next
 
-Outings (068), then the funnel counts, privacy page and app update.
+Outings (068), then the funnel counts and privacy page.

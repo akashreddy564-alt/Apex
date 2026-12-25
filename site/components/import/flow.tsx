@@ -298,7 +298,7 @@ function Choose({ platform, pick, onFiles, error }: { platform: PlatformId | nul
   return (
     <div>
       <p className="-mt-4 max-w-[60ch] text-[1.06rem] text-muted-ink leading-relaxed">
-        Bring in the hikes you’ve already done. They stay private to you, and they don’t post to anyone’s feed or change this week’s boards.
+        Bring in the hikes you’ve already done. They stay private to you, and they don’t post to anyone’s feed or change this week’s boards. For now you’ll see them here on the web, not in the iPhone app.
       </p>
       {error && (
         <div className="mt-6">
