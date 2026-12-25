@@ -11,7 +11,9 @@ NATURE=re.compile(r'\b(river|lake|creek|beach|rail|railroad|canal|riverwalk|rive
 PAVED={'asphalt','concrete','paved','concrete:plates','paving_stones','chipseal'}
 SOFT={'dirt','ground','gravel','fine_gravel','unpaved','earth','grass','wood','compacted','sand','rock','woodchips','pebblestone','stone','mud','boardwalk'}
 MANUAL={'Rogers Bridge Trail':'GA'}
-SOFTER={('NY','Niagara Scenic Parkway Trail'),('NY','Shore Road Greenway')}
+SOFTER={('NY','Niagara Scenic Parkway Trail'),('NY','Shore Road Greenway'),
+        ('AK','Homer Spit Trail'),('MN','Minnehaha Parkway Walking Trail'),('MN','Cedar Lake Parkway Walking Trail'),
+        ('MN','West River Parkway Trail'),('MN','William Berry Parkway Walking Trail'),('MN','Kenwood Trail'),('MN','Indian Mounds Trail')}
 def verdict(r,st):
     id,name,ref,gain,km,L,on,b30,b45,same,svc,ft,roads,cls,surf=r
     if ref.startswith('park/') : return None,''
@@ -51,7 +53,8 @@ if __name__=='__main__':
             r=json.loads(l); v,w=verdict(r,st); tot['all']+=1
             if v: out.append((v,w,st,r)); tot[v]+=1; why[(v,w)]+=1
     print(tot); [print(k,n) for k,n in why.most_common()]
-    # Well-known trails are taken out where they are loaded: the database knows them.
+    # Well-known trails are never marked 'roadside': the load skips them, since only the
+    # database knows them. Read any well-known 'road' by hand (Dec 25: two, both roads).
     json.dump([(v,w,st,r[0],r[1],r[2]) for v,w,st,r in out],open('verdicts.json','w'))
     import random; random.seed(int(sys.argv[1]) if len(sys.argv)>1 else 1)
     for key in why:
