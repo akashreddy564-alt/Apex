@@ -46,10 +46,13 @@ const userTrail = (id: string, name: string, source: Trail['source'] = 'user'): 
 const HUNG = new Promise<Reply>(() => {});
 type Later = Reply | Promise<Reply>;
 interface World {
+  /** Not on the server yet unless given. */
+  mix?: Later;
   known?: Later; rest?: Later; names?: Later | ((args: Args) => Reply); places?: Later | ((args: Args) => Reply); old?: Later;
 }
-function server({ known = ok([]), rest = ok([]), names = ok([]), places = ok([]), old = ok([]) }: World = {}) {
+function server({ mix = MISSING, known = ok([]), rest = ok([]), names = ok([]), places = ok([]), old = ok([]) }: World = {}) {
   mockRpc.mockImplementation(async (fn, args) => {
+    if (fn === 'trails_near_mix') return mix;
     if (fn === 'trails_by_place') return args.known === true ? known : rest;
     if (fn === 'search_catalog') return old;
     const reply = fn === 'search_trails' ? names : places;
@@ -386,6 +389,29 @@ describe('names holding request words', () => {
 });
 
 describe('near me', () => {
+  it('plain: the best close trails, then the best to drive to, from one call', async () => {
+    server({ mix: ok([row('c1', { away_m: 3000 }), row('d1', { away_m: 40000, well_known: true }), row('c2', { away_m: 9000 })]) });
+    const r = await search('near me', { near: DENVER });
+    expect([r.mixed, ids(r.known), ids(r.more)]).toEqual([true, ['c1', 'c2'], ['d1']]);
+    expect(calls('trails_near_mix')).toEqual([{ lon: DENVER[0], lat: DENVER[1], each: 20 }]);
+    expect(calls('trails_by_place')).toEqual([]);
+  });
+
+  it('a filter or a distance uses the ordinary lists', async () => {
+    server({ mix: ok([row('c1')]), rest: ok([row('w1')]) });
+    for (const over of [{ filters: { feature: 'lake' as const } }, { withinM: 16093 }]) {
+      const r = await search('near me', { near: DENVER, ...over });
+      expect([r.mixed, ids(r.more)]).toEqual([false, ['w1']]);
+    }
+    expect(calls('trails_near_mix')).toEqual([]);
+  });
+
+  it('the mix is down: the ordinary lists answer', async () => {
+    server({ mix: SERVER_ERROR, rest: ok([row('a')]) });
+    const r = await search('near me', { near: DENVER });
+    expect([r.status, r.mixed, ids(r.more)]).toEqual(['ready', false, ['a']]);
+  });
+
   it('needs a location, and asks nobody', async () => {
     const r = await search('waterfalls near me');
     expect([r.status, r.nearMe]).toEqual(['needs-location', true]);

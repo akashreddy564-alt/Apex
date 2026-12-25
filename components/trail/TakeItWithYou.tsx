@@ -1,17 +1,11 @@
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { GpxPanel, hasGpx } from '@/components/trail/GpxPanel';
 import { SharePlanSheet } from '@/components/trail/SharePlanSheet';
 import { useColors } from '@/hooks/useColors';
-import { useTrailSights } from '@/hooks/useTrailSights';
-import { isCatalogTrail } from '@/lib/catalog';
-import { saveGpx } from '@/lib/saveGpx';
-import { gpxFileName, trailGpx } from '@/lib/trailGpx';
-import { isParkNetwork } from '@/lib/trailPlan';
 import { cardStyle, fonts } from '@/theme/tokens';
 import type { Trail } from '@/types/trail';
-
-const KIND = { summit: 'Summit', waterfall: 'Waterfall', lake: 'Lake' } as const;
 
 /** The trail as a file for a watch or another map app, and your plan for someone at home. */
 export function TakeItWithYou({
@@ -27,21 +21,8 @@ export function TakeItWithYou({
 }) {
   const c = useColors();
   const [planning, setPlanning] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const park = isParkNetwork(trail);
-  const sights = useTrailSights(trail.id, isCatalogTrail(trail) && !park).data ?? [];
-  // A park entry maps one path of many: as a file it would send you down the wrong one.
-  const canSave = !park && (trail.path?.coordinates?.length ?? 0) >= 2;
-
-  const save = async () => {
-    setFailed(false);
-    try {
-      const gpx = trailGpx(trail, sights.map((s) => ({ name: s.name, kind: KIND[s.kind], atM: s.atM })));
-      if (gpx) await saveGpx(gpxFileName(trail.name), gpx);
-    } catch {
-      setFailed(true);
-    }
-  };
+  const [sending, setSending] = useState(false);
+  const canSend = hasGpx(trail);
 
   const button = (label: string, a11yLabel: string, onPress: () => void) => (
     <Pressable
@@ -60,16 +41,13 @@ export function TakeItWithYou({
         Take it with you
       </Text>
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        {canSave ? button('GPX file', 'Save this trail as a GPX file', () => void save()) : null}
+        {canSend ? button('Send to watch', 'Send this trail to a watch or another app', () => setSending(true)) : null}
         {button('Share plan', 'Share your plan with someone', () => setPlanning(true))}
       </View>
-      <Text style={{ color: failed ? c.climb : c.fgMuted, fontFamily: fonts.ui, fontSize: 13, lineHeight: 18 }}>
-        {failed
-          ? 'Couldn’t save the file. Try again.'
-          : canSave
-            ? 'GPX opens on a watch or in another map app, and works there with no signal.'
-            : 'Tell someone when you start and when you’ll be back.'}
+      <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, lineHeight: 18 }}>
+        {canSend ? 'Send the route to a watch or another map app, and your plan to someone at home.' : 'Tell someone when you start and when you’ll be back.'}
       </Text>
+      {canSend ? <GpxPanel trail={trail} open={sending} onClose={() => setSending(false)} /> : null}
       <SharePlanSheet trail={trail} distanceKm={distanceKm} gainM={gainM} seconds={seconds} open={planning} onClose={() => setPlanning(false)} />
     </View>
   );

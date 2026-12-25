@@ -45,6 +45,7 @@ import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
 import { useUpdateRequired } from '@/hooks/useUpdateRequired';
 import { UpdateRequired } from '@/components/opening/UpdateRequired';
+import { keepOfflineTrails } from '@/stores/offlineMapsStore';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
@@ -150,6 +151,9 @@ export default function RootLayout() {
   // Lock Screen and Dynamic Island while a hike records (iOS builds with the widget extension).
   useEffect(() => startLiveActivitySync(hikeReady), [hikeReady]);
 
+  // Trails with a saved map stay on the phone, so their pages open with no signal.
+  useEffect(() => keepOfflineTrails(), []);
+
   // The Week ring home-screen widget follows hikes and the goal.
   useEffect(() => startWeekWidgetSync(), []);
   useEffect(() => startSwitchbackWidgetSync(), []);
@@ -215,6 +219,7 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen name="trails" options={{ title: '', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="saved" options={{ title: 'Saved', headerBackTitle: 'Back' }} />
               <Stack.Screen name="account" options={{ title: 'Settings' }} />
               <Stack.Screen name="username" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="invited-by" options={{ title: '', headerBackTitle: 'Back' }} />

@@ -1,5 +1,6 @@
+import { useRouter } from 'expo-router';
 import { useEffect } from 'react';
-import { Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 
 import { SaveTrailRow } from '@/components/trail/SaveTrailRow';
 import { useColors } from '@/hooks/useColors';
@@ -15,6 +16,7 @@ const SHOWN = 3;
 /** Trails saved for later, newest first, until they're hiked. Nothing when there are none. */
 export function SavedTrails() {
   const c = useColors();
+  const router = useRouter();
   const saved = useSavedTrails((s) => s.saved);
   const toggle = useSavedTrails((s) => s.toggle);
   const trails = useTrailCache((s) => s.trails);
@@ -33,9 +35,14 @@ export function SavedTrails() {
   if (waiting.length === 0) return null;
   return (
     <View style={{ marginHorizontal: 16, marginTop: 18, gap: 10 }}>
-      <Text accessibilityRole="header" style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>
-        Saved for later
-      </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+        <Text accessibilityRole="header" style={{ flex: 1, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>
+          Saved for later
+        </Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="See all saved trails" hitSlop={12} onPress={() => router.push('/saved')}>
+          <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>See all</Text>
+        </Pressable>
+      </View>
       {waiting.map(({ trailId, name, region }) => (
         <SaveTrailRow
           key={trailId}
