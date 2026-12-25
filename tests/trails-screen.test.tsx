@@ -4,7 +4,7 @@ import { AccessibilityInfo, AppState, Linking, ScrollView, StyleSheet, Text, Tex
 
 import type { SearchOptions, SearchResult } from '@/lib/trailSearch';
 import type { SearchPlace } from '@/lib/searchPlaces';
-import type { TrailHit } from '@/lib/trailSearchRules';
+import type { NearMix, TrailHit } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
 
 const mockPush = jest.fn();
@@ -51,12 +51,16 @@ const mockEnsure = jest.fn();
 jest.mock('@/lib/catalogRemote', () => ({ knownPosition: () => mockPosition(), ensureTrail: (id: string) => mockEnsure(id) }));
 
 const mockRun = jest.fn<Promise<SearchResult>, [string, SearchOptions]>();
-const mockNear = jest.fn<Promise<TrailHit[]>, [[number, number], { known?: boolean }]>();
+/** The trails worth the drive; a test that needs close ones gives both. */
+const mockNear = jest.fn<Promise<TrailHit[] | NearMix>, [[number, number]]>();
 jest.mock('@/lib/trailSearch', () => ({
   runSearch: (text: string, options: SearchOptions) => mockRun(text, options),
   // A rejected mock is a call that failed.
-  trailsNear: (point: [number, number], options: { known?: boolean }) =>
-    mockNear(point, options).then((hits) => ({ hits, state: 'ok' }), () => ({ hits: [], state: 'failed' })),
+  trailsMix: (point: [number, number]) =>
+    mockNear(point).then(
+      (found) => ({ ...(Array.isArray(found) ? { close: [], drive: found } : found), state: 'ok' }),
+      () => ({ close: [], drive: [], state: 'failed' }),
+    ),
 }));
 
 /* eslint-disable import/first */
@@ -70,7 +74,7 @@ import { useTrailCache } from '@/stores/trailCache';
 const HERE: [number, number] = [-104.98765, 39.71234];
 const EMPTY: SearchResult = {
   status: 'ready', place: null, nearMe: false, also: [], suggestions: [], preview: null,
-  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
+  yours: [], best: null, known: [], more: [], mixed: false, named: [], notes: [], asked: {}, areaDown: false,
 };
 const result = (over: Partial<SearchResult> = {}): SearchResult => ({ ...EMPTY, ...over });
 const hit = (id: string, over: Partial<TrailHit> = {}): TrailHit => ({
@@ -190,7 +194,7 @@ describe('nothing typed', () => {
     mockNear.mockResolvedValue([hit('k1', { wellKnown: true })]);
     await press('Near me');
     expect(mockRequest).toHaveBeenCalledTimes(1);
-    expect(headers()).toContain('Well-known near you');
+    expect(headers()).toContain('Worth the drive');
     // Now it searches, so the suggestions still fill two lines.
     await press('Near me');
     expect(lastRun()[0]).toBe('Near me');
@@ -223,11 +227,11 @@ describe('nothing typed', () => {
     allowed();
     mockNear.mockResolvedValue([hit('k1')]);
     await comeBack(listen);
-    expect(headers()).toContain('Well-known near you');
+    expect(headers()).toContain('Worth the drive');
     // A check that finds nothing keeps the last position; turning location off doesn't.
     mockPosition.mockResolvedValue(null);
     await comeBack(listen);
-    expect(headers()).toContain('Well-known near you');
+    expect(headers()).toContain('Worth the drive');
     mockPermission = DENIED;
     await comeBack(listen);
     expect(all()).toContain('23 popular trails');
@@ -246,7 +250,7 @@ describe('nothing typed', () => {
     expect(all()).toContain('23 popular trails');
     mockPosition.mockResolvedValue(HERE);
     await press('Near me');
-    expect(headers()).toContain('Well-known near you');
+    expect(headers()).toContain('Worth the drive');
   });
 
   it('Near me shows a late position that was held back, even if a new one doesn’t come', async () => {
@@ -260,7 +264,7 @@ describe('nothing typed', () => {
     await wait(20);
     expect(all()).toContain('23 popular trails');
     await press('Near me');
-    expect(headers()).toContain('Well-known near you');
+    expect(headers()).toContain('Worth the drive');
   });
 
   it('Near me still shows trails when the position takes over 10 seconds', async () => {
@@ -275,7 +279,7 @@ describe('nothing typed', () => {
       expect(all()).toContain('Couldn’t find your location. Try again.');
       await act(async () => arrive(HERE));
       await pass(20);
-      expect(headers()).toContain('Well-known near you');
+      expect(headers()).toContain('Worth the drive');
     });
   });
 
@@ -292,25 +296,20 @@ describe('nothing typed', () => {
     expect(all()).toContain('23 popular trails');
   });
 
-  it('with location: well-known trails near the hiker', async () => {
+  it('with location: the close trails, then the ones worth the drive', async () => {
     allowed();
-    mockNear.mockResolvedValue([hit('k1', { name: 'Bear Peak', tag: 'summit' })]);
+    mockNear.mockResolvedValue({ close: [hit('c1', { name: 'Creek Loop', awayM: 3219 })], drive: [hit('k1', { name: 'Bear Peak', tag: 'summit' })] });
     await open();
-    expect(headers()).toContain('Well-known near you');
-    expect(mockNear).toHaveBeenCalledWith(HERE, expect.objectContaining({ known: true }));
+    expect(headers()).toEqual(expect.arrayContaining(['Close by', 'Worth the drive']));
+    const order = ['Close by', 'Creek Loop', 'Worth the drive', 'Bear Peak'].map(at);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(mockNear).toHaveBeenCalledWith(HERE);
     expect(all()).toContain('Morrison, CO · 14 mi away · Summit');
     expect(all()).not.toContain('popular');
   });
 
-  it('with location and nothing well known: the nearest trails, else the 23', async () => {
+  it('with location and nothing within reach: the 23', async () => {
     allowed();
-    mockNear.mockImplementation(async (_, { known }) => (known ? [] : [hit('a')]));
-    await open();
-    expect(headers()).toContain('Trails near you');
-    expect(all()).not.toContain('Well-known');
-    act(() => tree.unmount());
-    queryClient.clear();
-    mockNear.mockResolvedValue([]);
     await open();
     expect(all()).toContain('23 popular trails');
   });
@@ -896,18 +895,15 @@ it('tells a screen reader that Near me couldn’t find the hiker', async () => {
   expect(say.mock.calls.map(([words]) => words)).toEqual(['Couldn’t find your location. Try again.']);
 });
 
-it('asks again for nearby trails when the well-known ones failed', async () => {
+it('asks again for nearby trails when they failed', async () => {
   allowed();
-  mockNear.mockImplementation(async (_, { known }) => {
-    if (known) throw new Error('down');
-    return [hit('a')];
-  });
+  mockNear.mockRejectedValue(new Error('down'));
   await open();
-  expect(headers()).toContain('Trails near you');
+  expect(all()).toContain('23 popular trails');
   act(() => tree.unmount());
   mockNear.mockResolvedValue([hit('k')]);
   await open();
-  expect(headers()).toContain('Well-known near you');
+  expect(headers()).toContain('Worth the drive');
 });
 
 it('keeps the search and the hiker’s position off the disk', async () => {

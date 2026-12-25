@@ -8,10 +8,8 @@ import type { TrailHit } from '@/lib/trailSearchRules';
 import { fonts } from '@/theme/tokens';
 
 const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
-/** Opened by hand: room to look around. */
-const HEIGHT = 340;
-/** Open by itself above the list: enough to see where the trails are without pushing the list off the screen. */
-const HEIGHT_AUTO = 230;
+/** Room to look around, with the first trails of the list still on the screen. */
+const HEIGHT = 270;
 
 /** True when this build can draw the map at all. */
 export const canShowMap = Boolean(MAPBOX_TOKEN);
@@ -21,8 +19,6 @@ interface ResultsMapProps {
   /** The place searched, or the hiker. */
   center: [number, number] | null;
   onOpen: (id: string) => void;
-  /** It opened by itself (the hiker's saved choice), so it stays shorter. */
-  compact?: boolean;
 }
 
 /**
@@ -30,7 +26,7 @@ interface ResultsMapProps {
  * color. The list stays under it, so a screen reader loses nothing: the map
  * itself is hidden from it.
  */
-export function ResultsMap({ trails, center, onOpen, compact = false }: ResultsMapProps) {
+export function ResultsMap({ trails, center, onOpen }: ResultsMapProps) {
   const c = useColors();
   const dark = useResolvedAppearance() === 'dark';
   const [failed, setFailed] = useState(false);
@@ -69,12 +65,13 @@ export function ResultsMap({ trails, center, onOpen, compact = false }: ResultsM
   if (!MAPBOX_TOKEN) return null;
   return (
     <View
-      style={{ height: compact ? HEIGHT_AUTO : HEIGHT, marginTop: 12, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface }}
+      // Without a signal it's only a line of text, so the list isn't pushed down by an empty box.
+      style={{ height: failed ? undefined : HEIGHT, borderRadius: 18, overflow: 'hidden', borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface }}
     >
       {failed ? (
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, textAlign: 'center' }}>
-            Couldn’t load the map. The list below has every trail.
+        <View style={{ minHeight: 54, justifyContent: 'center', paddingVertical: 14, paddingLeft: 14, paddingRight: 110 }}>
+          <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 }}>
+            Couldn’t load the map. The trails are below.
           </Text>
         </View>
       ) : (

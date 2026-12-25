@@ -19,6 +19,7 @@ import { mapCoverUrl } from '@/lib/trailCover';
 import { awayLabel } from '@/lib/trailSearchRules';
 import type { YourTrailStats } from '@/lib/yourTrailStats';
 import { RatingTag } from '@/components/trail/RatingTag';
+import { SaveButton } from '@/components/trail/SaveButton';
 import { trailNumbers } from '@/lib/trailPlan';
 import { withAlpha } from '@/theme/color';
 import { fonts } from '@/theme/tokens';
@@ -109,59 +110,61 @@ function TrailCard({ card: { trail, awayM }, yours, opening, failed, onOpen }: T
   const rating = numbers?.rating ?? null;
   const label = [trail.name, trail.region, rating?.label.toLowerCase(), hiked && (numbers?.own ? `you hiked ${hiked}` : `${hiked}, you’ve hiked it`), away].filter(Boolean).join(', ');
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ busy: opening }}
-      onPress={() => onOpen(trail.id)}
-      style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
-    >
-      <View style={{ flex: 1, width: CARD_W, borderRadius: 16, borderWidth: 1, borderColor: withAlpha(c.climb, 0.25), backgroundColor: c.surface, overflow: 'hidden' }}>
-        <MapPicture trail={trail} />
-        {rating ? (
-          <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 6, maxWidth: CARD_W - 12 }}>
-            <RatingTag rating={rating} onPhoto small />
-          </View>
-        ) : null}
-        {opening ? (
-          <View style={{ position: 'absolute', top: 8, right: 8, padding: 4, borderRadius: 999, backgroundColor: c.surface }}>
-            <ContourLoader size="sm" color={c.fgMuted} />
-          </View>
-        ) : null}
-        <View style={{ minHeight: wordsHeight(fontScale), paddingHorizontal: 10, paddingVertical: WORDS_PAD }}>
-          <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 13, lineHeight: NAME_LINE }} numberOfLines={failed ? 1 : 2}>
-            {trail.name}
-          </Text>
-          {failed ? (
-            <Text style={{ ...placeText, color: c.disliked, marginTop: 1 }} numberOfLines={2}>
-              {NOT_OPENED}
-            </Text>
-          ) : (
-            // One line: a long town is cut short, the distance never is.
-            <View style={{ flexDirection: 'row', marginTop: 1 }}>
-              {place ? (
-                <Text style={{ ...placeText, flexShrink: 1, color: c.fgMuted }} numberOfLines={1} maxFontSizeMultiplier={PLACE_MAX_SCALE}>
-                  {place}
-                </Text>
-              ) : null}
-              {hiked || away ? (
-                <Text style={{ ...placeText, flexShrink: 0, color: c.fgMuted }} numberOfLines={1} maxFontSizeMultiplier={PLACE_MAX_SCALE}>
-                  {/* A no-break space: the web drops an ordinary one at the start of a text. */}
-                  {place ? '\u00a0· ' : ''}
-                  {hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : away}
-                </Text>
-              ) : null}
+    <View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ busy: opening }}
+        onPress={() => onOpen(trail.id)}
+        style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.8 : 1 })}
+      >
+        <View style={{ flex: 1, width: CARD_W, borderRadius: 16, borderWidth: 1, borderColor: withAlpha(c.climb, 0.25), backgroundColor: c.surface, overflow: 'hidden' }}>
+          <MapPicture trail={trail} />
+          {rating ? (
+            <View pointerEvents="none" style={{ position: 'absolute', top: MAP_H - 30, left: 6, maxWidth: CARD_W - 12 }}>
+              <RatingTag rating={rating} onPhoto small />
             </View>
-          )}
+          ) : null}
+          <View style={{ minHeight: wordsHeight(fontScale), paddingHorizontal: 10, paddingVertical: WORDS_PAD }}>
+            <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 13, lineHeight: NAME_LINE }} numberOfLines={failed ? 1 : 2}>
+              {trail.name}
+            </Text>
+            {failed ? (
+              <Text style={{ ...placeText, color: c.disliked, marginTop: 1 }} numberOfLines={2}>
+                {NOT_OPENED}
+              </Text>
+            ) : (
+              // One line: a long town is cut short, the distance never is.
+              <View style={{ flexDirection: 'row', marginTop: 1 }}>
+                {place ? (
+                  <Text style={{ ...placeText, flexShrink: 1, color: c.fgMuted }} numberOfLines={1} maxFontSizeMultiplier={PLACE_MAX_SCALE}>
+                    {place}
+                  </Text>
+                ) : null}
+                {hiked || away ? (
+                  <Text style={{ ...placeText, flexShrink: 0, color: c.fgMuted }} numberOfLines={1} maxFontSizeMultiplier={PLACE_MAX_SCALE}>
+                    {/* A no-break space: the web drops an ordinary one at the start of a text. */}
+                    {place ? '\u00a0· ' : ''}
+                    {hiked ? <Text style={{ color: c.distance }}>{hiked}</Text> : away}
+                  </Text>
+                ) : null}
+              </View>
+            )}
+          </View>
         </View>
+      </Pressable>
+      {/* Beside the card's own button, not inside it: two things to press. */}
+      <View style={{ position: 'absolute', top: 2, right: 2, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
+        <View pointerEvents="none" style={{ position: 'absolute', width: 34, height: 34, borderRadius: 17, backgroundColor: c.surface }} />
+        {opening ? <ContourLoader size="sm" color={c.fgMuted} /> : <SaveButton trailId={trail.id} name={trail.name} region={trail.region} size={18} />}
       </View>
-    </Pressable>
+    </View>
   );
 }
 
 /**
- * A swipeable row of small trail cards. With location: well-known trails near
- * the hiker, then others nearby. Without it: "Popular on Apex", the bundled
+ * A swipeable row of small trail cards. With location: close trails and ones
+ * worth the drive, taking turns. Without it: "Popular on Apex", the bundled
  * trails, and a "Near me" button, the only thing here that asks for location.
  */
 export function NearbyTrails() {

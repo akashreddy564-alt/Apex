@@ -19,6 +19,8 @@ interface Guide {
   startedAt: number;
   route: GuideRoute;
   state: GuideState;
+  /** The hiker left the trail on purpose: no more off-trail warnings on this hike. */
+  muted?: boolean;
 }
 
 let guide: Guide | null | undefined;
@@ -39,9 +41,9 @@ async function save(next: Guide | null): Promise<void> {
     await AsyncStorage.multiRemove([ROUTE_KEY, STATE_KEY]);
     return;
   }
-  const { startedAt, route, state } = next;
+  const { startedAt, route, state, muted } = next;
   if (before?.route !== route) await AsyncStorage.setItem(ROUTE_KEY, JSON.stringify({ startedAt, route }));
-  await AsyncStorage.setItem(STATE_KEY, JSON.stringify({ startedAt, state }));
+  await AsyncStorage.setItem(STATE_KEY, JSON.stringify({ startedAt, state, muted }));
 }
 
 async function load(): Promise<void> {
@@ -52,7 +54,7 @@ async function load(): Promise<void> {
     );
     guide =
       route?.startedAt != null && Array.isArray(route.route?.path) && state?.state && state.startedAt === route.startedAt
-        ? { startedAt: route.startedAt, route: route.route, state: state.state }
+        ? { startedAt: route.startedAt, route: route.route, state: state.state, muted: state.muted === true }
         : null;
   } catch {
     guide = null;
@@ -94,6 +96,16 @@ export function stopGuide(): Promise<void> {
   });
 }
 
+/** Turns off-trail warnings off, or back on, for the hike being recorded. */
+export function muteGuide(muted: boolean): Promise<void> {
+  return serial(async () => {
+    await load();
+    if (!guide || (guide.muted ?? false) === muted) return;
+    await save({ ...guide, muted });
+    if (muted) await clearOffTrail();
+  });
+}
+
 export function guideFixes(fixes: readonly LocationFix[]): Promise<void> {
   return serial(async () => {
     await load();
@@ -115,7 +127,7 @@ export function guideFixes(fixes: readonly LocationFix[]): Promise<void> {
     // Only how it stands now: a batch can hold both a departure and a return.
     if (last === 'left') {
       const { off } = guideView(route, state);
-      if (off) await notifyOffTrail(route.name, off);
+      if (off && !guide.muted) await notifyOffTrail(route.name, off);
     } else if (last === 'returned') {
       await clearOffTrail();
     }

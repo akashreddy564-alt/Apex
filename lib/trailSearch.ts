@@ -6,12 +6,14 @@ import { supabase } from '@/lib/supabase';
 import { searchTrails } from '@/lib/trailMatch';
 import {
   arrange,
+  CLOSE_M,
   bestHit,
   containing,
   dedupeHits,
   emptyNote,
   SIZE_LATER_NOTE,
   sizeNote,
+  splitNear,
   exactHits,
   FOREIGN_NOTE,
   isFarFetched,
@@ -30,6 +32,7 @@ import {
   unsupportedNotes,
   withinRadius,
   type CallState,
+  type NearMix,
   type TrailHit,
 } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
@@ -62,6 +65,8 @@ export interface SearchResult {
   best: TrailHit | null;
   known: TrailHit[];
   more: TrailHit[];
+  /** Plain "near me": `known` holds the trails within 10 miles and `more` those worth driving to. */
+  mixed: boolean;
   named: TrailHit[];
   notes: string[];
   /** The filters the text asked for, before any chip. Empty when its words were a name ("Short Hills"). */
@@ -95,9 +100,11 @@ const SAVED_MAX = 20;
 
 const EMPTY: SearchResult = {
   status: 'ready', place: null, nearMe: false, also: [], suggestions: [], preview: null,
-  yours: [], best: null, known: [], more: [], named: [], notes: [], asked: {}, areaDown: false,
+  yours: [], best: null, known: [], more: [], mixed: false, named: [], notes: [], asked: {}, areaDown: false,
 };
 const PREVIEW_MAX = 3;
+/** Trails in each half of a plain "near me". */
+const MIX_SEARCH = 20;
 
 // --- Calls ------------------------------------------------------------------
 
@@ -320,6 +327,7 @@ interface AreaTrails {
   /** Nothing came back, and the full list failed, so it may not be empty. */
   down: boolean;
   note: string | null;
+  mixed?: boolean;
 }
 
 async function lookUpArea(
@@ -377,13 +385,15 @@ const radiusOf = (asked: number | null | undefined, options: SearchOptions) =>
 /** The sections of a result, each trail in one of them. */
 function sections(
   yours: Trail[], names: { best: TrailHit | null; hits: TrailHit[] }, area: AreaTrails | null, radiusM: number | null,
-): Pick<SearchResult, 'yours' | 'best' | 'known' | 'more' | 'named'> {
+): Pick<SearchResult, 'yours' | 'best' | 'known' | 'more' | 'mixed' | 'named'> {
+  const mixed = area?.mixed === true;
   const placed = arrange(
     { yours: yours.map(savedHit), best: names.best, known: area?.known ?? [], rest: area?.rest ?? [], named: names.hits },
     radiusM,
+    mixed,
   );
   const kept = new Set(placed.yours.map((hit) => hit.id));
-  return { ...placed, yours: yours.filter((trail) => kept.has(trail.id)) };
+  return { ...placed, mixed, yours: yours.filter((trail) => kept.has(trail.id)) };
 }
 
 /**
@@ -427,6 +437,21 @@ function savedNear(parsed: ParsedSearch, options: SearchOptions): TrailHit[] {
   return dedupeHits([...named, ...nearby]).slice(0, SAVED_MAX);
 }
 
+/** The mix from migration 063. */
+async function askMix([lon, lat]: [number, number], each: number, signal?: AbortSignal): Promise<NearMix & { state: CallState }> {
+  const answer = await callServer('trails_near_mix', { lon, lat, each }, signal);
+  return { ...splitNear(trailHits(answer.data), each), state: answer.state };
+}
+
+/** Plain "near me": the best close trails and the best to drive to. Null when the ordinary lookup should answer instead. */
+async function lookUpMix(near: [number, number], signal?: AbortSignal): Promise<AreaTrails | null> {
+  const { close, drive, state } = await askMix(near, MIX_SEARCH, signal);
+  // No connection: a second lookup would only make the hiker wait twice.
+  if (state === 'offline' || state === 'stalled') return { known: [], rest: [], states: [state], down: true, note: null };
+  if (state !== 'ok' || close.length + drive.length === 0) return null;
+  return { known: close, rest: drive, states: ['ok'], down: false, note: null, mixed: true };
+}
+
 async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promise<SearchResult> {
   const { near, trails } = options;
   const yours = yoursIn(parsed, trails);
@@ -446,8 +471,10 @@ async function searchNearMe(parsed: ParsedSearch, options: SearchOptions): Promi
 
   const radiusM = radiusOf(parsed.request?.radiusM, options);
   const filters = { ...parsed.request?.filters, ...options.filters };
+  const plain = radiusM === null && !filters.feature && !filters.effort && !filters.shape && !hasSizeFilter(filters);
+  const everything = () => lookUpArea(null, { point: near, state: null }, radiusM, filters, options);
   const [area, names] = await Promise.all([
-    lookUpArea(null, { point: near, state: null }, radiusM, filters, options),
+    plain ? lookUpMix(near, options.signal).then((mix) => mix ?? everything()) : everything(),
     lookUpExact(parsed, options),
   ]);
   // Nothing else can answer "near me", so a server without the function is a failure.
@@ -536,4 +563,16 @@ export async function trailsNear(
   const { hits, state } = await trailsIn(area, radiusM, known ? true : null, filters, known ? AREA_LIMIT : limit);
   const unique = dedupeHits(hits);
   return { hits: (known ? pickKnown(unique, null) : unique).slice(0, limit), state };
+}
+
+/**
+ * The best trails within 10 miles, and the best further out (at most 60), from
+ * migration 063. Before it is on the server: the nearest ones, and the
+ * well-known ones.
+ */
+export async function trailsMix(point: [number, number], each = 10, signal?: AbortSignal): Promise<NearMix & { state: CallState }> {
+  const mix = await askMix(point, each, signal);
+  if (mix.state !== 'missing') return mix;
+  const [near, known] = await Promise.all([trailsNear(point, { limit: each, radiusM: CLOSE_M }), trailsNear(point, { known: true })]);
+  return { ...splitNear([...near.hits, ...known.hits], each), state: near.state === 'ok' ? known.state : near.state };
 }

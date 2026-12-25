@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Circle, Rect, Svg } from 'react-native-svg';
 
 import { useColors } from '@/hooks/useColors';
-import { GuidePanel, OffTrailBanner } from '@/components/log/GuidePanel';
+import { GuideNotes, GuidePanel, OffTrailBanner } from '@/components/log/GuidePanel';
 import { LiveTopo } from '@/components/log/LiveTopo';
 import { LiveTrackMap } from '@/components/log/LiveTrackMap';
 import {
@@ -17,6 +17,7 @@ import {
 } from '@/lib/format';
 import { paceSecondsPerKm, recentPaceSecondsPerKm } from '@/lib/hikeStats';
 import type { GuideView } from '@/lib/trailGuide';
+import { muteGuide } from '@/lib/trailGuideRunner';
 import { fonts, numericStyle } from '@/theme/tokens';
 import type { ElevationSample, GeoJSONLineString } from '@/types/trail';
 
@@ -48,8 +49,8 @@ interface RecordSessionProps {
   notice: string | null;
   notificationNote: string | null;
   finishSheetOpen: boolean;
-  /** The on-trail guide, when it's turned on and this trail can be followed. */
-  guide?: { trailId: string; view: GuideView } | null;
+  /** The on-trail guide, unless it's turned off or this trail can't be followed. */
+  guide?: { trailId: string; view: GuideView & { muted?: boolean } } | null;
   onPause: () => void;
   onResume: () => void;
   onFinish: () => void;
@@ -348,9 +349,9 @@ export function RecordSession({
           trailName={trailName}
         />
         {guide && trailPath ? <LiveTopo trailId={guide.trailId} path={trailPath} points={points} /> : null}
-        {guide?.view.off ? (
+        {guide?.view.off && !guide.view.muted ? (
           <View style={{ position: 'absolute', left: 16, right: 16, top: insets.top + 56 }}>
-            <OffTrailBanner off={guide.view.off} />
+            <OffTrailBanner off={guide.view.off} onStop={() => void muteGuide(true)} />
           </View>
         ) : null}
       </View>
@@ -441,6 +442,7 @@ export function RecordSession({
       {/* Scrolls on small phones and at large text, so the stats never hide behind the buttons. */}
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 18, paddingBottom: 12 }}>
         {guide ? <GuidePanel view={guide.view} /> : null}
+        {guide ? <GuideNotes muted={guide.view.muted === true} onUnmute={() => void muteGuide(false)} /> : null}
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
           <Text style={{ fontSize: 15, color: c.fgMuted, fontFamily: fonts.ui }}>Moving time</Text>
           <Text style={{ fontSize: 15, color: c.fgMuted, fontFamily: fonts.ui }}>

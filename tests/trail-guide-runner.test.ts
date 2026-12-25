@@ -168,3 +168,18 @@ it('says nothing while paused, wherever you go', async () => {
   expect(mockSchedule).not.toHaveBeenCalled();
   expect(app.runner.currentGuide()!.state.status).toBe('on');
 });
+
+it('stays silent once the hiker stops warnings, through a relaunch, until they turn them back on', async () => {
+  const first = launch();
+  const hike = (await first.hike.startHike('whitney'))!;
+  await first.runner.startGuide(hike.startedAt, route, []);
+  await deliver(first.task, walk(0, 3000));
+  await first.runner.muteGuide(true);
+  const second = launch();
+  await deliver(second.task, wander(3000));
+  expect(second.runner.currentGuide()).toMatchObject({ muted: true, state: { status: 'off' } });
+  expect(mockSchedule).not.toHaveBeenCalled();
+  await second.runner.muteGuide(false);
+  await deliver(second.task, [...walk(3000, 3400), ...wander(3400)]);
+  expect(mockSchedule).toHaveBeenCalledTimes(1);
+});

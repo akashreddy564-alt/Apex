@@ -25,6 +25,8 @@ export type CallState = 'ok' | 'skipped' | 'missing' | 'offline' | 'stalled' | '
 const METRES_PER_MILE = 1609.344;
 /** 60 miles: the widest search. */
 export const MAX_RADIUS_M = 96_561;
+/** 10 miles: a hike for after work. Further is one to drive to. */
+export const CLOSE_M = 16_093;
 const KNOWN_NEAR_M = 64_374;
 const KNOWN_ENOUGH = 6;
 const KNOWN_MAX = 10;
@@ -277,6 +279,31 @@ export function pickKnown(hits: TrailHit[], radiusM: number | null): TrailHit[] 
   return chosen.slice(0, KNOWN_MAX);
 }
 
+/** The trails near a hiker, in two lists: those within 10 miles, and those worth driving to. Each best first. */
+export interface NearMix {
+  close: TrailHit[];
+  drive: TrailHit[];
+}
+
+/** Splits the server's trails at 10 miles, keeping their order. One without a distance is no use here. */
+export function splitNear(hits: TrailHit[], each: number): NearMix {
+  const near = dedupeHits(hits.filter((hit) => hit.awayM !== null));
+  return {
+    close: near.filter((hit) => hit.awayM! < CLOSE_M).slice(0, each),
+    drive: near.filter((hit) => hit.awayM! >= CLOSE_M).slice(0, each),
+  };
+}
+
+/** One row of both: a close trail, one to drive to, and so on. When one list runs out, the other fills the row. */
+export function mixNear({ close, drive }: NearMix, max: number): TrailHit[] {
+  const row: TrailHit[] = [];
+  for (let i = 0; row.length < max && i < Math.max(close.length, drive.length); i++) {
+    if (close[i]) row.push(close[i]!);
+    if (drive[i]) row.push(drive[i]!);
+  }
+  return row.slice(0, max);
+}
+
 interface Found {
   yours: TrailHit[];
   best: TrailHit | null;
@@ -285,8 +312,8 @@ interface Found {
   named: TrailHit[];
 }
 
-/** Puts each trail in one section: yours, best, known, more, then named. */
-export function arrange(found: Found, radiusM: number | null) {
+/** Puts each trail in one section: yours, best, known, more, then named. `mixed`: known and more are the close trails and those to drive to. */
+export function arrange(found: Found, radiusM: number | null, mixed = false) {
   const shown: TrailHit[] = [];
   const claim = (hits: TrailHit[], trim: (fresh: TrailHit[]) => TrailHit[] = (fresh) => fresh) => {
     const fresh = trim(dedupeHits([...shown, ...hits]).slice(shown.length));
@@ -296,7 +323,8 @@ export function arrange(found: Found, radiusM: number | null) {
   return {
     yours: claim(found.yours),
     best: claim(found.best ? [found.best] : [])[0] ?? null,
-    known: claim(found.known, (fresh) => pickKnown(fresh, radiusM)),
+    // Already picked, best first, when it's the mix near the hiker.
+    known: claim(found.known, (fresh) => (mixed ? fresh : pickKnown(fresh, radiusM))),
     more: claim(found.rest, (fresh) => fresh.slice(0, MORE_MAX)),
     named: claim(found.named),
   };

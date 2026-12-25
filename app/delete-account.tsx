@@ -21,7 +21,9 @@ import { hikesToCsv, hikesToGpx, photoLines } from '@/lib/exportData';
 import { deleteMyPhotos } from '@/lib/hikePhotos';
 import { supabase } from '@/lib/supabase';
 import { useComparisonStore } from '@/stores/comparisonStore';
+import { useOfflineMaps } from '@/stores/offlineMapsStore';
 import { useRankingStore } from '@/stores/rankingStore';
+import { useSavedTrails } from '@/stores/savedTrailsStore';
 import { useTrailCache } from '@/stores/trailCache';
 import { cardStyle, fonts } from '@/theme/tokens';
 import { KeyboardDismissRoot } from '@/components/keyboard/KeyboardDismissRoot';
@@ -95,6 +97,8 @@ export default function DeleteAccountScreen() {
     }));
     useRankingStore.setState({ rankings: [], comparisons: [] });
     useComparisonStore.getState().setAll([]);
+    useSavedTrails.setState({ saved: [] });
+    useOfflineMaps.getState().clearAll();
   };
 
   const confirmDelete = async () => {
