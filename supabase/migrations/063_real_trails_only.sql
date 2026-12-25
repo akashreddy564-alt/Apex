@@ -620,6 +620,8 @@ as $$
         -- The score counts a greenway as clutter. Close to a city it's the hike there is.
         + case when s.clutter and t.name ~* '\ygreenway\y'
             and not exists (select 1 from apex_private.trail_audit a where a.trail_id = t.id) then 1 else 0 end
+        -- Along a road: only when there is little else.
+        - case when exists (select 1 from apex_private.trail_audit a where a.trail_id = t.id) then 2 else 0 end
         - case when t.name ~* '\y(connector|unofficial|horse|bike|bikeway|academy|mall|cycleway|spur|access)\y' then 3 else 0 end
         as score
     from here

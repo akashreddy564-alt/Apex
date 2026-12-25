@@ -13,7 +13,7 @@ SOFT={'dirt','ground','gravel','fine_gravel','unpaved','earth','grass','wood','c
 MANUAL={'Rogers Bridge Trail':'GA'}
 SOFTER={('NY','Niagara Scenic Parkway Trail'),('NY','Shore Road Greenway'),
         ('AK','Homer Spit Trail'),('MN','Minnehaha Parkway Walking Trail'),('MN','Cedar Lake Parkway Walking Trail'),
-        ('MN','West River Parkway Trail'),('MN','William Berry Parkway Walking Trail'),('MN','Kenwood Trail'),('MN','Indian Mounds Trail')}
+        ('MN','West River Parkway Trail'),('MN','William Berry Parkway Walking Trail'),('MN','Kenwood Trail'),('MN','Indian Mounds Trail'),('WI','Old Plank Road Trail')}
 def verdict(r,st):
     id,name,ref,gain,km,L,on,b30,b45,same,svc,ft,roads,cls,surf=r
     if ref.startswith('park/') : return None,''
