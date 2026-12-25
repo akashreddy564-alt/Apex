@@ -40,6 +40,16 @@ python3 -m venv .venv && .venv/bin/pip install osmium numpy pillow "psycopg[bina
 
 Migration `023` must be applied first (search, nearby and by-id functions, the `state` column and indexes).
 
+## Road audit (which trails are really roads)
+
+A named footpath in OpenStreetMap can be the sidewalk of a road ("McGinnis Ferry Road Trail"). `bulk_extract.py` drops names that say so; the audit catches the rest by measuring every trail against the roads around it. Files are in `road_audit/`:
+
+1. `run.sh` downloads one state at a time, and `compare.py` writes what share of each trail is on a road, beside one, and beside a road of the same name.
+2. `classify.py` gives a verdict: `road` (never listed) or `roadside` (a real path along a road, listed last). It prints samples of every rule; read them before loading. Well-known and hand-picked trails are never marked.
+3. The verdicts live in `apex_private.trail_audit` (migrations 063 and 064). Nothing is deleted, so a hike logged on one still opens.
+
+After adding a state, run the audit for it. To put one trail back: `delete from apex_private.trail_audit where trail_id = '...'`, then `select apex_private.rebuild_trail_search('GA')`.
+
 ## Place data (for trail search)
 
 Standard library only. Run with `python3 -I`, and keep downloaded files in their own folder outside the repo.
