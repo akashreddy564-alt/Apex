@@ -1,4 +1,4 @@
--- 063: search_catalog stops reading every trail.
+-- 065: search_catalog stops reading every trail.
 --
 -- "Pick a trail" and past hikes still search with this one (the search page
 -- moved to search_trails in 050). Its every-word condition couldn't use an
