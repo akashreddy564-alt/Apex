@@ -3,6 +3,7 @@
 import { useState, type FormEvent, type ReactNode } from "react";
 
 import { displayNameProblem, normalizeUsername, oldEnough, suggestUsername, TERMS_VERSION, usernameProblem } from "@/lib/account";
+import { countStep } from "@/lib/count";
 import { PROFILE_COLUMNS, useAccount, type Profile } from "@/lib/session";
 import { plain, supabase } from "@/lib/supabase";
 
@@ -57,6 +58,7 @@ export function SignIn({ why }: { why?: string }) {
     if (wait > 0) return setError(`You can ask for another code in ${wait} seconds.`);
     setBusy(true);
     setError(null);
+    countStep("sign_in_started");
     try {
       const { error: failed } = await supabase().auth.signInWithOtp({ email: to, options: { emailRedirectTo: here() } });
       if (failed) return setError(plain(failed));
@@ -89,6 +91,7 @@ export function SignIn({ why }: { why?: string }) {
   async function leaveFor(provider: "google" | "apple") {
     setBusy(true);
     setError(null);
+    countStep("sign_in_started");
     try {
       const { error: failed } = await supabase().auth.signInWithOAuth({ provider, options: { redirectTo: here() } });
       if (failed) throw failed;
@@ -206,7 +209,11 @@ function FinishAccount() {
         .select(PROFILE_COLUMNS)
         .single();
       if (error) setErrors(error.code === "23505" ? { username: "That username is taken. Try another." } : { all: plain(error) });
-      else setProfile(data as Profile);
+      else {
+        // Someone agreeing to new terms already had one.
+        if (!profile) countStep("account_made");
+        setProfile(data as Profile);
+      }
     } catch (err) {
       setErrors({ all: plain(err) });
     } finally {

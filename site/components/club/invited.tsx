@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 
 import { Bones, Button, buttonClass, Notice } from "@/components/account/ui";
 import type { InvitedTo } from "@/lib/clubs";
+import { countStep } from "@/lib/count";
 import { pictureUrl, rpc } from "@/lib/supabase";
 import { plural } from "@/lib/units";
 import { useLoad } from "@/lib/useLoad";
@@ -14,6 +16,10 @@ import { Join } from "./join";
 export function Invited({ code }: { code: string | null }) {
   const router = useRouter();
   const invite = useLoad(code, () => rpc<InvitedTo | null>("club_invite", { p_code: code }));
+  const works = !!invite.data;
+  useEffect(() => {
+    if (works) countStep("opened");
+  }, [works]);
   if (invite.loading) return <Bones />;
   if (invite.error && !invite.data)
     return (

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Gate } from "@/components/account/gate";
 import { Button, Field, inputClass, Notice } from "@/components/account/ui";
 import { JOINED, joinClub, type Joined, type ShareChoice } from "@/lib/clubs";
+import { countStep } from "@/lib/count";
 import { plain } from "@/lib/supabase";
 
 import { ShareForm } from "./share-form";
@@ -42,7 +43,11 @@ function Choose({ slug, name, code, asks = false, action, onJoined }: Props) {
     setError(null);
     try {
       const got = await joinClub(slug, code ?? null, share, note);
-      if (got === "joined") return onJoined();
+      if (got === "joined") {
+        countStep("joined");
+        return onJoined();
+      }
+      if (got === "requested") countStep("asked");
       setAnswer(got);
     } catch (e) {
       setError(plain(e));

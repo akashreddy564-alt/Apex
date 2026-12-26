@@ -7,6 +7,7 @@ import { History, type Summary } from "@/components/account/history";
 import { Button, buttonClass, Check, Notice, Tabs } from "@/components/account/ui";
 import { Confirm } from "@/components/club/invite";
 import { myClubs, type MyClub, type Share } from "@/lib/clubs";
+import { countStep } from "@/lib/count";
 import type { Doubt, FileProblem, FoundHike, Problem } from "@/lib/import/hikes";
 import { PLATFORMS, type PlatformId } from "@/lib/import/platforms";
 import { isSure, matchAll, saveAll, type Match, type Saved } from "@/lib/import/send";
@@ -84,6 +85,7 @@ export function ImportFlow() {
     reset();
     const me = run.current;
     batch.current = crypto.randomUUID();
+    countStep("import_started");
     setStep("reading");
     setProgress({ done: 0, total: files.length });
     const found = new Map<string, FoundHike>();
@@ -107,11 +109,15 @@ export function ImportFlow() {
       setRepeats(twice);
       setEdits(new Map(all.map((h) => [h.key, { on: h.doubt === null, trail: null }])));
       if (all.length) void match(all);
-      else setStep("review");
+      else {
+        countStep("import_failed");
+        setStep("review");
+      }
     };
     w.onerror = () => {
       if (run.current !== me) return;
       w.terminate();
+      countStep("import_failed");
       setError("Your browser stopped reading the files. Try fewer at a time.");
       setStep("choose");
     };
@@ -187,9 +193,12 @@ export function ImportFlow() {
       );
       if (run.current !== me) return;
       await shareWith(true);
+      // Hikes that were here already are fine; none that could be saved isn't.
+      countStep([...got.values()].some((s) => s !== "invalid") ? "import_done" : "import_failed");
       setStep("done");
     } catch (e) {
       if (run.current !== me) return;
+      countStep("import_failed");
       setError(plain(e));
       setStep("stopped");
     }

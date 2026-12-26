@@ -39,8 +39,8 @@ Order follows dependencies. Dates are targets.
 | 5 | Club pages: page, create, manage, join | P0 | 2, 4 | Works at 390, 820 and 1440 px; every state designed | Built, checked in a browser |
 | 6 | Import flow, my hikes, settings | P0 | 1, 3, 4 | Progress, partial success, carry on, undo, history | Built, checked in a browser |
 | 7 | Outings (068): leader closes a hike, members confirm by link | P0 | 2, 4 | One hike per person per outing; measured beats confirmed; confirming works in a browser | Built, tested locally. Ranking the trail on the web isn't built |
-| 8 | Funnel counts without personal data | P0 | 5, 6 | Joined, imported, shared: counts only, no location, no names | Not started. Dec 28 |
-| 9 | Privacy page and terms for imports and clubs | P0 | – | Says what clubs see and what's kept | Not started. Dec 28 |
+| 8 | Funnel counts without personal data | P0 | 5, 6 | Joined, imported, came back: counts only, no location, no names | Built (069), tested locally |
+| 9 | Privacy page and terms for imports and clubs | P0 | – | Says what clubs see and what's kept, the daily step counts, and the two notes the browser keeps for them | Not started. Dec 28 |
 | 10 | App update: read imports in pages, drop undone ones, link to clubs | P1 | 1 | Imports show on the phone, and an undone one disappears. No longer blocks launch | Not started |
 | 11 | Go live, then test on production | P0 | 1–9, owner | Scenarios A–J pass on the live site | Dec 30–Jan 2 |
 | 12 | Club search visibility, share cards, weekly recap | P1 | 11 | | After launch |
@@ -60,11 +60,11 @@ Order follows dependencies. Dates are targets.
 
 ## Go live (each step needs the owner's yes)
 
-067 and 068 only add things. **066 also changes three things released phones use on every sync:** the views `hike_logs_api` and `trails_api` (they now leave imports out) and `can_read_trail` (friends can't read imported trails). Their live versions matched the ones 066 was copied from on December 26, 2026. 063 to 065 are already live.
+067, 068 and 069 only add things. **066 also changes three things released phones use on every sync:** the views `hike_logs_api` and `trails_api` (they now leave imports out) and `can_read_trail` (friends can't read imported trails). Their live versions matched the ones 066 was copied from on December 26, 2026. 063 to 065 are already live.
 
 1. Back up. Check again that the live views still match: run `pg_get_viewdef` on both and compare with `supabase/checks/066_put_phone_views_back.sql`.
 2. Run 066. **Straight away, open the app on a phone, pull to refresh, and check hikes, trails and a friend's profile.** Do this on 1.0.4 and 1.0.5. Stop here if anything is missing.
-3. Run 067 and 068, then `supabase/checks/migration_status.sql`.
+3. Run 067, 068 and 069, then `supabase/checks/migration_status.sql`.
 4. Merge to `main`. **That publishes the site.**
 5. Run scenarios A to J on the live site with test accounts.
 
@@ -89,7 +89,8 @@ To go back:
 12. A confirmed club hike counts as a hike and a trail. Distance and climb only come from measured hikes, so nobody gets the leader's miles.
 13. A club hike's link also lets people join, like an invite. Otherwise a newcomer would need two links.
 14. Confirmations live in their own table, not in `hike_logs`, so released phones never see them.
-15. Accounts that use Apple sign-in are deleted in the iPhone app, because Apple requires a step the site can't do.
+15. Steps are counted as daily totals in our own database, with no visitor id and no outside analytics company.
+16. Accounts that use Apple sign-in are deleted in the iPhone app, because Apple requires a step the site can't do.
 
 ## Tests
 
@@ -103,10 +104,11 @@ Run on December 25 and 26, 2026, on this branch with main merged. See **Latest r
 
 | Check | Result |
 |---|---|
-| Migrations 001 to 068 on a fresh database, 066 to 068 twice | Pass |
-| Database tests: base, clubs, imports, outings | Pass |
+| Migrations 001 to 069 on a fresh database, 066 to 069 twice | Pass |
+| Database tests: base, clubs, imports, outings, step counts | Pass |
+| Both reports with 250,000 hikes in one club | About 1 s |
 | Confirming and saving a recording at the same moment, either first | Pass: one measured hike |
-| Logic tests | 987 of 987 |
+| Logic tests | 989 of 989 |
 | App screen tests | 611 of 611 |
 | Typecheck: app and site; lint on new site files; site production build | Pass |
 | Browser at 390, 820, 1280 and 1440 px, against the local server | Pass |
@@ -133,6 +135,8 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 
 ## Known issues
 
+- Step counts are per browser. Opening a link inside a chat app and joining in Safari looks like two people, one of whom never joined.
+- Nothing counts trail rankings, integrations, challenges or recaps on the web, because those aren't there yet. Rankings made in the app are in the report.
 - Trails can't be ranked on the web yet, so someone who confirms a hike can only rank it in the iPhone app.
 - Confirmed hikes don't show in the iPhone app until it's updated (step 10).
 - A leader can't edit a club hike, only delete it and add it again.
@@ -155,4 +159,4 @@ See [INTEGRATIONS.md](INTEGRATIONS.md#what-the-owner-needs-to-get) for each step
 
 ## Next
 
-The funnel counts (step 8), then the privacy page and terms (step 9).
+The privacy page and terms (step 9). It has to mention the step counts before going live.

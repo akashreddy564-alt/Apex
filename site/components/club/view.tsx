@@ -6,6 +6,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Bones, Button, buttonClass, Face, Notice, Tabs } from "@/components/account/ui";
 import TopoBackground from "@/components/kokonutui/topo-background";
 import { clubBoard, clubPage, fromShare, type BoardRow, type ClubPage, type Metric, type Period } from "@/lib/clubs";
+import { countReturn, countStep } from "@/lib/count";
 import { useAccount } from "@/lib/session";
 import { pictureUrl } from "@/lib/supabase";
 import { climb, climbUnit, climbValue, count, distance, distanceValue, plural, shortDate, useUnits, type Units, roughClimb, roughDistance } from "@/lib/units";
@@ -77,6 +78,10 @@ function Loaded({ page, period, setPeriod, stale, error, reload }: { page: ClubP
   useEffect(() => {
     if (role) document.title = `${club.name} on Apex`;
   }, [role, club.name]);
+  useEffect(() => {
+    if (role) countReturn();
+    else countStep("opened");
+  }, [role]);
   const ridge = weeks.length > 1 && weeks.every((w) => w.gain_m !== null) && weeks.some((w) => (w.gain_m ?? 0) > 0);
 
   return (

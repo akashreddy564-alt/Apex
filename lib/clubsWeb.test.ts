@@ -3,6 +3,7 @@ import { test } from 'node:test';
 
 import { displayNameProblem, initials, MIN_AGE, oldEnough, safeNext, suggestUsername, TERMS_VERSION, usernameProblem } from '../site/lib/account.ts';
 import { amount, whoCame } from '../site/lib/outingRules.ts';
+import { comingBack, countOnce, viaOf } from '../site/lib/countRules.ts';
 import { fromShare, slugFrom, toShare } from '../site/lib/clubRules.ts';
 import type { FoundHike } from '../site/lib/import/hikes.ts';
 import { isSure, matchAll, saveAll, steady, type Match, type Saved } from '../site/lib/import/send.ts';
@@ -43,6 +44,28 @@ test('typed distances, and who came', () => {
   assert.equal(whoCame(['Bo', 'Cam', 'Dee', 'Eli'], 4), 'Bo, Cam, Dee and Eli');
   assert.equal(whoCame(['Bo', 'Cam'], 3), 'Bo, Cam and 1 other');
   assert.equal(whoCame(['Bo', 'Cam', 'Dee', 'Eli', 'Fern'], 7), 'Bo, Cam, Dee and 4 others');
+});
+
+test('counting steps: the kind of page only, and once a day', () => {
+  assert.deepEqual(['/join/ABCDEFGH23', '/outing/ABCDEFGH23', '/clubs/a-club', '/clubs/a-club/manage', '/clubs/create', '/clubs', '/sign-in'].map(viaOf), ['invite', 'outing', 'club', 'other', 'other', 'other', 'other']);
+  const one = countOnce(null, '2026-12-26', 'opened', 'invite');
+  assert.equal(one, '{"day":"2026-12-26","seen":["opened/invite"]}');
+  assert.equal(countOnce(one, '2026-12-26', 'opened', 'invite'), null);
+  assert.ok(countOnce(one, '2026-12-26', 'opened', 'club'));
+  assert.equal(countOnce(one, '2026-12-27', 'opened', 'invite'), '{"day":"2026-12-27","seen":["opened/invite"]}');
+  for (const junk of ['', '{', 'null', '[]', '{"day":"2026-12-26","seen":5}']) assert.ok(countOnce(junk, '2026-12-26', 'joined', 'club'), junk);
+});
+
+test('coming back counts once at a week and once at a month', () => {
+  const joined = '{"day":"2027-01-01"}';
+  assert.equal(comingBack(null, '2027-01-08'), null);
+  assert.equal(comingBack('{', '2027-01-08'), null);
+  assert.equal(comingBack(joined, '2027-01-07'), null);
+  const week = comingBack(joined, '2027-01-08');
+  assert.deepEqual(week?.due, ['back_7']);
+  assert.equal(comingBack(week!.keep, '2027-01-20'), null);
+  assert.deepEqual(comingBack(week!.keep, '2027-01-31')?.due, ['back_30']);
+  assert.deepEqual(comingBack(joined, '2027-03-01')?.due, ['back_7', 'back_30']);
 });
 
 test('club addresses', () => {

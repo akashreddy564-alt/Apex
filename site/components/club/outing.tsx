@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Bones, Button, buttonClass, Face, Notice } from "@/components/account/ui";
+import { countStep } from "@/lib/count";
 import { confirmOuting, outing, type Outing } from "@/lib/outings";
 import { useAccount } from "@/lib/session";
 import { plain } from "@/lib/supabase";
@@ -49,6 +50,9 @@ export function ConfirmPage({ code }: { code: string | null }) {
 function Loaded({ hike, code, reload }: { hike: Outing; code: string; reload: () => void }) {
   const units = useUnits();
   const facts = outingFacts(hike, units);
+  useEffect(() => {
+    if (!hike.member) countStep("opened");
+  }, [hike.member]);
   return (
     <>
       <h1 className="break-words font-display font-extrabold text-[clamp(2.3rem,8vw,3.6rem)] leading-[0.97] tracking-[-0.035em]">

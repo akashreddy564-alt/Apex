@@ -123,6 +123,8 @@ from (values
                                            and to_regprocedure('public.club_page(text, text)') is not null),
   (44, '068 club hikes',                  to_regclass('public.club_outings') is not null
                                            and to_regprocedure('public.confirm_outing(uuid, boolean)') is not null
-                                           and to_regprocedure('apex_private.sync_club_confirmed(uuid, uuid)') is not null)
+                                           and to_regprocedure('apex_private.sync_club_confirmed(uuid, uuid)') is not null),
+  (45, '069 website step counts',         to_regclass('public.web_steps') is not null
+                                           and to_regprocedure('public.count_web_step(text, text)') is not null)
 ) as checks (n, step, ok)
 order by n;

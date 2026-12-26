@@ -106,3 +106,27 @@ Rules:
 - A leader's private trail is never shown. The day, distance and climb of the hike they picked are.
 - Nothing is written to `hike_logs`, so phones, feeds, weekly boards and alerts don't change.
 - Visitors to a public club see no single club hikes. Without an account, a link shows the hike and the club's name, never people.
+
+## Counting steps on the website (069)
+
+`web_steps` holds one number per day, step and kind of page (invite, club hike link, club page, other). Nobody can read it from the site.
+
+- **What is sent:** two words, the step and the kind of page. Never an account, a visitor id, a club, a code, a hike or a place. The request leaves out the person's sign-in.
+- **What stays on the device:** which steps were counted today, and the day this browser first joined a club. Both are in the browser's local storage and are never sent.
+- **What a number means:** browsers, at most once a day per step and kind of page. Not people. Clearing the browser counts again.
+- **Where it counts:** hikeapex.com and a local copy with the local server. Previews of the site don't.
+- **Trust:** anyone can call the function, so a determined person could push a number up. Only the owner's report uses them.
+
+Two read-only reports in `supabase/checks`, for the SQL editor:
+
+| File | Answers |
+|---|---|
+| `club_funnel.sql` | Opened, joined, signed up, imported, came back; new accounts, activated and active people, active clubs |
+| `club_growth.sql` | Each club: members, how many came by link, how many were new to Apex, whether it's active |
+
+Percentages divide website counts by website counts, and accounts by accounts, never one by the other. The accounts half shows how things are now: people who left or deleted their account are gone from it.
+
+- **Active club:** at least five people with a hike in it over the last four full weeks, with hikes in at least three of those weeks. Clubs under four weeks old are counted apart.
+- **Activated person:** has a hike counted in a club, or has ranked a trail.
+- **Active person:** hiked, imported, confirmed a club hike, ranked a trail or joined a club in that time. Opening a page isn't enough.
+- **Import finished:** at least one hike was saved or was already here. **Failed:** no hike in the files, none could be saved, or saving stopped on an error. Pressing Stop is neither. One person can have both in a day.
