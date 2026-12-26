@@ -1,0 +1,5 @@
+run	wall_s	cpu_s	modules
+before, empty cache	67.2	305.8	4243
+after, empty cache	57.6	190.0	2468
+before, empty cache	64.0	316.9	4239
+after, empty cache	42.9	157.1	2463

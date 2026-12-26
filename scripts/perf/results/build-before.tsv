@@ -1,0 +1,7 @@
+step	wall_s	cpu_s	peak_mb	result
+types	7.1	11.0	760	ok
+unit	3.0	21.0	108	948 passed
+jest-cold	193.7	317.2	441	3 failed, 582 passed
+jest-warm	54.7	83.6	396	2 failed, 583 passed
+ios-cold	90.0	152.4	888	4858 modules, 10MB
+ios-warm	22.2	19.7	1075	ok

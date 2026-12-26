@@ -1,0 +1,4 @@
+run	wall_s	cpu_s	load_at_start	result
+main without the fixes, empty cache	148.7	293.5	4.89	3 failed, 610 passed, 613 total
+main with fixes	19.8	81.2	16.67	613 passed, 613 total
+main with fixes repeat	13.9	54.7	16.41	613 passed, 613 total

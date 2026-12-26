@@ -1,0 +1,11 @@
+run	wall_s	cpu_s	load_at_start	result
+after, empty cache	152.0	199.7	9.09	585 passed, 585 total
+after, brand new worktree	46.5	107.1	7.10	585 passed, 585 total
+after, repeat	19.3	64.3	9.08	585 passed, 585 total
+before, repeat	49.3	91.8	7.98	585 passed, 585 total
+after, repeat	22.3	66.0	8.34	585 passed, 585 total
+before, brand new worktree	178.6	323.0	4.35	585 passed, 585 total
+before, slow file	46.5	10.6	9.58	60 passed, 60 total
+after, slow file	6.7	6.2	8.75	60 passed, 60 total
+before, slow file	39.9	9.4	7.86	60 passed, 60 total
+after, slow file	6.8	6.1	4.97	60 passed, 60 total

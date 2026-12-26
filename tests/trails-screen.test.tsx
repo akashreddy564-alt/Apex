@@ -98,7 +98,8 @@ const userTrail = (id: string, name: string): Trail => ({
 jest.setTimeout(30_000);
 
 let tree: ReactTestRenderer;
-const pause = (ms: number) => act(async () => void (await new Promise((done) => setTimeout(done, ms))));
+/** Time is held (see `beforeEach`), so this passes at once; answers still arrive between one timer and the next. */
+const pause = (ms: number) => act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 /** Updates show when each `act` ends, so what they start needs another one or two. */
 const wait = async (ms: number) => {
   await pause(ms);
@@ -138,20 +139,10 @@ const comeBack = async (listen: jest.SpyInstance) => {
   await act(async () => listen.mock.calls.filter(([name]) => name === 'change').forEach(([, run]) => run('active')));
   await wait(20);
 };
-/** Held time, for waits too long to sit through. */
-const withClock = async (run: (pass: (ms: number) => Promise<void>) => Promise<void>) => {
-  jest.useFakeTimers();
-  try {
-    await run(async (ms) => {
-      for (const step of [ms, 5, 5]) await act(async () => void (await jest.advanceTimersByTimeAsync(step)));
-    });
-  } finally {
-    jest.useRealTimers();
-  }
-};
 const lastRun = () => mockRun.mock.calls.at(-1)!;
 
 beforeEach(() => {
+  jest.useFakeTimers();
   jest.clearAllMocks();
   queryClient.clear();
   mockPosition.mockReset().mockResolvedValue(null);
@@ -169,6 +160,9 @@ afterEach(() => {
   // An offline search starts a connection check; stop it.
   onlineManager.setOnline(true);
   jest.restoreAllMocks();
+  // Nothing left waiting runs in the next test.
+  jest.clearAllTimers();
+  jest.useRealTimers();
 });
 
 describe('nothing typed', () => {
@@ -269,14 +263,12 @@ describe('nothing typed', () => {
     mockAnswer = GRANTED;
     mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
     mockNear.mockResolvedValue([hit('k1')]);
-    await withClock(async (pass) => {
-      await act(async () => void button('Near me').props.onPress({}));
-      await pass(10_100);
-      expect(all()).toContain('Couldn’t find your location. Try again.');
-      await act(async () => arrive(HERE));
-      await pass(20);
-      expect(headers()).toContain('Well-known near you');
-    });
+    await act(async () => void button('Near me').props.onPress({}));
+    await wait(10_100);
+    expect(all()).toContain('Couldn’t find your location. Try again.');
+    await act(async () => arrive(HERE));
+    await wait(20);
+    expect(headers()).toContain('Well-known near you');
   });
 
   it('a slow lookup near the hiker gives way to the 23 trails', async () => {
@@ -502,13 +494,11 @@ describe('rows', () => {
     mockEnsure.mockImplementation(() => new Promise(() => {}));
     await open();
     await search('Denver');
-    await withClock(async (pass) => {
-      await act(async () => void button('Trail m1, Morrison, CO, 14 mi away').props.onPress({}));
-      await pass(9_000);
-      expect(all()).not.toContain('Couldn’t open this trail.');
-      await pass(1_100);
-      expect(all()).toContain('Couldn’t open this trail. Try again.');
-    });
+    await act(async () => void button('Trail m1, Morrison, CO, 14 mi away').props.onPress({}));
+    await wait(9_000);
+    expect(all()).not.toContain('Couldn’t open this trail.');
+    await wait(1_100);
+    expect(all()).toContain('Couldn’t open this trail. Try again.');
   });
 });
 
@@ -851,18 +841,12 @@ describe('links', () => {
   it('?focus=1 focuses the field once the screen has arrived', async () => {
     const focus = jest.spyOn(TextInput.prototype as unknown as { focus: () => void }, 'focus').mockImplementation(() => {});
     mockParams = { focus: ['1'] };
-    // Held, so a busy computer can't reach the fallback first.
-    jest.useFakeTimers();
-    try {
-      await act(async () => void (tree = create(<TrailsScreen />)));
-      expect(focus).not.toHaveBeenCalled();
-      act(() => mockListeners.transitionEnd({ data: { closing: false } }));
-      expect(focus).toHaveBeenCalledTimes(1);
-      await act(async () => void jest.advanceTimersByTime(700));
-      expect(focus).toHaveBeenCalledTimes(1);
-    } finally {
-      jest.useRealTimers();
-    }
+    await act(async () => void (tree = create(<TrailsScreen />)));
+    expect(focus).not.toHaveBeenCalled();
+    act(() => mockListeners.transitionEnd({ data: { closing: false } }));
+    expect(focus).toHaveBeenCalledTimes(1);
+    await act(async () => void jest.advanceTimersByTime(700));
+    expect(focus).toHaveBeenCalledTimes(1);
   });
 });
 

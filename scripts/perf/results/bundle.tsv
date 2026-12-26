@@ -1,0 +1,9 @@
+run	wall_s	cpu_s	load_at_start	result
+before, empty cache	37.7	111.8	8.58	4858 modules (10MB)
+after, empty cache	24.1	62.5	10.45	3083 modules (8.3MB)
+before, empty cache	36.5	107.9	9.15	4858 modules (10MB)
+after, empty cache	32.7	71.3	9.17	3083 modules (8.3MB)
+before, 3 workers, empty cache	34.6	81.7	17.77	4858 modules (10MB)
+before, repeat	17.9	19.4	13.77	4858 modules (10MB)
+after, repeat	12.4	14.1	10.93	3083 modules (8.3MB)
+after, brand new worktree	24.3	64.0	9.79	3083 modules (8.3MB)

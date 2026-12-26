@@ -89,6 +89,11 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "id": "apex",
+    "maxWorkers": "50%",
+    "transform": {
+      "\\.[jt]sx?$": "<rootDir>/scripts/shared-cache-transformer.js"
+    },
     "testPathIgnorePatterns": [
       "/node_modules/",
       "<rootDir>/lib/",
