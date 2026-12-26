@@ -198,7 +198,18 @@ select t.me(5); select public.set_club_share(t.club(), '{"hikes": true, "since":
 select t.me(6); select public.set_club_share(t.club(), '{"hikes": true, "since": "all"}');
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 4, 'two nameless are left out');
 select t.me(7); select public.set_club_share(t.club(), '{"hikes": true, "since": "all"}');
+select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 3, 'three, but one is you: two others is too few');
+select t.me(2);
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 6, 'three are counted');
+select t.as_user(null);
+select t.refused($$select public.club_page('test-club', 'decade')$$, 'no such period');
+-- Named 4 and nameless 3, 5, 6 and 7 long ago, the nameless in months of their own: only 4 would show.
+reset role;
+create temp table ages as select t.record(4, interval '400 days') as id union all select t.record(n, make_interval(days => 400 + n * 40)) from generate_series(5, 7) n union all select t.record(3, interval '900 days');
+select t.as_user(null);
+select t.eq(public.club_page('test-club', 'all') -> 'totals', 'null'::jsonb, 'nameless people left out do not hide one who is not');
+reset role;
+delete from public.hike_logs where id in (select id from ages);
 
 -- One nameless hiker alone in an older month: no total may differ by them.
 reset role;
@@ -238,6 +249,10 @@ set client_min_messages = error;
 select t.me(4);
 insert into public.hike_logs (user_id, trail_id, duration_seconds, recorded_path) values (auth.uid(), 'aaaaaaaa-0000-4000-8000-000000000001', 100, 'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)');
 select t.eq((select count(*)::int from public.hike_logs), 2, 'hike saved anyway');
+reset role;
+select t.ok(exists (select 1 from public.club_hikes where user_id = t.id(4)), 'an old hike is in the club');
+update public.hike_logs set hidden = true where user_id = t.id(4);
+select t.eq((select count(*)::int from public.club_hikes where user_id = t.id(4)), 0, 'and out of it when its change cannot be followed');
 
 -- Every club function, and who may call it.
 reset role;

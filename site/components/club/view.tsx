@@ -186,7 +186,8 @@ function Band({ page, period, setPeriod, stale }: { page: ClubPage; period: Peri
                 </div>
               ))}
             </dl>
-            {visitor && <p className="mt-6 text-[15px] text-paper/85">Rounded for visitors. Members see exact totals.</p>}
+            {visitor && <p className="mt-6 text-[15px] text-paper/85">Rounded for visitors.</p>}
+            {!visitor && period === "week" && <p className="mt-6 text-[15px] text-paper/85">Weeks count people who share with their name.</p>}
             <Compare pace={page.pace} total={t.gain_m} period={period} units={units} />
           </>
         ) : (

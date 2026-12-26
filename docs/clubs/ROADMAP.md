@@ -60,11 +60,18 @@ Order follows dependencies. Dates are targets.
 
 ## Go live (each step needs the owner's yes)
 
-1. Back up. Run 066, then 067, then `supabase/checks/migration_status.sql`. Both only add things. 063 to 065 are already live.
-2. Merge to `main`. **That publishes the site.**
-3. Run scenarios A–J on the live site with test accounts.
+067 only adds things. **066 also changes three things released phones use on every sync:** the views `hike_logs_api` and `trails_api` (they now leave imports out) and `can_read_trail` (friends can't read imported trails). Their live versions matched the ones 066 was copied from on December 26, 2026. 063 to 065 are already live.
 
-To go back: revert the site. The new tables can stay; nothing else reads them.
+1. Back up. Check again that the live views still match: run `pg_get_viewdef` on both and compare with `supabase/checks/066_put_phone_views_back.sql`.
+2. Run 066. **Straight away, open the app on a phone, pull to refresh, and check hikes, trails and a friend's profile.** Do this on 1.0.4 and 1.0.5. Stop here if anything is missing.
+3. Run 067, then `supabase/checks/migration_status.sql`.
+4. Merge to `main`. **That publishes the site.**
+5. Run scenarios A to J on the live site with test accounts.
+
+To go back:
+
+- **Phones stop syncing after 066:** run `supabase/checks/066_put_phone_views_back.sql`. Tested locally: it restores both views exactly. Phones then read imports too, so take the import page down first if anyone has imported.
+- **The site is wrong:** revert the merge. Leave the new tables: the phone views read `hike_sources`, so it can't be dropped while they do.
 
 ## Decisions made
 
@@ -101,7 +108,8 @@ Run on December 25 and 26, 2026, on this branch with main merged. See **Latest r
 | Typecheck: app and site; lint on new site files; site production build | Pass |
 | Browser at 390, 820, 1280 and 1440 px, against the local server | Pass |
 | Independent security review | 15 findings, all fixed or listed under known issues |
-| Automatic review of the commits | 4 findings: 3 fixed; the next-day delay is kept on purpose (see ARCHITECTURE.md) |
+| Automatic review of the commits | 9 findings: 7 fixed, 2 accepted (the next-day delay, and watching totals day by day) |
+| GitHub's checks on a clean copy, without the site's packages | Typecheck and clubs tests pass. The repo has no lint step |
 
 Not run: anything on the live database, a real phone, a screen reader, or two people leaving at the same moment (fixed by reading the code, not reproduced).
 
@@ -109,13 +117,13 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 
 | | Scenario | State |
 |---|---|---|
-| A | Hiker with 529 hikes | Pass locally: imported, cut off at 150, carried on, exactly 529 |
+| A | Hiker with 529 hikes | Pass locally on the current code: 529 in, club choice saved after a failed try, same file again adds 0 |
 | B | Club president | Create, invite, QR code, approve, cover photo: pass locally. Outings not built |
 | C | Garmin user | GPX and TCX files: pass. FIT not built |
 | D | Android user | Pass at phone size in a desktop browser. Not tried on a real Android phone |
 | E | Casual hiker confirms an outing | Not built (068) |
 | F | Privacy-conscious user | Pass in database tests: nameless and nothing-shared members never appear |
-| G | Existing Apex user | Migrations only add. App tests pass. Not tried on a phone |
+| G | Existing Apex user | App tests pass. 066 changes two views phones read, so a phone check right after it is part of going live. Not tried yet |
 | H | New, empty club | Pass locally |
 | I | Same hike twice | Pass in database tests |
 | J | Returning member | Pass locally: signs in and lands back on the same page |
@@ -123,6 +131,7 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 ## Known issues
 
 - Imported hikes don't show in the iPhone app yet (step 10).
+- A member who writes down the totals every day can see how much a nameless hike added, but not whose of at least three it was.
 - A new nameless member who shares their whole past can move the club's totals on that day. Someone who knows they just joined could tell.
 - Sunday's hikes show on Monday, when "This week" has already started over. Consider "last 7 days" instead.
 - Pictures of a club that disappears with a deleted account can be left in storage. `supabase/checks/unused_club_images.sql` lists them.

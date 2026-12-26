@@ -242,6 +242,8 @@ begin
   return null;
 exception when others then
   raise warning 'club sync failed for hike %: %', log, sqlerrm;
+  -- Out of the clubs, then, rather than there under an old choice.
+  delete from public.club_hikes h where h.log_id = log;
   return null;
 end;
 $$;
@@ -684,7 +686,7 @@ as $$ select case when period in ('week', 'month', 'year') then public.period_st
 
 -- What a club may add up in one stretch of time. People who share without
 -- their name count a calendar month at a time, and only in months when three
--- of them were out: with fewer, the total minus the board would be exactly
+-- of them besides you were out: with fewer, the total minus the board would be exactly
 -- what one of them did. Whole months, so that no two totals differ by less
 -- than such a month either. Weeks leave them out (p_quiet false).
 create or replace function apex_private.club_counted(p_club uuid, p_from timestamptz, p_to timestamptz, p_quiet boolean)
@@ -700,7 +702,7 @@ as $$
     from x join public.club_shares s on s.club_id = p_club and s.user_id = x.user_id and s.hikes
     join public.clubs c on c.id = p_club
     where s.named or p_quiet
-  ), quiet as (select h.month from h where not h.named group by h.month having count(distinct h.user_id) >= 3)
+  ), quiet as (select h.month from h where not h.named group by h.month having count(distinct h.user_id) filter (where h.user_id is distinct from auth.uid()) >= 3)
   select h.user_id, case when h.named then h.trail_id end, h.hiked_at, h.km, h.gain_m
   from h where h.named or h.month in (select q.month from quiet q)
 $$;
@@ -746,6 +748,7 @@ declare
   step interval;
   result jsonb;
 begin
+  if p_period is null or p_period not in ('week', 'month', 'year', 'all') then raise exception 'No such period'; end if;
   select * into c from public.clubs x where x.slug = lower(p_slug);
   if not found then return null; end if;
   mine := apex_private.club_role(c.id);
@@ -781,10 +784,13 @@ begin
     'club', (result -> 'club') || jsonb_build_object('description', c.description, 'website', c.website, 'created_at', c.created_at,
       'members', (select count(*) from public.club_members m where m.club_id = c.id)),
     'totals', case
-      when mine is null and (
+      when mine is null and ((
         -- Everyone in it, counted or not, so this can only err on the quiet side.
         select count(distinct h.user_id) from public.club_hikes h join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.hikes
-        where h.club_id = c.id and h.hiked_at >= from_at and h.hiked_at < shorter and h.shows_at <= now()) between 1 and 4 then null
+        where h.club_id = c.id and h.hiked_at >= from_at and h.hiked_at < shorter and h.shows_at <= now()) between 1 and 4
+        -- And those the totals really count: nameless people left out can't hide one who isn't.
+        or (select count(distinct h.user_id) from apex_private.club_counted(c.id, from_at, shorter, true) h) between 1 and 4
+        or (select count(distinct h.user_id) from apex_private.club_counted(c.id, from_at, shorter, false) h) between 1 and 4) then null
       else apex_private.club_totals(c.id, from_at, 'infinity', mine is null, p_period <> 'week') end,
     -- Part of a month can't include nameless people, so the comparison is
     -- between people on the board, then and now.
