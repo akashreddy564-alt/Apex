@@ -115,6 +115,7 @@ select t.eq((public.club_page('test-club', 'all') #>> '{totals,hikes}')::int, 2,
 select t.eq((select count(*)::int from jsonb_array_elements(public.club_page('test-club', 'all') -> 'recent')), 1, 'latest hikes');
 update public.hike_logs set hidden = true where id = (select recorded from h);
 select t.eq((select count(*)::int from jsonb_array_elements(public.club_page('test-club', 'all') -> 'recent')), 0, 'a hike kept off the feed is off this list');
+select t.ok(jsonb_array_length(public.club_page('test-club', 'all') -> 'trails') = 0 and (public.club_page('test-club', 'all') #>> '{totals,hikes}')::int = 2, 'its trail is not told, but it counts');
 update public.hike_logs set hidden = false where id = (select recorded from h);
 select t.eq((select string_agg(b.username, ',') from public.club_board(t.club(), 'all') b), 'hiker2', 'nameless is off the board');
 select t.ok(public.club_page('test-club', 'all')::text not like '%hiker3%', 'nameless is unnamed');
@@ -171,7 +172,7 @@ select t.me(8); select public.join_club('test-club', null, '{}');
 select t.as_user(null);
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 6, 'six people is enough');
 select t.eq(public.club_page('test-club', 'all') #>> '{totals,gain_m}', '1300', 'rounded');
-select t.ok(not (public.club_page('test-club', 'month') ? 'sharing') and public.club_page('test-club', 'month') -> 'before' = 'null'::jsonb, 'nothing finer');
+select t.ok(not (public.club_page('test-club', 'month') ? 'sharing') and public.club_page('test-club', 'month') -> 'pace' = 'null'::jsonb, 'nothing finer');
 reset role;
 create temp table old as select t.record(4, interval '400 days') as id;
 select t.as_user(null);
@@ -198,6 +199,14 @@ select t.me(6); select public.set_club_share(t.club(), '{"hikes": true, "since":
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 4, 'two nameless are left out');
 select t.me(7); select public.set_club_share(t.club(), '{"hikes": true, "since": "all"}');
 select t.eq((public.club_page('test-club', 'all') #>> '{totals,people}')::int, 6, 'three are counted');
+
+-- One nameless hiker alone in an older month: no total may differ by them.
+reset role;
+select t.eq((select count(distinct c.user_id)::int from apex_private.club_counted(t.club(), '-infinity', 'infinity', false) c), 3, 'but never in a week');
+create temp table lone as select t.record(5, interval '70 days') as id;
+select t.eq((select count(*)::int from apex_private.club_counted(t.club(), '-infinity', now() - interval '60 days', true)), 0, 'a month with one nameless hiker leaves them out');
+select t.ok(exists (select 1 from public.club_hikes where log_id = (select id from lone)), 'though the hike is there');
+delete from public.hike_logs where id = (select id from lone);
 
 -- Blocking an admin is no way to stay.
 select t.me(7); select public.block_user(t.id(2));

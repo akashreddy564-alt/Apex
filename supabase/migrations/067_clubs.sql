@@ -193,7 +193,9 @@ begin
   delete from public.club_hikes h where h.club_id = c and h.user_id = person and (only_log is null or h.log_id = only_log);
   insert into public.club_hikes (club_id, log_id, user_id, trail_id, hiked_at, shows_at, km, gain_m)
   select c, l.id, person,
-    case when t.source = 'catalog' then t.id end,
+    -- Kept off the feed in the app means the club isn't told the trail either.
+    -- Imports are always off the feed, so they go by the import choice alone.
+    case when t.source = 'catalog' and (src.log_id is not null or not l.hidden) then t.id end,
     l.created_at,
     -- Always at midnight where the club is. Showing a hike the moment it
     -- ended, or exactly a day later, would tell the club what time that was.
@@ -245,7 +247,7 @@ end;
 $$;
 drop trigger if exists hike_logs_clubs on public.hike_logs;
 create trigger hike_logs_clubs
-  after insert or update of trail_id, recorded_path, elevation_gain_m, created_at, date_unknown on public.hike_logs
+  after insert or update of trail_id, recorded_path, elevation_gain_m, created_at, date_unknown, hidden on public.hike_logs
   for each row execute function apex_private.hike_to_clubs();
 drop trigger if exists hike_sources_clubs on public.hike_sources;
 create trigger hike_sources_clubs
@@ -681,9 +683,11 @@ language sql stable set search_path = ''
 as $$ select case when period in ('week', 'month', 'year') then public.period_start(tz, period) else '-infinity'::timestamptz end $$;
 
 -- What a club may add up in one stretch of time. People who share without
--- their name count once three of them did something in it: with fewer, the
--- total minus the board would be exactly what one of them did.
-create or replace function apex_private.club_counted(p_club uuid, p_from timestamptz, p_to timestamptz)
+-- their name count a calendar month at a time, and only in months when three
+-- of them were out: with fewer, the total minus the board would be exactly
+-- what one of them did. Whole months, so that no two totals differ by less
+-- than such a month either. Weeks leave them out (p_quiet false).
+create or replace function apex_private.club_counted(p_club uuid, p_from timestamptz, p_to timestamptz, p_quiet boolean)
 returns table (user_id uuid, trail_id uuid, hiked_at timestamptz, km numeric, gain_m integer)
 language sql stable security definer set search_path = ''
 as $$
@@ -692,9 +696,13 @@ as $$
     select y.user_id, y.trail_id, y.hiked_at, y.km, y.gain_m from public.club_hikes y
     where y.club_id = p_club and y.hiked_at >= p_from and y.hiked_at < p_to and y.shows_at <= now()
   ), h as (
-    select x.*, s.named from x join public.club_shares s on s.club_id = p_club and s.user_id = x.user_id and s.hikes
-  ), quiet as (select count(distinct h.user_id) >= 3 as enough from h where not h.named)
-  select h.user_id, h.trail_id, h.hiked_at, h.km, h.gain_m from h cross join quiet where h.named or quiet.enough
+    select x.*, s.named, case when not s.named then date_trunc('month', x.hiked_at at time zone c.time_zone) end as month
+    from x join public.club_shares s on s.club_id = p_club and s.user_id = x.user_id and s.hikes
+    join public.clubs c on c.id = p_club
+    where s.named or p_quiet
+  ), quiet as (select h.month from h where not h.named group by h.month having count(distinct h.user_id) >= 3)
+  select h.user_id, case when h.named then h.trail_id end, h.hiked_at, h.km, h.gain_m
+  from h where h.named or h.month in (select q.month from quiet q)
 $$;
 
 -- Two figures: 25,164 is 25,000. Visitors could otherwise subtract one
@@ -706,7 +714,7 @@ as $$ select case when abs(n) < 10 then round(n) else round(n, 1 - floor(log(abs
 
 -- Totals for one stretch of time. A visitor gets them rounded, and null when
 -- fewer than five people make them up.
-create or replace function apex_private.club_totals(c uuid, since timestamptz, until timestamptz, visitor boolean)
+create or replace function apex_private.club_totals(c uuid, since timestamptz, until timestamptz, visitor boolean, quiet boolean)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
@@ -716,7 +724,7 @@ as $$
     when count(distinct h.user_id) >= 5 then jsonb_build_object('hikes', apex_private.about(count(*)), 'km', apex_private.about(sum(h.km)), 'gain_m', apex_private.about(sum(h.gain_m)),
       'people', count(distinct h.user_id), 'trails', count(distinct h.trail_id))
   end
-  from apex_private.club_counted(c, since, until) h
+  from apex_private.club_counted(c, since, until, quiet) h
 $$;
 
 create or replace function public.club_page(p_slug text, p_period text default 'month')
@@ -766,21 +774,28 @@ begin
     before_end := least(((before at time zone c.time_zone) + (date_trunc('day', now() at time zone c.time_zone) - (from_at at time zone c.time_zone))) at time zone c.time_zone, from_at);
   end if;
   -- For a visitor: the next shorter stretch, which this one could be compared with.
-  shorter := case p_period when 'all' then apex_private.club_since(c.time_zone, 'year') when 'year' then apex_private.club_since(c.time_zone, 'month') end;
+  shorter := case p_period when 'all' then apex_private.club_since(c.time_zone, 'year') when 'year' then apex_private.club_since(c.time_zone, 'month') when 'month' then apex_private.club_since(c.time_zone, 'week') end;
 
   return result || jsonb_build_object(
     'locked', false,
     'club', (result -> 'club') || jsonb_build_object('description', c.description, 'website', c.website, 'created_at', c.created_at,
       'members', (select count(*) from public.club_members m where m.club_id = c.id)),
     'totals', case
-      when mine is null and (select count(distinct h.user_id) from apex_private.club_counted(c.id, from_at, shorter) h) between 1 and 4 then null
-      else apex_private.club_totals(c.id, from_at, 'infinity', mine is null) end,
-    'before', case when step is not null and mine is not null then apex_private.club_totals(c.id, before, before_end, false) end,
+      when mine is null and (
+        -- Everyone in it, counted or not, so this can only err on the quiet side.
+        select count(distinct h.user_id) from public.club_hikes h join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.hikes
+        where h.club_id = c.id and h.hiked_at >= from_at and h.hiked_at < shorter and h.shows_at <= now()) between 1 and 4 then null
+      else apex_private.club_totals(c.id, from_at, 'infinity', mine is null, p_period <> 'week') end,
+    -- Part of a month can't include nameless people, so the comparison is
+    -- between people on the board, then and now.
+    'pace', case when step is not null and mine is not null then jsonb_build_object(
+      'now', (select coalesce(sum(h.gain_m), 0) from apex_private.club_counted(c.id, from_at, 'infinity', false) h),
+      'before', (select coalesce(sum(h.gain_m), 0) from apex_private.club_counted(c.id, before, before_end, false) h)) end,
     'weeks', (
       select jsonb_agg(jsonb_build_object('start', w.start, 'km', w.t -> 'km', 'gain_m', w.t -> 'gain_m', 'hikes', w.t -> 'hikes') order by w.start)
       from (
         select g.start::date as start,
-          apex_private.club_totals(c.id, g.start at time zone c.time_zone, (g.start + interval '1 week') at time zone c.time_zone, mine is null) as t
+          apex_private.club_totals(c.id, g.start at time zone c.time_zone, (g.start + interval '1 week') at time zone c.time_zone, mine is null, false) as t
         from generate_series(date_trunc('week', now() at time zone c.time_zone) - interval '11 weeks', date_trunc('week', now() at time zone c.time_zone), interval '1 week') g(start)
       ) w
     ),
@@ -803,7 +818,7 @@ begin
       -- False until the club's first hike shows, so a new club gets a start, not zeros.
       'started', exists (select 1 from public.club_hikes h join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.named
           where h.club_id = c.id and h.shows_at <= now())
-        or exists (select 1 from apex_private.club_counted(c.id, '-infinity', 'infinity')),
+        or exists (select 1 from apex_private.club_counted(c.id, '-infinity', 'infinity', true)),
       'share', (select to_jsonb(s) - 'club_id' - 'user_id' - 'updated_at' from public.club_shares s where s.club_id = c.id and s.user_id = auth.uid()),
       'mine', (
         select jsonb_build_object('hikes', count(*), 'km', coalesce(sum(h.km), 0), 'gain_m', coalesce(sum(h.gain_m), 0),
@@ -823,10 +838,7 @@ begin
           join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.named and s.trails
           join public.profiles p on p.id = h.user_id
           join public.trails t on t.id = h.trail_id
-          join public.hike_logs l on l.id = h.log_id
-          -- Kept off the feed in the app means kept off this list. Imports are
-          -- always off the feed, so they go by the import choice alone.
-          where h.club_id = c.id and h.shows_at <= now() and (not l.hidden or exists (select 1 from public.hike_sources x where x.log_id = l.id)) and not apex_private.blocked_between(auth.uid(), h.user_id)
+          where h.club_id = c.id and h.shows_at <= now() and not apex_private.blocked_between(auth.uid(), h.user_id)
           order by h.hiked_at desc limit 12
         ) r
       )) end;

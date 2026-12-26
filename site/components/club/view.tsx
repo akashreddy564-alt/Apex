@@ -5,7 +5,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { Bones, Button, buttonClass, Face, Notice, Tabs } from "@/components/account/ui";
 import TopoBackground from "@/components/kokonutui/topo-background";
-import { clubBoard, clubPage, fromShare, type BoardRow, type ClubPage, type Metric, type Period, type Totals } from "@/lib/clubs";
+import { clubBoard, clubPage, fromShare, type BoardRow, type ClubPage, type Metric, type Period } from "@/lib/clubs";
 import { useAccount } from "@/lib/session";
 import { pictureUrl } from "@/lib/supabase";
 import { climb, climbUnit, climbValue, count, distance, distanceValue, plural, shortDate, useUnits, type Units, roughClimb, roughDistance } from "@/lib/units";
@@ -187,7 +187,7 @@ function Band({ page, period, setPeriod, stale }: { page: ClubPage; period: Peri
               ))}
             </dl>
             {visitor && <p className="mt-6 text-[15px] text-paper/85">Rounded for visitors. Members see exact totals.</p>}
-            <Compare before={page.before} now={t} period={period} units={units} />
+            <Compare pace={page.pace} total={t.gain_m} period={period} units={units} />
           </>
         ) : (
           <p className="mt-6 max-w-[52ch] text-[1.05rem] text-paper/85 leading-relaxed">Totals show here once at least five people share hikes for this stretch of time, so no one person stands out.</p>
@@ -197,13 +197,13 @@ function Band({ page, period, setPeriod, stale }: { page: ClubPage; period: Peri
   );
 }
 
-function Compare({ now, before, period, units }: { now: Totals; before?: Totals | null; period: Period; units: Units }) {
-  if (!before || before.gain_m <= 0 || period === "all") return null;
-  const gap = now.gain_m - before.gain_m;
+function Compare({ pace, total, period, units }: { pace: ClubPage["pace"]; total: number; period: Period; units: Units }) {
+  if (!pace || pace.before <= 0 || period === "all") return null;
+  const gap = pace.now - pace.before;
   const ago = PERIODS.find((p) => p.id === period)!.ago;
   return (
     <p className="mt-6 text-[15px] text-paper/85">
-      {gap === 0 ? "Exactly as much climbing as" : `${climb(Math.abs(gap), units)} ${gap > 0 ? "more" : "less"} climbing than`} {ago}.
+      {gap === 0 ? "Exactly as much climbing as" : `${climb(Math.abs(gap), units)} ${gap > 0 ? "more" : "less"} climbing than`} {ago}{pace.now !== total && ", by people on the board"}.
     </p>
   );
 }

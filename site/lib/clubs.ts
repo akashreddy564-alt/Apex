@@ -54,7 +54,8 @@ export interface ClubPage {
   locked: boolean;
   /** Null for visitors while fewer than five people make it up. */
   totals?: Totals | null;
-  before?: Totals | null;
+  /** Climb by people on the board, this far in and this far into the stretch before. */
+  pace?: { now: number; before: number } | null;
   /** Members only: whether any hike has shown here yet. */
   started?: boolean;
   weeks?: Week[];

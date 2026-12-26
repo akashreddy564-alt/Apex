@@ -56,11 +56,11 @@ Order follows dependencies. Dates are targets.
 | Someone who signed up with Apple's hidden email makes a second account on the web | Set up Apple web sign-in before launch, or tell them so on the sign-in form |
 | Clubs start with nobody sharing | Sharing is asked while joining, and a new club opens on three clear steps |
 | Big clubs load slowly | Measured with 250,000 hikes: a month's page takes 0.07 s, all time 1 to 3 s. Save the all-time totals once a club passes about 50,000 hikes |
-| People in a tiny club guess who a nameless member is | Nameless hikes only count once three people share that way; visitors get rounded totals from five or more people. Said plainly before they choose |
+| People in a tiny club guess who a nameless member is | Nameless hikes only count in months when three such people were out; visitors get rounded totals from five or more people. Said plainly before they choose |
 
 ## Go live (each step needs the owner's yes)
 
-1. Back up. Run 066, then 067, then `supabase/checks/migration_status.sql`. Both only add things. **If 063 goes live, run 065 again straight after it.**
+1. Back up. Run 066, then 067, then `supabase/checks/migration_status.sql`. Both only add things. 063 to 065 are already live.
 2. Merge to `main`. **That publishes the site.**
 3. Run scenarios A–J on the live site with test accounts.
 
@@ -76,7 +76,7 @@ To go back: revert the site. The new tables can stay; nothing else reads them.
 6. Files are read on the person's own device. The original file is never uploaded.
 7. Sharing has three choices, and none is picked for you: with my name, without my name, nothing for now.
 8. A club's web address can't change. Private clubs and invite pages stay out of search engines.
-9. Without-a-name hikes join the totals only when three or more people share that way, because the total minus the board would otherwise be one person.
+9. Without-a-name hikes join the totals a month at a time, in months when three or more such people were out, because the total minus the board would otherwise be one person.
 10. Visitors see rounded totals, and no all-time total when it would give away one person's older hikes.
 11. A hike hidden from the feed in the app stays off a club's latest hikes, but still counts.
 12. Outings will count hikes and trails. Distance and climb boards only use measured hikes.
@@ -84,7 +84,7 @@ To go back: revert the site. The new tables can stay; nothing else reads them.
 
 ## Tests
 
-Run on December 25, 2026, on this branch with main merged. See **Latest results** below.
+Run on December 25 and 26, 2026, on this branch with main merged. See **Latest results** below.
 
 - Database: `supabase/tests/run.sh` replays every migration on a throwaway database, runs the new ones twice, then runs the tests.
 - File reading: `lib/clubsImport.test.ts`, inside `npm test`.
@@ -101,6 +101,7 @@ Run on December 25, 2026, on this branch with main merged. See **Latest results*
 | Typecheck: app and site; lint on new site files; site production build | Pass |
 | Browser at 390, 820, 1280 and 1440 px, against the local server | Pass |
 | Independent security review | 15 findings, all fixed or listed under known issues |
+| Automatic review of the commits | 4 findings: 3 fixed; the next-day delay is kept on purpose (see ARCHITECTURE.md) |
 
 Not run: anything on the live database, a real phone, a screen reader, or two people leaving at the same moment (fixed by reading the code, not reproduced).
 
@@ -122,7 +123,8 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 ## Known issues
 
 - Imported hikes don't show in the iPhone app yet (step 10).
-- A new nameless member who shares their whole past moves the club's totals by that much on that day. Someone who knows they just joined could tell.
+- A new nameless member who shares their whole past can move the club's totals on that day. Someone who knows they just joined could tell.
+- Sunday's hikes show on Monday, when "This week" has already started over. Consider "last 7 days" instead.
 - Pictures of a club that disappears with a deleted account can be left in storage. `supabase/checks/unused_club_images.sql` lists them.
 - Garmin's in-browser export steps come from general knowledge; Garmin's own help page wasn't found.
 - Google sign-in on the web hasn't been tried: it needs the redirect address below.
