@@ -275,6 +275,21 @@ select set_config('request.jwt.claim.sub', '', false);
 select t.eq((select string_agg(p, ',' order by p) from unnest(array['week', 'month', 'year', 'all']) p
     where apex_private.club_since('UTC', p) < greatest(apex_private.club_since('UTC', 'week'), apex_private.club_since('UTC', 'month')) and t.sums(p) <> 'null'::jsonb), null,
   'every longer total stays empty, not only the next one');
+-- The weekly chart: shown when no piece of time is about one to four people.
+create function t.weeks() returns jsonb language sql security definer as $$ select public.club_page('sums-club', 'all') -> 'weeks' $$;
+delete from public.club_hikes where club_id = 'dddddddd-0000-4000-8000-000000000001';
+select t.out(now(), n) from unnest(array[1, 3, 4, 5, 6, 8]) n;
+select t.eq(jsonb_array_length(t.weeks()), 12, 'six people out this week, the chart shows');
+select t.eq(t.weeks() -> 0 -> 'gain_m', '0'::jsonb, 'a week with nobody out is a zero');
+select t.out(now() - interval '200 weeks', 1);
+select t.eq(t.weeks(), 'null'::jsonb, 'one person long ago could be worked out from it, so no chart');
+delete from public.club_hikes where club_id = 'dddddddd-0000-4000-8000-000000000001' and hiked_at < now() - interval '1 week';
+select t.out(date_trunc('week', now()) - interval '4 weeks' + interval '1 hour', 3);
+select t.eq(t.weeks(), 'null'::jsonb, 'nor with one person in a week between');
+-- Nameless people are never in a visitor's figures, however many there are.
+delete from public.club_hikes where club_id = 'dddddddd-0000-4000-8000-000000000001' and hiked_at < now() - interval '1 week';
+update public.club_shares set named = false where club_id = 'dddddddd-0000-4000-8000-000000000001' and user_id in (t.id(1), t.id(3), t.id(4));
+select t.eq(t.sums('all'), 'null'::jsonb, 'three named and three nameless are too few for a visitor');
 set session_replication_role = default;
 
 -- Every club function, and who may call it.

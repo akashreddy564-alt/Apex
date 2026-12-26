@@ -56,7 +56,7 @@ Order follows dependencies. Dates are targets.
 | Someone who signed up with Apple's hidden email makes a second account on the web | Set up Apple web sign-in before launch, or tell them so on the sign-in form |
 | Clubs start with nobody sharing | Sharing is asked while joining, and a new club opens on three clear steps |
 | Big clubs load slowly | Measured with 250,000 hikes: a month's page takes 0.07 s, all time 1 to 3 s. Save the all-time totals once a club passes about 50,000 hikes |
-| People in a tiny club guess who a nameless member is | Nameless hikes only count in months when three such people were out; visitors get rounded totals from five or more people. Said plainly before they choose |
+| People in a tiny club guess who a nameless member is | Nameless hikes only count in months when three such people were out; visitors get rounded totals from five or more named people, never nameless ones. Said plainly before they choose |
 
 ## Go live (each step needs the owner's yes)
 
@@ -108,7 +108,7 @@ Run on December 25 and 26, 2026, on this branch with main merged. See **Latest r
 | Typecheck: app and site; lint on new site files; site production build | Pass |
 | Browser at 390, 820, 1280 and 1440 px, against the local server | Pass |
 | Independent security review | 15 findings, all fixed or listed under known issues |
-| Automatic review of the commits | 11 findings: 9 fixed, 2 accepted (the next-day delay, and watching totals day by day) |
+| Automatic review of the commits | 13 findings: 11 fixed, 2 accepted (the next-day delay, and watching totals day by day) |
 | GitHub's checks on a clean copy, without the site's packages | Typecheck and clubs tests pass. The repo has no lint step |
 
 Not run: anything on the live database, a real phone, a screen reader, or two people leaving at the same moment (fixed by reading the code, not reproduced).
@@ -131,6 +131,7 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 ## Known issues
 
 - Imported hikes don't show in the iPhone app yet (step 10).
+- The public page of a small club may have no 12-week chart: one lone hiker in any week hides it from visitors. Members always see it.
 - A member who writes down the totals every day can see how much a nameless hike added, but not whose of at least three it was.
 - A new nameless member who shares their whole past can move the club's totals on that day. Someone who knows they just joined could tell.
 - Sunday's hikes show on Monday, when "This week" has already started over. Consider "last 7 days" instead.

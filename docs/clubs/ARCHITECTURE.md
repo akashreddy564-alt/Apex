@@ -49,7 +49,7 @@ The site talks to Supabase directly with the public key and the person's own ses
 - Changing what you share, leaving, deleting a hike or marking it "keep out" rewrites or removes rows straight away.
 - Members see names only for people who share with their name. Others add to totals a calendar month at a time, only in months when at least three of them were out, and never to weeks. So no two totals differ by one nameless person. Their trails are never counted or listed.
 - A hike hidden from the feed in the app counts, but the club isn't told its trail.
-- Visitors to a public club see totals rounded to two figures, only when at least five people contributed. A stretch is left out when subtracting any stretch that starts later (week, month or year) would leave one to four people. A trail needs three people.
+- Visitors to a public club see totals rounded to two figures, only about people who share with their name, and only when at least five of them contributed. A stretch is left out when subtracting any stretch that starts later (week, month or year) would leave one to four people. They see the 12-week chart only when time, cut at every start shown on the page, has nobody or at least five people in each piece. Then nothing worked out from the figures is about fewer than five. A trail needs three people.
 - A private club shows its name, region and how to join.
 - Admins see every member, also ones who blocked them. Otherwise blocking would be a way not to be removed.
 - Phones don't read imports: `hike_logs_api` and `trails_api` leave them out until an app update can handle them.

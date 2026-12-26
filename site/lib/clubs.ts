@@ -58,7 +58,7 @@ export interface ClubPage {
   pace?: { now: number; before: number } | null;
   /** Members only: whether any hike has shown here yet. */
   started?: boolean;
-  weeks?: Week[];
+  weeks?: Week[] | null;
   trails?: ClubTrail[];
   share?: Share | null;
   mine?: { hikes: number; km: number; gain_m: number; waiting: number };

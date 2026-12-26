@@ -745,6 +745,7 @@ declare
   before timestamptz;
   before_end timestamptz;
   too_few boolean := false;
+  show_weeks boolean := true;
   step interval;
   result jsonb;
 begin
@@ -776,29 +777,42 @@ begin
     -- of each hike as it passed.
     before_end := least(((before at time zone c.time_zone) + (date_trunc('day', now() at time zone c.time_zone) - (from_at at time zone c.time_zone))) at time zone c.time_zone, from_at);
   end if;
-  -- A visitor could subtract any stretch that starts later from this one. When
-  -- what's left over is one to four people, this one stays empty. Someone is in
-  -- the leftover when their first hike here is before the later start.
+  -- Visitors only ever get figures about people who share with their name, and
+  -- never two figures whose difference is one to four people.
   if mine is null then
+    -- Any stretch that starts later can be subtracted from this one. Someone is
+    -- in what's left when their first hike here is before the later start.
     with firsts as materialized (
-      select s.named, f.at from public.club_shares s
+      select f.at from public.club_shares s
       cross join lateral (
         select h.hiked_at as at from public.club_hikes h
         where h.club_id = c.id and h.user_id = s.user_id and h.hiked_at >= from_at and h.shows_at <= now()
         order by h.hiked_at limit 1
       ) f
-      where s.club_id = c.id and s.hikes
+      where s.club_id = c.id and s.hikes and s.named
     )
     select exists (
       select 1 from unnest(array['week', 'month', 'year']) p(name)
       cross join lateral (select apex_private.club_since(c.time_zone, p.name) as start) o
       join firsts f on f.at < o.start
       where o.start > from_at
-      group by p.name
-      -- Named people on their own as well: nameless ones who aren't counted
-      -- mustn't make up the number.
-      having count(*) < 5 or count(*) filter (where f.named) between 1 and 4
+      group by p.name having count(*) < 5
     ) into too_few;
+    -- The weekly chart adds twelve more starts to subtract. Cut all of time at
+    -- every start shown anywhere: when each piece has nobody or at least five
+    -- people, so does anything that can be worked out from them.
+    with cuts as (
+      select '-infinity'::timestamptz as at
+      union select apex_private.club_since(c.time_zone, p.name) from unnest(array['month', 'year']) p(name)
+      union select g.start at time zone c.time_zone
+        from generate_series(date_trunc('week', now() at time zone c.time_zone) - interval '11 weeks', date_trunc('week', now() at time zone c.time_zone), interval '1 week') g(start)
+    ), pieces as (select k.at, lead(k.at, 1, 'infinity') over (order by k.at) as ends from cuts k)
+    select not exists (
+      select 1 from pieces x join public.club_shares s on s.club_id = c.id and s.hikes and s.named
+      where exists (select 1 from public.club_hikes h
+        where h.club_id = c.id and h.user_id = s.user_id and h.hiked_at >= x.at and h.hiked_at < x.ends and h.shows_at <= now())
+      group by x.at having count(*) < 5
+    ) into show_weeks;
   end if;
 
   return result || jsonb_build_object(
@@ -807,20 +821,21 @@ begin
       'members', (select count(*) from public.club_members m where m.club_id = c.id)),
     'totals', case
       when too_few then null
-      else apex_private.club_totals(c.id, from_at, 'infinity', mine is null, p_period <> 'week') end,
+      else apex_private.club_totals(c.id, from_at, 'infinity', mine is null, mine is not null and p_period <> 'week') end,
     -- Part of a month can't include nameless people, so the comparison is
     -- between people on the board, then and now.
     'pace', case when step is not null and mine is not null then jsonb_build_object(
       'now', (select coalesce(sum(h.gain_m), 0) from apex_private.club_counted(c.id, from_at, 'infinity', false) h),
       'before', (select coalesce(sum(h.gain_m), 0) from apex_private.club_counted(c.id, before, before_end, false) h)) end,
-    'weeks', (
-      select jsonb_agg(jsonb_build_object('start', w.start, 'km', w.t -> 'km', 'gain_m', w.t -> 'gain_m', 'hikes', w.t -> 'hikes') order by w.start)
+    -- Empty here can only mean nobody was out: one to four people hide it all.
+    'weeks', case when show_weeks then (
+      select jsonb_agg(jsonb_build_object('start', w.start, 'km', coalesce(w.t -> 'km', '0'), 'gain_m', coalesce(w.t -> 'gain_m', '0'), 'hikes', coalesce(w.t -> 'hikes', '0')) order by w.start)
       from (
         select g.start::date as start,
           apex_private.club_totals(c.id, g.start at time zone c.time_zone, (g.start + interval '1 week') at time zone c.time_zone, mine is null, false) as t
         from generate_series(date_trunc('week', now() at time zone c.time_zone) - interval '11 weeks', date_trunc('week', now() at time zone c.time_zone), interval '1 week') g(start)
       ) w
-    ),
+    ) end,
     -- Where the trail is comes from the public catalog, never from a hiker.
     'trails', (
       select coalesce(jsonb_agg(jsonb_build_object('id', x.trail_id, 'name', x.name, 'region', x.region, 'km', x.distance_km, 'people', x.people, 'hikes', x.hikes,
