@@ -1,6 +1,6 @@
 /** The app's own account rules (lib/age.ts, lib/username.ts, lib/legal.ts), so a web account is the same account. */
 export const MIN_AGE = 13;
-export const TERMS_VERSION = "2026-11-24";
+export const TERMS_VERSION = "2026-12-26";
 
 export function oldEnough(birthYear: number, thisYear: number): boolean {
   return Number.isInteger(birthYear) && thisYear - birthYear >= MIN_AGE && thisYear - birthYear <= 100;

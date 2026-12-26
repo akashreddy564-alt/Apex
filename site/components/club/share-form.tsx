@@ -17,14 +17,14 @@ export function ShareForm({ value, onChange, club, name = "how" }: { value: Shar
     <fieldset>
       <legend className="font-display font-bold text-[1.3rem] tracking-[-0.02em]">What do you want to share?</legend>
       <p className="mt-1.5 text-[15px] text-muted-ink leading-relaxed">
-        Clubs never see your routes, where you started, or what time you were out. You can change this any time.
+        Clubs never see your routes, where you started, or what time you were out. Members can see you’re in the club, whatever you pick. You can change this any time.
       </p>
       <div className="mt-4 border-line border-y">
         <Choice checked={how === "named"} name={name} onChange={() => pick("named")} title="My hikes, with my name" value="named">
           You’re on the board. Members see your totals and which trails you hiked.
         </Choice>
         <Choice checked={how === "quiet"} name={name} onChange={() => pick("quiet")} title="My hikes, without my name" value="quiet">
-          Your distance and climb count in the club’s totals in months when at least three people sharing this way recorded or imported a hike. Nobody is told your name or trails, though people who know you may guess.
+          Your distance and climb count in the club’s totals in months when at least three people sharing this way recorded or imported a hike. Your hikes never show your name or trails, though people who know you may guess.
         </Choice>
         <Choice checked={how === "off"} name={name} onChange={() => pick("off")} title="Nothing for now" value="off">
           You’re in {club} and can look around. None of your hikes count.

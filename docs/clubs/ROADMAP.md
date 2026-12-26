@@ -40,7 +40,7 @@ Order follows dependencies. Dates are targets.
 | 6 | Import flow, my hikes, settings | P0 | 1, 3, 4 | Progress, partial success, carry on, undo, history | Built, checked in a browser |
 | 7 | Outings (068): leader closes a hike, members confirm by link | P0 | 2, 4 | One hike per person per outing; measured beats confirmed; confirming works in a browser | Built, tested locally. Ranking the trail on the web isn't built |
 | 8 | Funnel counts without personal data | P0 | 5, 6 | Joined, imported, came back: counts only, no location, no names | Built (069), tested locally |
-| 9 | Privacy page and terms for imports and clubs | P0 | – | Says what clubs see and what's kept, the daily step counts, and the two notes the browser keeps for them | Not started. Dec 28 |
+| 9 | Privacy page and terms for imports and clubs | P0 | – | Says what clubs see and what's kept, the daily step counts, and the two notes the browser keeps for them | Written and checked against the code, not reviewed by a lawyer |
 | 10 | App update: read imports in pages, drop undone ones, link to clubs | P1 | 1 | Imports show on the phone, and an undone one disappears. No longer blocks launch | Not started |
 | 11 | Go live, then test on production | P0 | 1–9, owner | Scenarios A–J pass on the live site | Dec 30–Jan 2 |
 | 12 | Club search visibility, share cards, weekly recap | P1 | 11 | | After launch |
@@ -65,7 +65,7 @@ Order follows dependencies. Dates are targets.
 1. Back up. Check again that the live views still match: run `pg_get_viewdef` on both and compare with `supabase/checks/066_put_phone_views_back.sql`.
 2. Run 066. **Straight away, open the app on a phone, pull to refresh, and check hikes, trails and a friend's profile.** Do this on 1.0.4 and 1.0.5. Stop here if anything is missing.
 3. Run 067, 068 and 069, then `supabase/checks/migration_status.sql`.
-4. Merge to `main`. **That publishes the site.**
+4. Set the "Last updated" date on the privacy page and terms to that day, then merge to `main`. **That publishes the site.**
 5. Run scenarios A to J on the live site with test accounts. Then run `supabase/checks/club_funnel.sql` and check each step went up, including Google sign-in from Safari on an iPhone, which may drop a count as the page leaves.
 
 To go back:
@@ -90,7 +90,8 @@ To go back:
 13. A club hike's link also lets people join, like an invite. Otherwise a newcomer would need two links.
 14. Confirmations live in their own table, not in `hike_logs`, so released phones never see them.
 15. Steps are counted as daily totals in our own database, with no visitor id and no outside analytics company.
-16. Accounts that use Apple sign-in are deleted in the iPhone app, because Apple requires a step the site can't do.
+16. The terms version is now 2026-12-26 in the app and on the site. It's only a record: nobody is asked to agree again, and released apps keep writing the old one until they're updated.
+17. Accounts that use Apple sign-in are deleted in the iPhone app, because Apple requires a step the site can't do.
 
 ## Tests
 
@@ -135,6 +136,9 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 
 ## Known issues
 
+- Imported hikes aren't in the app's GPX and CSV download, because phones don't read them. The privacy page says so. Add a download on the web, or include them in step 10.
+- The policy and terms promise to tell people in the app when something important changes. The app has no way to do that yet, apart from an update's release notes.
+- A club can't be reported from its page. The terms give the support email.
 - Step counts are per browser. Opening a link inside a chat app and joining in Safari looks like two people, one of whom never joined.
 - Someone who asks to join and is let in later counts as asked, not joined, and never as coming back. New clubs start that way, so "joined from a club page" will look low. `club_growth.sql` has the real member numbers.
 - A member who opens their own club's invite counts as opened, and as joined if they press Join again. Read the invite rate as roughly right.
@@ -161,4 +165,4 @@ See [INTEGRATIONS.md](INTEGRATIONS.md#what-the-owner-needs-to-get) for each step
 
 ## Next
 
-The privacy page and terms (step 9). It has to mention the step counts before going live.
+Going live (step 11), once the owner says yes and has done the setup in INTEGRATIONS.md. The app update (step 10) can follow.

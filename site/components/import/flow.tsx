@@ -377,6 +377,12 @@ function Choose({ platform, pick, onFiles, error }: { platform: PlatformId | nul
                   type="file"
                 />
               </label>
+              <p className="mt-3 text-[15px] text-muted-ink leading-relaxed">
+                Your files are read on this device and never uploaded. To find the trails, Apex gets a simplified line of every hike in them, and saves only the ones you import.{" "}
+                <a className="underline underline-offset-4" href="/privacy" rel="noreferrer" target="_blank">
+                  Privacy Policy
+                </a>
+              </p>
             </>
           ) : (
             <p className="border-line border-y py-6 text-muted-ink leading-relaxed">Pick the app or watch you’ve been using, and the steps to get your files show up here.</p>
