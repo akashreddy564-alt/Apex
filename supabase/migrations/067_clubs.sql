@@ -17,6 +17,8 @@
 --   club_shares is each member's choice, readable only by them.
 --   A hike shows up only after the hiker's delay (a day unless they change it),
 --   counted from when it ended, so nothing here says who is out right now.
+--   The one exception is a name on a club hike (068): it shows as soon as its
+--   owner says they were there, and the pages tell them so first.
 --
 -- What counts: hikes measured by GPS with real times, recorded in Apex or
 -- imported. Typed-in and undated hikes don't. Climb has the boards' caps (015).

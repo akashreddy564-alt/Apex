@@ -48,6 +48,7 @@ export function ShareForm({ value, onChange, club, name = "how" }: { value: Shar
               ))}
             </select>
           </label>
+          {how === "named" && <p className="text-[15px] text-muted-ink leading-relaxed">Club hikes are different: say you were on one and members see your name on it right away.</p>}
         </div>
       )}
     </fieldset>
