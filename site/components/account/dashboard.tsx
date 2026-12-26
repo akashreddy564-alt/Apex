@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 
+import { confirmOuting } from "@/lib/outings";
 import { useAccount } from "@/lib/session";
 import { plain, rpc, supabase } from "@/lib/supabase";
 import { climb, distance, plural, shortDate, useUnits } from "@/lib/units";
@@ -48,12 +49,12 @@ export function Dashboard() {
   return (
     <>
       <History summary={summary.data} />
-      <Hikes total={summary.data.hikes} />
+      <Hikes onChange={summary.reload} total={summary.data.hikes} />
     </>
   );
 }
 
-function Hikes({ total }: { total: number }) {
+function Hikes({ total, onChange }: { total: number; onChange: () => void }) {
   const { profile } = useAccount();
   const units = useUnits();
   const [shown, setShown] = useState(PAGE);
@@ -75,6 +76,20 @@ function Hikes({ total }: { total: number }) {
     try {
       await rpc("keep_hike_from_clubs", { p_log: id, p_keep: out });
       kept.reload();
+    } catch (e) {
+      setError(plain(e));
+    }
+    setBusy(null);
+  }
+
+  /** Works after leaving the club too, when its own pages are gone. */
+  async function takeBack(outing: string) {
+    setBusy(outing);
+    setError(null);
+    try {
+      await confirmOuting(outing, false);
+      hikes.reload();
+      onChange();
     } catch (e) {
       setError(plain(e));
     }
@@ -121,6 +136,16 @@ function Hikes({ total }: { total: number }) {
                       type="button"
                     >
                       {out ? "Let clubs count it" : "Keep out of clubs"}
+                    </button>
+                  ) : h.source === "confirmed" ? (
+                    <button
+                      aria-label={`I wasn’t there: ${h.name}`}
+                      className="min-h-11 w-32 text-left text-[14px] text-muted-ink underline underline-offset-4 disabled:opacity-50 sm:text-right"
+                      disabled={busy === h.log_id}
+                      onClick={() => takeBack(h.log_id)}
+                      type="button"
+                    >
+                      I wasn’t there
                     </button>
                   ) : (
                     <span className="hidden w-32 sm:block" />

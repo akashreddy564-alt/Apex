@@ -96,7 +96,7 @@ export default function TermsPage() {
         <p>
           Apex is provided as is. We work to keep it running and your data safe, but can’t promise it will
           always be available or free of errors. We may change these terms; if a change matters, we’ll ask
-          you to agree again in the app.
+          you to agree again in the app or on the website.
         </p>
       </Section>
 

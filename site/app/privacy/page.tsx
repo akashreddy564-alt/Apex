@@ -193,7 +193,7 @@ export default function PrivacyPage() {
           </li>
           <li>
             <b>If you leave,</b> your hikes leave the club’s totals at once. Club hikes you said you were on
-            stay in your own list until you take them back. If a leader removes you, we keep a note of that so
+            stay in your own list until you take them back in My hikes. If a leader removes you, we keep a note of that so
             you can’t rejoin that club.
           </li>
         </ul>
@@ -267,7 +267,8 @@ export default function PrivacyPage() {
 
       <Section title="Changes">
         <p>
-          If this policy changes in a way that matters, we’ll update the date above and tell you in the app.
+          If this policy changes in a way that matters, we’ll update the date above and tell you in
+          the app or on the website.
           Questions? Email{" "}
           <a className="link-draw font-medium" href={`mailto:${SUPPORT_EMAIL}`}>
             {SUPPORT_EMAIL}

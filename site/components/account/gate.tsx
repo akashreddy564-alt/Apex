@@ -14,7 +14,7 @@ import { Bones, Button, Check, Field, Notice } from "./ui";
  * their account right here, so an invite is still on the screen afterwards.
  */
 export function Gate({ children, why }: { children: ReactNode; why?: string }) {
-  const { state, retry } = useAccount();
+  const { state, profile, retry } = useAccount();
   if (state === "loading") return <Bones />;
   if (state === "broken")
     return (
@@ -23,7 +23,7 @@ export function Gate({ children, why }: { children: ReactNode; why?: string }) {
       </Notice>
     );
   if (state === "out") return <SignIn why={why} />;
-  if (state === "setup") return <FinishAccount />;
+  if (state === "setup") return profile?.terms_accepted_at ? <NewTerms /> : <FinishAccount />;
   return children;
 }
 
@@ -170,6 +170,72 @@ export function SignIn({ why }: { why?: string }) {
   );
 }
 
+function Agree({ agreed, error, onChange }: { agreed: boolean; error?: string | null; onChange: (on: boolean) => void }) {
+  return (
+    <>
+      <Check checked={agreed} onChange={onChange}>
+        I agree to the{" "}
+        <a className="underline underline-offset-4" href="/terms" rel="noreferrer" target="_blank">
+          Terms
+        </a>{" "}
+        and{" "}
+        <a className="underline underline-offset-4" href="/privacy" rel="noreferrer" target="_blank">
+          Privacy Policy
+        </a>
+        . No hateful, harassing, sexual or violent content, and no abusing other hikers.
+      </Check>
+      {error && (
+        <p className="mt-1 font-medium text-[14px] text-d5" role="alert">
+          {error}
+        </p>
+      )}
+    </>
+  );
+}
+
+/** Someone whose account is older than today's terms agrees once more. Nothing else is asked. */
+function NewTerms() {
+  const { session, setProfile } = useAccount();
+  const [agreed, setAgreed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    if (!agreed) return setError("Agree to the terms to continue.");
+    setBusy(true);
+    setError(null);
+    try {
+      const { data, error: failed } = await supabase()
+        .from("profiles")
+        .update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION, updated_at: new Date().toISOString() })
+        .eq("id", session!.user.id)
+        .select(PROFILE_COLUMNS)
+        .single();
+      if (failed) throw failed;
+      setProfile(data as Profile);
+    } catch (err) {
+      setError(plain(err));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form className="max-w-md space-y-6" noValidate onSubmit={save}>
+      <div>
+        <h2 className="font-display font-bold text-[1.5rem] tracking-[-0.02em]">Our terms have changed</h2>
+        <p className="mt-2 text-muted-ink leading-relaxed">They now cover clubs and hikes you import. What you share with friends in the app stays the same.</p>
+      </div>
+      <div>
+        <Agree agreed={agreed} error={error} onChange={setAgreed} />
+      </div>
+      <Button busy={busy} type="submit">
+        {busy ? "Saving…" : "Continue"}
+      </Button>
+    </form>
+  );
+}
+
 /** The app's own rules for a new account: 13 or older, a name, a username, and the terms. */
 function FinishAccount() {
   const { session, profile, setProfile } = useAccount();
@@ -210,7 +276,7 @@ function FinishAccount() {
         .single();
       if (error) setErrors(error.code === "23505" ? { username: "That username is taken. Try another." } : { all: plain(error) });
       else {
-        // Someone agreeing to new terms already had one.
+        // Someone who hadn't agreed to any terms yet already had one.
         if (!profile) countStep("account_made");
         setProfile(data as Profile);
       }
@@ -245,22 +311,7 @@ function FinishAccount() {
       />
       <Field error={errors.year} hint="We check it now and don’t keep it." id="year" inputMode="numeric" label="Year you were born" maxLength={4} onChange={(e) => setYear(e.target.value.replace(/\D/g, ""))} value={year} />
       <div>
-        <Check checked={agreed} onChange={setAgreed}>
-          I agree to the{" "}
-          <a className="underline underline-offset-4" href="/terms" rel="noreferrer" target="_blank">
-            Terms
-          </a>{" "}
-          and{" "}
-          <a className="underline underline-offset-4" href="/privacy" rel="noreferrer" target="_blank">
-            Privacy Policy
-          </a>
-          . No hateful, harassing, sexual or violent content, and no abusing other hikers.
-        </Check>
-        {errors.terms && (
-          <p className="mt-1 font-medium text-[14px] text-d5" role="alert">
-            {errors.terms}
-          </p>
-        )}
+        <Agree agreed={agreed} error={errors.terms} onChange={setAgreed} />
       </div>
       {errors.all && <Notice tone="bad">{errors.all}</Notice>}
       <Button busy={busy} type="submit">

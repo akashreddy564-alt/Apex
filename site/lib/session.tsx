@@ -3,6 +3,7 @@
 import type { Session } from "@supabase/supabase-js";
 import { createContext, use, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
+import { termsCurrent } from "./account";
 import { supabase } from "./supabase";
 
 export interface Profile {
@@ -11,10 +12,11 @@ export interface Profile {
   display_name: string;
   avatar_path: string | null;
   terms_accepted_at: string | null;
+  terms_version: string | null;
 }
 
 interface Account {
-  /** loading: not known yet. setup: signed in, no profile (or the terms aren't agreed to). */
+  /** loading: not known yet. setup: signed in, no profile (or today's terms aren't agreed to). */
   state: "loading" | "out" | "setup" | "in" | "broken";
   session: Session | null;
   profile: Profile | null;
@@ -25,7 +27,7 @@ interface Account {
 }
 
 const Context = createContext<Account | null>(null);
-export const PROFILE_COLUMNS = "id,username,display_name,avatar_path,terms_accepted_at";
+export const PROFILE_COLUMNS = "id,username,display_name,avatar_path,terms_accepted_at,terms_version";
 
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
@@ -80,7 +82,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // One left over from the last person signed in here never counts.
   const mine = found && found.uid === uid ? found.row : undefined;
   const value = useMemo<Account>(() => {
-    const state = broken ? "broken" : session === undefined ? "loading" : session === null ? "out" : mine === undefined ? "loading" : mine?.terms_accepted_at ? "in" : "setup";
+    const state = broken ? "broken" : session === undefined ? "loading" : session === null ? "out" : mine === undefined ? "loading" : termsCurrent(mine) ? "in" : "setup";
     return { state, session: session ?? null, profile: mine ?? null, notice, setProfile, retry };
   }, [broken, session, mine, notice, setProfile, retry]);
 

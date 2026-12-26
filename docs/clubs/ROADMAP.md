@@ -90,7 +90,7 @@ To go back:
 13. A club hike's link also lets people join, like an invite. Otherwise a newcomer would need two links.
 14. Confirmations live in their own table, not in `hike_logs`, so released phones never see them.
 15. Steps are counted as daily totals in our own database, with no visitor id and no outside analytics company.
-16. The terms version is now 2026-12-26 in the app and on the site. It's only a record: nobody is asked to agree again, and released apps keep writing the old one until they're updated.
+16. The terms version is now 2026-12-26 in the app and on the site. Someone who agreed to older terms agrees again (one checkbox) the next time they use a signed-in page on the website, before any club or import. The app doesn't ask, and has neither feature yet. Released apps keep writing the old version, so people who sign up there are asked once on the web too.
 17. Accounts that use Apple sign-in are deleted in the iPhone app, because Apple requires a step the site can't do.
 
 ## Tests
@@ -137,7 +137,7 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 ## Known issues
 
 - Imported hikes aren't in the app's GPX and CSV download, because phones don't read them. The privacy page says so. Add a download on the web, or include them in step 10.
-- The policy and terms promise to tell people in the app when something important changes. The app has no way to do that yet, apart from an update's release notes.
+- The website asks people to agree to changed terms. The app can't yet, so step 10 has to ask before it shows clubs.
 - A club can't be reported from its page. The terms give the support email.
 - Step counts are per browser. Opening a link inside a chat app and joining in Safari looks like two people, one of whom never joined.
 - Someone who asks to join and is let in later counts as asked, not joined, and never as coming back. New clubs start that way, so "joined from a club page" will look low. `club_growth.sql` has the real member numbers.

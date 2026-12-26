@@ -2,6 +2,11 @@
 export const MIN_AGE = 13;
 export const TERMS_VERSION = "2026-12-26";
 
+/** Whether someone has agreed to these terms or newer ones. The app can be ahead of the site. */
+export function termsCurrent(p: { terms_accepted_at: string | null; terms_version: string | null } | null | undefined): boolean {
+  return !!p?.terms_accepted_at && (p.terms_version ?? "") >= TERMS_VERSION;
+}
+
 export function oldEnough(birthYear: number, thisYear: number): boolean {
   return Number.isInteger(birthYear) && thisYear - birthYear >= MIN_AGE && thisYear - birthYear <= 100;
 }
