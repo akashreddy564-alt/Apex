@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useScroll, useTransform } from "motion/react";
+import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
 import { useMemo, useRef, type ReactNode } from "react";
 
 import { EASE_OUT } from "@/components/landing/reveal";
@@ -46,9 +46,10 @@ export function pine(x: number, ground: number, h: number): string {
 export function Poster({ seed, cover, front, children, className, still = false }: { seed: string; cover?: string | null; front?: ReactNode; children?: ReactNode; className?: string; still?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const { scrollYProgress } = useScroll({ target: ref, offset: ["start start", "end start"] });
-  const slow = useTransform(scrollYProgress, [0, 1], [0, still ? 0 : 90]);
-  const slower = useTransform(scrollYProgress, [0, 1], [0, still ? 0 : 50]);
-  const slowest = useTransform(scrollYProgress, [0, 1], [0, still ? 0 : 150]);
+  const calm = useReducedMotion() || still;
+  const slow = useTransform(scrollYProgress, [0, 1], [0, calm ? 0 : 90]);
+  const slower = useTransform(scrollYProgress, [0, 1], [0, calm ? 0 : 50]);
+  const slowest = useTransform(scrollYProgress, [0, 1], [0, calm ? 0 : 150]);
   const { far, mid, sun } = useMemo(
     () => ({ far: landPath(skyline(`${seed}far`, 4, 0.3), 1200, 300), mid: landPath(skyline(`${seed}mid`, 6, 0.2), 1200, 240), sun: 62 + dice(`${seed}sun`)() * 20 }),
     [seed],
@@ -79,7 +80,7 @@ export function Poster({ seed, cover, front, children, className, still = false 
 function Range({ d, color, height, viewH, y, delay, still }: { d: string; color: string; height: string; viewH: number; y: ReturnType<typeof useTransform<number, number>>; delay: number; still: boolean }) {
   return (
     <motion.div className="absolute inset-x-0 bottom-0" style={{ height, y }}>
-      <motion.svg animate={{ y: 0 }} className="block size-full" initial={still ? false : { y: "38%" }} preserveAspectRatio="none" transition={{ duration: 1.1, delay, ease: EASE_OUT }} viewBox={`0 0 1200 ${viewH}`}>
+      <motion.svg animate={{ y: 0 }} className="-ml-[70%] block h-full w-[240%] max-w-none sm:ml-0 sm:w-full" initial={still ? false : { y: "38%" }} preserveAspectRatio="none" transition={{ duration: 1.1, delay, ease: EASE_OUT }} viewBox={`0 0 1200 ${viewH}`}>
         <path d={d} fill={color} />
       </motion.svg>
     </motion.div>
@@ -90,7 +91,7 @@ function Range({ d, color, height, viewH, y, delay, still }: { d: string; color:
 export function Foreground({ seed, className, color = NEAR }: { seed: string; className?: string; color?: string }) {
   const d = useMemo(() => landPath(skyline(`${seed}front`, 5, 0.25), 1200, 160), [seed]);
   return (
-    <svg aria-hidden className={cn("block h-24 w-full sm:h-36", className)} preserveAspectRatio="none" viewBox="0 0 1200 160">
+    <svg aria-hidden className={cn("-ml-[35%] block h-24 w-[170%] max-w-none sm:ml-0 sm:h-36 sm:w-full", className)} preserveAspectRatio="none" viewBox="0 0 1200 160">
       <path d={d} fill={color} />
     </svg>
   );

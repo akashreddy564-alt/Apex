@@ -17,11 +17,11 @@ export function Faces({ people, more = 0, ring = "ring-white", className }: { pe
   return (
     <span aria-hidden className={cn("flex items-center", className)}>
       {people.map((p, i) => (
-        <motion.span className="-ml-2.5 rounded-full first:ml-0" initial={{ opacity: 0, x: -10 }} key={`${p.name}${i}`} transition={{ type: "spring", duration: 0.5, bounce: 0.2, delay: i * 0.05 }} viewport={{ once: true }} whileInView={{ opacity: 1, x: 0 }}>
+        <motion.span className="-ml-1.5 rounded-full first:ml-0" initial={{ opacity: 0, x: -10 }} key={`${p.name}${i}`} transition={{ type: "spring", duration: 0.5, bounce: 0.2, delay: i * 0.05 }} viewport={{ once: true }} whileInView={{ opacity: 1, x: 0 }}>
           <Face className={cn("size-9 text-[12.5px] ring-[2.5px]", ring)} name={p.name} path={p.path} />
         </motion.span>
       ))}
-      {more > 0 && <span className={cn("-ml-2.5 inline-flex h-9 min-w-9 items-center justify-center rounded-full bg-raised px-2 font-semibold text-[13px] text-ink ring-[2.5px] first:ml-0", ring)}>+{count(more)}</span>}
+      {more > 0 && <span className={cn("-ml-1.5 inline-flex h-9 min-w-9 items-center justify-center rounded-full bg-raised px-2 font-semibold text-[13px] text-ink ring-[2.5px] first:ml-0", ring)}>+{count(more)}</span>}
     </span>
   );
 }
@@ -50,8 +50,9 @@ const PIECES = ["#1d4630", "#94552a", "#dc8b52", "#c99a2e", "#2f7a4a"];
 /** Little pines and peaks fly out of whatever was pressed. */
 export async function celebrate(from: Element | null) {
   if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const confetti = (await import("canvas-confetti")).default;
+  // Measured first: the button may be gone once the confetti has loaded.
   const box = from?.getBoundingClientRect();
+  const confetti = (await import("canvas-confetti")).default;
   const origin = box ? { x: (box.left + box.width / 2) / window.innerWidth, y: (box.top + box.height / 2) / window.innerHeight } : { y: 0.6 };
   const shapes = [confetti.shapeFromPath({ path: "M10 0 17 9H13L20 18H0L7 9H3Z" }), confetti.shapeFromPath({ path: "M0 16 8 3 12 9 15 5 22 16Z" })];
   void confetti({ particleCount: 70, spread: 75, startVelocity: 34, gravity: 0.95, ticks: 170, scalar: 1.15, colors: PIECES, shapes, origin, zIndex: 80, disableForReducedMotion: true });

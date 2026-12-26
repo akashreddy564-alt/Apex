@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { AreaSparkline } from "@/components/bklit/sparkline";
 import { climb, distance, plural, useUnits } from "@/lib/units";
@@ -35,6 +35,7 @@ function heights(profile: unknown): { m: number }[] {
 
 export function TrailCard({ name, region, km, people, shape, big = false, className }: { className?: string; name: string; region: string; km: number; people: number; shape?: TrailShape; big?: boolean }) {
   const units = useUnits();
+  const [at, setAt] = useState<number | null>(null);
   const line = useMemo(() => fit(shape?.path ?? null, 160, 90), [shape]);
   const high = useMemo(() => heights(shape?.elevation_profile), [shape]);
   const span = high.length > 2 ? Math.max(...high.map((p) => p.m)) - Math.min(...high.map((p) => p.m)) : 0;
@@ -59,8 +60,9 @@ export function TrailCard({ name, region, km, people, shape, big = false, classN
         )}
       </div>
       {span > 0 && (
-        <div aria-hidden className={cn("px-4 sm:px-5", big && "px-5")}>
-          <AreaSparkline animate={false} curve="monotone" data={high} dataKey="m" fillOpacity={0.35} height={big ? 54 : 30} color={big ? "#f5f1e8" : "#1d4630"} strokeWidth={1.5} />
+        <div aria-hidden className={cn("relative px-4 sm:px-5", big && "px-5")}>
+          {at !== null && <span className="absolute -top-7 right-5 rounded-full bg-paper px-3 py-1 font-semibold text-[13px] text-ink tabular-nums">{climb(at, units)}</span>}
+          <AreaSparkline animate={big} crosshair={big ? "dashed" : false} curve="monotone" interactive={big} onHoverChange={(_, d) => setAt(d ? d.m : null)} data={high} dataKey="m" fillOpacity={0.35} height={big ? 54 : 30} color={big ? "#f5f1e8" : "#1d4630"} strokeWidth={1.5} />
         </div>
       )}
       <div className={cn("p-4 pt-3 sm:p-5 sm:pt-3", big && "p-5")}>

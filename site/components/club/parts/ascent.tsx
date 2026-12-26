@@ -3,7 +3,7 @@
 import { motion, useInView } from "motion/react";
 import { useId, useRef } from "react";
 
-import { climb, count, useUnits } from "@/lib/units";
+import { climb, count, roughClimb, useUnits } from "@/lib/units";
 
 /** Real summits, in meters above sea level. */
 const PEAKS = [
@@ -20,7 +20,7 @@ const H = 250;
 const y = (m: number) => H - (m / 9600) * H;
 const SHAPES = PEAKS.map((p, i) => {
   const x = W * ((i + 0.5) / PEAKS.length);
-  const half = 88 + (p.m / TOP) * 62;
+  const half = 78 + (p.m / TOP) * 22;
   const top = y(p.m);
   const h = H - top;
   return `M${x - half} ${H}L${x - half * 0.42} ${top + h * 0.46}L${x - half * 0.3} ${top + h * 0.4}L${x} ${top}L${x + half * 0.24} ${top + h * 0.3}L${x + half * 0.38} ${top + h * 0.34}L${x + half} ${H}Z`;
@@ -35,6 +35,8 @@ export function Ascent({ total, rough = false, who = "the club" }: { total: numb
   if (total <= 0) return null;
   const laps = Math.floor(total / TOP);
   const level = laps ? total % TOP : total;
+  // Past Everest every mountain stays full, and the words say how far up the next one they are.
+  const mark = laps ? TOP : level;
   const passed = [...PEAKS].reverse().find((p) => p.m <= level);
   const next = PEAKS.find((p) => p.m > level)!;
   const left = rough ? "" : `${climb(next.m - level, units)} to go to ${next.name}`;
@@ -50,13 +52,13 @@ export function Ascent({ total, rough = false, who = "the club" }: { total: numb
         {left && <p className="text-[15px] text-paper/80 tabular-nums">{laps ? `${climb(level, units)} up the next one` : left}</p>}
       </div>
       <p className="sr-only">
-        Climbing by {who}, added up from sea level: {climb(total, units)}.
+        Climbing by {who}, added up from sea level: {rough ? roughClimb(total, units) : climb(total, units)}.
       </p>
       <div aria-hidden className="mt-5">
         <svg className="block h-[clamp(110px,24vw,210px)] w-full overflow-visible" preserveAspectRatio="none" viewBox={`0 0 ${W} ${H}`}>
           <defs>
             <clipPath id={clip}>
-              <motion.rect animate={{ y: seen ? y(level) : H }} height={H} initial={{ y: H }} transition={{ type: "spring", duration: 1.6, bounce: 0.12 }} width={W + 160} x={-80} />
+              <motion.rect animate={{ y: seen ? y(mark) : H }} height={H} initial={{ y: H }} transition={{ type: "spring", duration: 1.6, bounce: 0.12 }} width={W} x={0} />
             </clipPath>
           </defs>
           {SHAPES.map((d, i) => (
@@ -67,7 +69,7 @@ export function Ascent({ total, rough = false, who = "the club" }: { total: numb
               <path d={d} fill={i % 2 ? "#cf7f48" : "#e0a06c"} key={i} />
             ))}
           </g>
-          <motion.line animate={{ y1: seen ? y(level) : H, y2: seen ? y(level) : H }} initial={{ y1: H, y2: H }} stroke="#f5f1e8" strokeDasharray="5 5" strokeWidth={1.5} transition={{ type: "spring", duration: 1.6, bounce: 0.12 }} vectorEffect="non-scaling-stroke" x1={0} x2={W} />
+          <motion.line animate={{ y1: seen ? y(mark) : H, y2: seen ? y(mark) : H }} initial={{ y1: H, y2: H }} stroke="#f5f1e8" strokeDasharray="5 5" strokeWidth={1.5} transition={{ type: "spring", duration: 1.6, bounce: 0.12 }} vectorEffect="non-scaling-stroke" x1={0} x2={W} />
         </svg>
         <div className="mt-2.5 grid grid-cols-5 border-paper/25 border-t pt-2.5 text-center">
           {PEAKS.map((p) => (

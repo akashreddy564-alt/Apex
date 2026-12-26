@@ -57,7 +57,19 @@ function Loaded({ hike, code, reload }: { hike: Outing; code: string; reload: ()
   useEffect(() => {
     if (!hike.member) countStep("opened");
   }, [hike.member]);
-  // The patch gets its colors when you say you were there.
+  // Saying so happens far down the page, so bring the patch back into view as it gets its colors.
+  const was = useRef(hike.there);
+  useEffect(() => {
+    if (hike.there && !was.current) {
+      const patch = document.querySelector("[data-patch]");
+      const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
+      const later = window.setTimeout(() => void celebrate(patch), 450);
+      was.current = true;
+      return () => window.clearTimeout(later);
+    }
+    was.current = hike.there;
+  }, [hike.there]);
   const badge = (
     <motion.div animate={hike.there ? { filter: "grayscale(0) opacity(1)", rotate: 0, scale: 1 } : { filter: "grayscale(0.85) opacity(0.82)", rotate: -7, scale: 0.94 }} data-patch initial={false} transition={{ type: "spring", duration: 0.8, bounce: 0.35 }}>
       <Patch className="w-40 drop-shadow-[0_10px_16px_rgb(28_33_30/0.3)] sm:w-48" line={shortDate(hike.hiked_on).split(",")[0]!.toUpperCase()} seed={hike.id} />
@@ -111,13 +123,11 @@ function Loaded({ hike, code, reload }: { hike: Outing; code: string; reload: ()
 function Answer({ hike, reload }: { hike: Outing; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const box = useRef<HTMLDivElement>(null);
   async function say(there: boolean) {
     setBusy(true);
     setError(null);
     try {
       await confirmOuting(hike.id, there);
-      if (there) void celebrate(document.querySelector("[data-patch]") ?? box.current);
       reload();
     } catch (e) {
       setError(plain(e));
@@ -135,7 +145,7 @@ function Answer({ hike, reload }: { hike: Outing; reload: () => void }) {
       ? "You share nothing with this club, so you’re only part of how many came."
       : `It adds one hike to the club’s totals${hike.share === "quiet" ? ", in months when at least three people sharing without their name recorded or imported a hike" : ""}. Distance and climb only come from hikes people measured themselves.`;
   return (
-    <div className="space-y-5" ref={box}>
+    <div className="space-y-5">
       {hike.there && (
         <Notice tone="good">
           <span className="font-semibold">You’re counted.</span> {counts}

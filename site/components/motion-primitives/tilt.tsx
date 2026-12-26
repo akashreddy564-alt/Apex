@@ -6,6 +6,7 @@ import {
   motion,
   useMotionTemplate,
   useMotionValue,
+  useReducedMotion,
   useSpring,
   useTransform,
   MotionStyle,
@@ -31,6 +32,8 @@ export function Tilt({
 }: TiltProps) {
   const ref = useRef<HTMLDivElement>(null);
 
+  // Apex: holds still for people who ask for less motion.
+  const turn = useReducedMotion() ? 0 : rotationFactor;
   const x = useMotionValue(0);
   const y = useMotionValue(0);
 
@@ -41,15 +44,15 @@ export function Tilt({
     ySpring,
     [-0.5, 0.5],
     isRevese
-      ? [rotationFactor, -rotationFactor]
-      : [-rotationFactor, rotationFactor]
+      ? [turn, -turn]
+      : [-turn, turn]
   );
   const rotateY = useTransform(
     xSpring,
     [-0.5, 0.5],
     isRevese
-      ? [-rotationFactor, rotationFactor]
-      : [rotationFactor, -rotationFactor]
+      ? [-turn, turn]
+      : [turn, -turn]
   );
 
   const transform = useMotionTemplate`perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg)`;
