@@ -32,6 +32,8 @@ steps (place, step, via, says, of_step, of_via, shift) as (
     (10, 'sign_in_started', null, 'Started signing in (new or not)', null, null, 0),
     (11, 'account_made', null, '  made a new account', 'sign_in_started', null, 0),
     (12, 'joined', null, 'Joined a club, any way', null, null, 0),
+    (13, 'account_made', 'invite', 'Made an account from a club invite', 'opened', 'invite', 0),
+    (14, 'account_made', 'outing', 'Made an account from a club hike link', 'opened', 'outing', 0),
     (20, 'import_started', null, 'Started an import', null, null, 0),
     (21, 'import_done', null, '  finished it', 'import_started', null, 0),
     (22, 'import_failed', null, '  hit a failure', 'import_started', null, 0),

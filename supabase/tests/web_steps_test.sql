@@ -27,7 +27,7 @@ delete from public.web_steps;
 insert into public.web_steps (on_day, step, via, n) values
   (current_date, 'opened', 'invite', 20), (current_date - 10, 'opened', 'invite', 20), (current_date - 40, 'opened', 'invite', 500),
   (current_date, 'joined', 'invite', 10), (current_date - 40, 'joined', 'invite', 8),
-  (current_date, 'opened', 'club', 50), (current_date, 'account_made', 'club', 5),
+  (current_date, 'opened', 'club', 50), (current_date, 'account_made', 'club', 5), (current_date, 'account_made', 'invite', 6),
   -- 10 joined within the last week and can't have come back after one yet.
   (current_date, 'back_7', 'club', 2), (current_date - 20, 'joined', 'outing', 4);
 
@@ -70,6 +70,7 @@ create function t.f(p integer) returns text language sql as $$ select concat_ws(
 select t.eq(t.f(1), '20/40/540', 'invites opened');
 select t.eq(t.f(2), '10/10/18/25', 'a quarter joined, on the same 28 days');
 select t.eq(t.f(8), '5/5/5/10', 'accounts made on a club page');
+select t.eq(t.f(13), '6/6/6/15', 'accounts an invite brought');
 select t.eq(t.f(25), '2/2/2/50', 'coming back is out of those who had a week to');
 select t.eq(t.f(3), '0/0/0', 'nothing opened: no percentage');
 select t.eq(t.f(30), '2/2/11', 'new accounts, without our own');

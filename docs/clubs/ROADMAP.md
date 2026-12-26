@@ -66,7 +66,7 @@ Order follows dependencies. Dates are targets.
 2. Run 066. **Straight away, open the app on a phone, pull to refresh, and check hikes, trails and a friend's profile.** Do this on 1.0.4 and 1.0.5. Stop here if anything is missing.
 3. Run 067, 068 and 069, then `supabase/checks/migration_status.sql`.
 4. Merge to `main`. **That publishes the site.**
-5. Run scenarios A to J on the live site with test accounts.
+5. Run scenarios A to J on the live site with test accounts. Then run `supabase/checks/club_funnel.sql` and check each step went up, including Google sign-in from Safari on an iPhone, which may drop a count as the page leaves.
 
 To go back:
 
@@ -136,6 +136,8 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 ## Known issues
 
 - Step counts are per browser. Opening a link inside a chat app and joining in Safari looks like two people, one of whom never joined.
+- Someone who asks to join and is let in later counts as asked, not joined, and never as coming back. New clubs start that way, so "joined from a club page" will look low. `club_growth.sql` has the real member numbers.
+- A member who opens their own club's invite counts as opened, and as joined if they press Join again. Read the invite rate as roughly right.
 - Nothing counts trail rankings, integrations, challenges or recaps on the web, because those aren't there yet. Rankings made in the app are in the report.
 - Trails can't be ranked on the web yet, so someone who confirms a hike can only rank it in the iPhone app.
 - Confirmed hikes don't show in the iPhone app until it's updated (step 10).
