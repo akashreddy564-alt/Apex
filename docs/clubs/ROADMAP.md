@@ -56,7 +56,7 @@ Order follows dependencies. Dates are targets.
 | Someone who signed up with Apple's hidden email makes a second account on the web | Set up Apple web sign-in before launch, or tell them so on the sign-in form |
 | Clubs start with nobody sharing | Sharing is asked while joining, and a new club opens on three clear steps |
 | Big clubs load slowly | Measured with 250,000 hikes: a month's page takes 0.07 s, all time 1 to 3 s. Save the all-time totals once a club passes about 50,000 hikes |
-| People in a tiny club guess who a nameless member is | Nameless hikes only count in months when three such people were out; visitors get rounded totals from five or more named people, never nameless ones. Said plainly before they choose |
+| People in a tiny club guess who a nameless member is | Nameless hikes only count in months when three such people measured one; visitors get rounded totals from five or more named people, never nameless ones. Said plainly before they choose |
 
 ## Go live (each step needs the owner's yes)
 
@@ -83,7 +83,7 @@ To go back:
 6. Files are read on the person's own device. The original file is never uploaded.
 7. Sharing has three choices, and none is picked for you: with my name, without my name, nothing for now.
 8. A club's web address can't change. Private clubs and invite pages stay out of search engines.
-9. Without-a-name hikes join the totals a month at a time, in months when three or more such people were out, because the total minus the board would otherwise be one person.
+9. Without-a-name hikes join the totals a month at a time, in months when three or more such people recorded or imported a hike, because the total minus the board would otherwise be one person.
 10. Visitors see rounded totals, and no all-time total when it would give away one person's older hikes.
 11. A hike hidden from the feed in the app stays off a club's latest hikes, but still counts.
 12. A confirmed club hike counts as a hike and a trail. Distance and climb only come from measured hikes, so nobody gets the leader's miles.
@@ -111,7 +111,7 @@ Run on December 25 and 26, 2026, on this branch with main merged. See **Latest r
 | Typecheck: app and site; lint on new site files; site production build | Pass |
 | Browser at 390, 820, 1280 and 1440 px, against the local server | Pass |
 | Independent security review | 15 findings, all fixed or listed under known issues |
-| Automatic review of the commits | 13 findings: 11 fixed, 2 accepted (the next-day delay, and watching totals day by day) |
+| Automatic review of the commits | 15 findings: 13 fixed, 2 accepted (the next-day delay, and watching totals day by day) |
 | GitHub's checks on a clean copy, without the site's packages | Typecheck and clubs tests pass. The repo has no lint step |
 
 Not run: anything on the live database, a real phone, a screen reader, or two people leaving at the same moment (fixed by reading the code, not reproduced).
@@ -124,7 +124,7 @@ Not run: anything on the live database, a real phone, a screen reader, or two pe
 | B | Club president | Create, invite, QR code, approve, cover photo, add a club hike, send its link, close and delete it: pass locally |
 | C | Garmin user | GPX and TCX files: pass. FIT not built |
 | D | Android user | Pass at phone size in a desktop browser. Not tried on a real Android phone |
-| E | Casual hiker confirms an outing | Pass locally: a newcomer opens the link, signs in, joins and is counted. Ranking the trail works only in the iPhone app |
+| E | Casual hiker confirms an outing | Partial. Confirming passes locally: a newcomer opens the link, signs in, joins and is counted. Ranking the trail isn't on the web, so an Android user can't do it |
 | F | Privacy-conscious user | Pass in database tests: nameless and nothing-shared members never appear |
 | G | Existing Apex user | App tests pass. 066 changes two views phones read, so a phone check right after it is part of going live. Not tried yet |
 | H | New, empty club | Pass locally |

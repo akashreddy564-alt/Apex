@@ -24,7 +24,7 @@ export function ShareForm({ value, onChange, club, name = "how" }: { value: Shar
           You’re on the board. Members see your totals and which trails you hiked.
         </Choice>
         <Choice checked={how === "quiet"} name={name} onChange={() => pick("quiet")} title="My hikes, without my name" value="quiet">
-          Your distance and climb count in the club’s totals in months when at least three people sharing this way were out. Nobody is told your name or trails, though people who know you may guess.
+          Your distance and climb count in the club’s totals in months when at least three people sharing this way recorded or imported a hike. Nobody is told your name or trails, though people who know you may guess.
         </Choice>
         <Choice checked={how === "off"} name={name} onChange={() => pick("off")} title="Nothing for now" value="off">
           You’re in {club} and can look around. None of your hikes count.

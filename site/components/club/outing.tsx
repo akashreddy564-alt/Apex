@@ -114,7 +114,7 @@ function Answer({ hike, reload }: { hike: Outing; reload: () => void }) {
     ? "Your own hike from that day is already in the club’s totals, with the distance you measured. This won’t count it twice."
     : hike.share === "off"
       ? "You share nothing with this club, so you’re only part of how many came."
-      : `It adds one hike to the club’s totals${hike.share === "quiet" ? ", in months when at least three people sharing without their name were out" : ""}. Distance and climb only come from hikes people measured themselves.`;
+      : `It adds one hike to the club’s totals${hike.share === "quiet" ? ", in months when at least three people sharing without their name recorded or imported a hike" : ""}. Distance and climb only come from hikes people measured themselves.`;
   return (
     <div className="space-y-5">
       {hike.there && (
@@ -127,7 +127,7 @@ function Answer({ hike, reload }: { hike: Outing; reload: () => void }) {
         <>
           <p className="max-w-[56ch] leading-relaxed">{counts}</p>
           <p className="max-w-[56ch] text-muted-ink leading-relaxed">
-            {hike.share === "named" ? "Members see your name on this hike." : "Your name isn’t shown, though people who were there may guess."} {share}
+            {hike.share === "named" ? "Members see your name on this hike right away." : "Your name isn’t shown, though people who were there may guess."} {share}
           </p>
         </>
       )}

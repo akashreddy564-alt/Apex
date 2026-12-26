@@ -41,6 +41,7 @@ export function Outings({ club, slug, period, leads }: { club: string; slug: str
             <p className="mt-1 max-w-[58ch] text-[15px] text-muted-ink leading-relaxed">
               {plural(data.outings, "club hike")}, joined {plural(data.times, "time")}
               {data.km > 0 && `. ${distance(data.km, units)} of trail, counting each hike once`}.
+              {data.list.some((o) => o.open && !o.there) && " If you share your name, members see it as soon as you say you were there."}
             </p>
           )}
         </div>

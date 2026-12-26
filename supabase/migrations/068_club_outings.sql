@@ -270,14 +270,15 @@ end;
 $$;
 
 -- Who came, as this caller may see it: names of members who share theirs, and
--- how many there were. For members only; the callers below check.
+-- how many there were. No waiting for their delay: the page tells them so, and
+-- they said it themselves. For members only; the callers below check.
 create or replace function apex_private.outing_people(p_outing uuid, p_club uuid)
 returns jsonb
 language sql stable security definer set search_path = ''
 as $$
   select jsonb_build_object('came', count(*), 'names', coalesce(
     jsonb_agg(jsonb_build_object('display_name', p.display_name, 'username', p.username, 'avatar_path', p.avatar_path) order by p.display_name, p.id)
-      filter (where s.hikes and s.named and not apex_private.blocked_between(auth.uid(), p.id)), '[]'))
+      filter (where s.hikes and s.named and s.trails and not apex_private.blocked_between(auth.uid(), p.id)), '[]'))
   from public.club_outing_people x
   join public.club_shares s on s.club_id = p_club and s.user_id = x.user_id
   join public.profiles p on p.id = x.user_id
@@ -295,7 +296,7 @@ as $$
     'member', x.role is not null)
     || case when x.role is null then '{}'::jsonb else apex_private.outing_people(o.id, c.id) || jsonb_build_object(
       'there', exists (select 1 from public.club_outing_people p where p.outing_id = o.id and p.user_id = auth.uid()),
-      'share', (select case when not s.hikes then 'off' when s.named then 'named' else 'quiet' end from public.club_shares s where s.club_id = c.id and s.user_id = auth.uid()),
+      'share', (select case when not s.hikes then 'off' when s.named and s.trails then 'named' else 'quiet' end from public.club_shares s where s.club_id = c.id and s.user_id = auth.uid()),
       -- Their own hike from that day is what counts.
       'own_hike', exists (select 1 from public.club_hikes h where h.club_id = c.id and h.user_id = auth.uid() and h.log_id is not null
         and apex_private.on_outing_day(h.hiked_at, o.hiked_on, c.time_zone))) end

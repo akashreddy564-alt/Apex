@@ -129,7 +129,7 @@ create table if not exists public.club_hikes (
   unique (club_id, log_id),
   foreign key (club_id, user_id) references public.club_members (club_id, user_id) on delete cascade
 );
-create index if not exists club_hikes_time on public.club_hikes (club_id, hiked_at desc) include (user_id, trail_id, shows_at, km, gain_m);
+create index if not exists club_hikes_time on public.club_hikes (club_id, hiked_at desc) include (user_id, trail_id, shows_at, km, gain_m, log_id);
 create index if not exists club_hikes_member on public.club_hikes (club_id, user_id, hiked_at);
 create index if not exists club_hikes_log on public.club_hikes (log_id);
 
@@ -696,21 +696,23 @@ as $$ select case when period in ('week', 'month', 'year') then public.period_st
 -- of them besides you were out: with fewer, the total minus the board would be exactly
 -- what one of them did. Whole months, so that no two totals differ by less
 -- than such a month either. Weeks leave them out (p_quiet false).
+-- Only people who measured a hike make up the three: one confirmed on a club
+-- hike (068) adds no distance, so it wouldn't hide anyone's.
 create or replace function apex_private.club_counted(p_club uuid, p_from timestamptz, p_to timestamptz, p_quiet boolean)
-returns table (user_id uuid, trail_id uuid, hiked_at timestamptz, km numeric, gain_m integer)
+returns table (user_id uuid, trail_id uuid, hiked_at timestamptz, km numeric, gain_m integer, measured boolean)
 language sql stable security definer set search_path = ''
 as $$
   -- In two steps so the time index is used, however short the stretch.
   with x as materialized (
-    select y.user_id, y.trail_id, y.hiked_at, y.km, y.gain_m from public.club_hikes y
+    select y.user_id, y.trail_id, y.hiked_at, y.km, y.gain_m, y.log_id is not null as measured from public.club_hikes y
     where y.club_id = p_club and y.hiked_at >= p_from and y.hiked_at < p_to and y.shows_at <= now()
   ), h as (
     select x.*, s.named, case when not s.named then date_trunc('month', x.hiked_at at time zone c.time_zone) end as month
     from x join public.club_shares s on s.club_id = p_club and s.user_id = x.user_id and s.hikes
     join public.clubs c on c.id = p_club
     where s.named or p_quiet
-  ), quiet as (select h.month from h where not h.named group by h.month having count(distinct h.user_id) filter (where h.user_id is distinct from auth.uid()) >= 3)
-  select h.user_id, case when h.named then h.trail_id end, h.hiked_at, h.km, h.gain_m
+  ), quiet as (select h.month from h where not h.named group by h.month having count(distinct h.user_id) filter (where h.measured and h.user_id is distinct from auth.uid()) >= 3)
+  select h.user_id, case when h.named then h.trail_id end, h.hiked_at, h.km, h.gain_m, h.measured
   from h where h.named or h.month in (select q.month from quiet q)
 $$;
 
@@ -722,7 +724,8 @@ language sql immutable set search_path = ''
 as $$ select case when abs(n) < 10 then round(n) else round(n, 1 - floor(log(abs(n)))::integer) end $$;
 
 -- Totals for one stretch of time. A visitor gets them rounded, and null when
--- fewer than five people make them up.
+-- fewer than five people make them up. Visitors' are about measured hikes only,
+-- so the five are five distances.
 create or replace function apex_private.club_totals(c uuid, since timestamptz, until timestamptz, visitor boolean, quiet boolean)
 returns jsonb
 language sql stable security definer set search_path = ''
@@ -733,7 +736,7 @@ as $$
     when count(distinct h.user_id) >= 5 then jsonb_build_object('hikes', apex_private.about(count(*)), 'km', apex_private.about(sum(h.km)), 'gain_m', apex_private.about(sum(h.gain_m)),
       'people', count(distinct h.user_id), 'trails', count(distinct h.trail_id))
   end
-  from apex_private.club_counted(c, since, until, quiet) h
+  from apex_private.club_counted(c, since, until, quiet) h where h.measured or not visitor
 $$;
 
 create or replace function public.club_page(p_slug text, p_period text default 'month')
@@ -793,7 +796,7 @@ begin
       select f.at from public.club_shares s
       cross join lateral (
         select h.hiked_at as at from public.club_hikes h
-        where h.club_id = c.id and h.user_id = s.user_id and h.hiked_at >= from_at and h.shows_at <= now()
+        where h.club_id = c.id and h.user_id = s.user_id and h.log_id is not null and h.hiked_at >= from_at and h.shows_at <= now()
         order by h.hiked_at limit 1
       ) f
       where s.club_id = c.id and s.hikes and s.named
@@ -817,7 +820,7 @@ begin
     select not exists (
       select 1 from pieces x join public.club_shares s on s.club_id = c.id and s.hikes and s.named
       where exists (select 1 from public.club_hikes h
-        where h.club_id = c.id and h.user_id = s.user_id and h.hiked_at >= x.at and h.hiked_at < x.ends and h.shows_at <= now())
+        where h.club_id = c.id and h.user_id = s.user_id and h.log_id is not null and h.hiked_at >= x.at and h.hiked_at < x.ends and h.shows_at <= now())
       group by x.at having count(*) < 5
     ) into show_weeks;
   end if;

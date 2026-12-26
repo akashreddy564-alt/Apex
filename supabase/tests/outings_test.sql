@@ -142,6 +142,9 @@ select t.eq(t.names(), 'hiker2,hiker3,hiker6', 'only people who share their name
 reset role; insert into public.blocks (blocker_id, blocked_id) values (t.id(3), t.id(6));
 select t.me(6); select t.eq(t.names(), 'hiker2,hiker6', 'not someone who blocked you');
 select t.eq((public.club_outings_list(t.club()) #>> '{list,0,came}')::int, 5, 'the number stays');
+reset role; update public.club_shares set trails = false where user_id = t.id(2);
+select t.me(6); select t.eq(t.names(), 'hiker6', 'nor someone who doesn''t share trails');
+reset role; update public.club_shares set trails = true where user_id = t.id(2); select t.me(6);
 select t.ok(not ((public.club_outings_list(t.club()) #> '{list,0}') ? 'code'), 'members get no codes');
 select t.me(2);
 select t.ok((public.club_outings_list(t.club()) #> '{list,0}') ? 'code', 'admins do');
@@ -152,6 +155,36 @@ select t.refused($$select public.club_outings_list(t.club(), 'x')$$, 'no such pe
 select public.update_club(t.club(), '{"visibility": "public"}');
 select t.as_user(null);
 select t.ok(public.club_page('walks', 'all')::text not like '%Ridge Day%', 'nothing on the public page');
+
+-- ---------------- confirmations don't hide one person's distance ----------
+-- A club of its own. Everyone out on one day, one of them with a recording.
+reset role;
+insert into public.clubs (id, slug, name, visibility, time_zone) values ('dddddddd-0000-4000-8000-000000000002', 'sums', 'Sums', 'public', 'UTC');
+insert into public.club_members (club_id, user_id) select 'dddddddd-0000-4000-8000-000000000002', t.id(n) from generate_series(1, 7) n;
+insert into public.club_shares (club_id, user_id, hikes, named) select club_id, user_id, true, true from public.club_members where club_id = 'dddddddd-0000-4000-8000-000000000002';
+insert into public.club_invites (id, club_id, code, outing) values ('dddddddd-0000-4000-8000-000000000003', 'dddddddd-0000-4000-8000-000000000002', 'SUMSSUMS22', true);
+insert into public.club_outings (id, club_id, invite_id, title, hiked_on) values ('dddddddd-0000-4000-8000-000000000004', 'dddddddd-0000-4000-8000-000000000002', 'dddddddd-0000-4000-8000-000000000003', 'Sums', current_date);
+create function t.ledger(who integer, measured boolean) returns void language sql security definer set session_replication_role = replica as $$
+  insert into public.club_hikes (club_id, log_id, outing_id, user_id, hiked_at, shows_at, km, gain_m)
+  values ('dddddddd-0000-4000-8000-000000000002', case when measured then gen_random_uuid() end, case when not measured then 'dddddddd-0000-4000-8000-000000000004'::uuid end,
+    t.id(who), now(), now() - interval '1 minute', case when measured then 7.77 else 0 end, case when measured then 321 else 0 end) $$;
+select t.ledger(1, true); select t.ledger(n, false) from generate_series(2, 5) n;
+select t.as_user(null);
+select t.eq(public.club_page('sums', 'month') -> 'totals', 'null'::jsonb, 'four confirmed and one measured: a visitor would read one person''s distance');
+select t.eq(public.club_page('sums', 'month') -> 'weeks', 'null'::jsonb, 'and in the weekly chart');
+reset role; delete from public.club_hikes where club_id = 'dddddddd-0000-4000-8000-000000000002';
+select t.ledger(n, true) from generate_series(1, 5) n; select t.ledger(6, false);
+select t.as_user(null);
+select t.eq((public.club_page('sums', 'month') #>> '{totals,people}')::int, 5, 'five measured show, and only they count');
+reset role; delete from public.club_hikes where club_id = 'dddddddd-0000-4000-8000-000000000002';
+update public.club_shares set named = false where club_id = 'dddddddd-0000-4000-8000-000000000002' and user_id <> t.id(7);
+select t.ledger(1, true); select t.ledger(n, false) from generate_series(2, 3) n;
+select t.me(7);
+select t.eq((public.club_page('sums', 'month') #>> '{totals,km}')::numeric, 0::numeric, 'two nameless confirmed and one measured: a member would read that one''s');
+reset role; select t.ledger(n, true) from generate_series(4, 5) n;
+select t.me(7);
+select t.eq((public.club_page('sums', 'month') #>> '{totals,km}')::numeric, 23.31, 'three nameless measured count');
+reset role; delete from public.clubs where slug = 'sums';
 
 -- ---------------- closing, taking back, leaving ---------------------------
 select t.me(3);

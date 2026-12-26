@@ -47,9 +47,9 @@ The site talks to Supabase directly with the public key and the person's own ses
 - `club_hikes` is the only thing club pages read. No agreement, no row. It has no route, start point or way back to one.
 - A row appears at midnight in the club's time zone, one day later at the earliest (`shows_at`). That's the calendar day after, so a hike that ends late at night can show soon after midnight; people who want longer can pick 3 or 7 days. The comparison with last month also ends on whole days. Anything that moved with the clock would give away the hour of a hike.
 - Changing what you share, leaving, deleting a hike or marking it "keep out" rewrites or removes rows straight away.
-- Members see names only for people who share with their name. Others add to totals a calendar month at a time, only in months when at least three of them were out, and never to weeks. So no two totals differ by one nameless person. Their trails are never counted or listed.
+- Members see names only for people who share with their name. Others add to totals a calendar month at a time, only in months when at least three of them recorded or imported a hike, and never to weeks. So no two totals differ by one nameless person. Their trails are never counted or listed.
 - A hike hidden from the feed in the app counts, but the club isn't told its trail.
-- Visitors to a public club see totals rounded to two figures, only about people who share with their name, and only when at least five of them contributed. A stretch is left out when subtracting any stretch that starts later (week, month or year) would leave one to four people. They see the 12-week chart only when time, cut at every start shown on the page, has nobody or at least five people in each piece. Then nothing worked out from the figures is about fewer than five. A trail needs three people.
+- Visitors to a public club see totals rounded to two figures, only about hikes measured by people who share with their name, and only when at least five of them contributed. A stretch is left out when subtracting any stretch that starts later (week, month or year) would leave one to four people. They see the 12-week chart only when time, cut at every start shown on the page, has nobody or at least five people in each piece. Then nothing worked out from the figures is about fewer than five. A trail needs three people.
 - A private club shows its name, region and how to join.
 - Admins see every member, also ones who blocked them. Otherwise blocking would be a way not to be removed.
 - Phones don't read imports: `hike_logs_api` and `trails_api` leave them out until an app update can handle them.
@@ -99,6 +99,8 @@ Rules:
 - One hike per person per club hike. Confirming twice changes nothing.
 - A measured hike wins. If someone's own hike from that day (until 4 the next morning) counts in the club, the confirmation adds nothing. Delete that hike, or keep it out of clubs, and the confirmation counts again. This also holds when both are saved at the same moment.
 - Names follow what each person shares with the club. Everyone else is only in the number that came.
+- A name shows on a club hike as soon as someone confirms, whatever delay they chose for their own hikes. The page says so before they tap.
+- Confirmations never help reach a "three people" or "five people" rule. They have no distance, so the total would be the few who measured.
 - A confirmation counts as the person shares: with their name, without it (the three-person month rule), or not at all.
 - Someone who leaves keeps it in their own history; the club stops counting it. Deleting the club hike or the club removes it for everyone.
 - A leader's private trail is never shown. The day, distance and climb of the hike they picked are.
