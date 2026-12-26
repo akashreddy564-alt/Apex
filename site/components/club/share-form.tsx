@@ -19,7 +19,7 @@ export function ShareForm({ value, onChange, club, name = "how" }: { value: Shar
       <p className="mt-1.5 text-[15px] text-muted-ink leading-relaxed">
         Clubs never see your routes, where you started, or what time you were out. Members can see you’re in the club, whatever you pick. You can change this any time.
       </p>
-      <div className="mt-4 border-line border-y">
+      <div className="mt-4 space-y-2.5">
         <Choice checked={how === "named"} name={name} onChange={() => pick("named")} title="My hikes, with my name" value="named">
           You’re on the board. Members see your totals and which trails you hiked.
         </Choice>

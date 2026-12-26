@@ -12,6 +12,7 @@ import { plural } from "@/lib/units";
 import { useLoad } from "@/lib/useLoad";
 
 import { Join } from "./join";
+import { Tear, Ticket } from "./parts/ticket";
 
 export function Invited({ code }: { code: string | null }) {
   const router = useRouter();
@@ -40,18 +41,17 @@ export function Invited({ code }: { code: string | null }) {
     );
   const logo = pictureUrl("club-images", club.logo_path);
   return (
-    <>
+    <Ticket seed={club.slug}>
       {/* eslint-disable-next-line @next/next/no-img-element -- small, resized before upload */}
-      {logo && <img alt="" className="mb-5 size-16 rounded-lg object-cover" src={logo} />}
-      <h1 className="break-words font-display font-extrabold text-[clamp(2.3rem,8vw,3.6rem)] leading-[0.97] tracking-[-0.035em]">You’re invited to {club.name}</h1>
+      {logo && <img alt="" className="relative -mt-16 mb-5 size-20 rounded-2xl object-cover ring-4 ring-white sm:-mt-20" src={logo} />}
+      <h1 className="break-words font-display font-extrabold text-[clamp(2.2rem,7.6vw,3.4rem)] leading-[0.97] tracking-[-0.035em]">You’re invited to {club.name}</h1>
       <p className="mt-4 text-[1.06rem] text-muted-ink leading-relaxed">
         {club.region ? `${club.region}, ` : ""}
         {plural(club.members, "member")}. Keep tracking your hikes in whatever app you like. This is where the club adds them up.
       </p>
       {club.description && <p className="mt-4 max-w-[60ch] whitespace-pre-line break-words leading-relaxed">{club.description}</p>}
-      <div className="mt-9 border-line border-t pt-8">
-        <Join code={code!} name={club.name} onJoined={() => router.push(`/clubs/${club.slug}`)} slug={club.slug} />
-      </div>
-    </>
+      <Tear />
+      <Join code={code!} name={club.name} onJoined={() => router.push(`/clubs/${club.slug}`)} slug={club.slug} />
+    </Ticket>
   );
 }

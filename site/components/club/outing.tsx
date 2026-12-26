@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 
 import { Bones, Button, buttonClass, Face, Notice } from "@/components/account/ui";
 import { countStep } from "@/lib/count";
 import { confirmOuting, outing, type Outing } from "@/lib/outings";
 import { useAccount } from "@/lib/session";
 import { plain } from "@/lib/supabase";
-import { climb, distance, plural, useUnits, type Units } from "@/lib/units";
+import { climb, distance, plural, shortDate, useUnits, type Units } from "@/lib/units";
 import { useLoad } from "@/lib/useLoad";
 
 import { Join } from "./join";
+import { celebrate } from "./parts/bits";
+import { Patch } from "./parts/patch";
+import { Tear, Ticket } from "./parts/ticket";
 
 export function outingFacts(o: Pick<Outing, "trail" | "title" | "region" | "km" | "gain_m">, units: Units) {
   return [o.trail !== o.title && o.trail, o.region, o.km !== null && distance(o.km, units).replace(" ", "\u00a0"), !!o.gain_m && `${climb(o.gain_m, units)} up`.replaceAll(" ", "\u00a0")].filter(Boolean).join(", ");
@@ -53,9 +57,16 @@ function Loaded({ hike, code, reload }: { hike: Outing; code: string; reload: ()
   useEffect(() => {
     if (!hike.member) countStep("opened");
   }, [hike.member]);
+  // The patch gets its colors when you say you were there.
+  const badge = (
+    <motion.div animate={hike.there ? { filter: "grayscale(0) opacity(1)", rotate: 0, scale: 1 } : { filter: "grayscale(0.85) opacity(0.82)", rotate: -7, scale: 0.94 }} data-patch initial={false} transition={{ type: "spring", duration: 0.8, bounce: 0.35 }}>
+      <Patch className="w-40 drop-shadow-[0_10px_16px_rgb(28_33_30/0.3)] sm:w-48" line={shortDate(hike.hiked_on).split(",")[0]!.toUpperCase()} seed={hike.id} />
+    </motion.div>
+  );
   return (
-    <>
-      <h1 className="break-words font-display font-extrabold text-[clamp(2.3rem,8vw,3.6rem)] leading-[0.97] tracking-[-0.035em]">
+    <Ticket badge={badge} seed={hike.club.slug}>
+      <div className="text-center">
+      <h1 className="break-words font-display font-extrabold text-[clamp(2rem,7vw,3rem)] leading-[0.97] tracking-[-0.035em]">
         {hike.there ? hike.title : `Were you on ${hike.title}?`}
       </h1>
       <p className="mt-4 text-[1.06rem] leading-relaxed">
@@ -70,7 +81,9 @@ function Loaded({ hike, code, reload }: { hike: Outing; code: string; reload: ()
         on {longDate(hike.hiked_on)}.
       </p>
       {facts && <p className="mt-1 text-[1.06rem] text-muted-ink leading-relaxed">{facts}</p>}
-      <div className="mt-8 border-line border-t pt-7">
+      </div>
+      <Tear />
+      <div>
         {hike.member ? (
           <Answer hike={hike} reload={reload} />
         ) : (
@@ -91,18 +104,20 @@ function Loaded({ hike, code, reload }: { hike: Outing; code: string; reload: ()
           </>
         )}
       </div>
-    </>
+    </Ticket>
   );
 }
 
 function Answer({ hike, reload }: { hike: Outing; reload: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
   async function say(there: boolean) {
     setBusy(true);
     setError(null);
     try {
       await confirmOuting(hike.id, there);
+      if (there) void celebrate(document.querySelector("[data-patch]") ?? box.current);
       reload();
     } catch (e) {
       setError(plain(e));
@@ -120,7 +135,7 @@ function Answer({ hike, reload }: { hike: Outing; reload: () => void }) {
       ? "You share nothing with this club, so you’re only part of how many came."
       : `It adds one hike to the club’s totals${hike.share === "quiet" ? ", in months when at least three people sharing without their name recorded or imported a hike" : ""}. Distance and climb only come from hikes people measured themselves.`;
   return (
-    <div className="space-y-5">
+    <div className="space-y-5" ref={box}>
       {hike.there && (
         <Notice tone="good">
           <span className="font-semibold">You’re counted.</span> {counts}
@@ -137,7 +152,7 @@ function Answer({ hike, reload }: { hike: Outing; reload: () => void }) {
       )}
       {error && <Notice tone="bad">{error}</Notice>}
       {!hike.there && hike.open && (
-        <Button busy={busy} className="min-h-13 w-full text-[17px] sm:w-auto sm:px-8" onClick={() => say(true)}>
+        <Button busy={busy} className="min-h-14 w-full text-[18px]" onClick={() => say(true)}>
           {busy ? "One moment…" : "I was there"}
         </Button>
       )}

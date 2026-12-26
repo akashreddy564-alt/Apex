@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { MotionConfig } from "motion/react";
 import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
@@ -67,6 +68,7 @@ function HereBar() {
 export function Shell({ children }: { children: ReactNode }) {
   return (
     <SessionProvider>
+      <MotionConfig reducedMotion="user">
       <div className="flex min-h-svh flex-col bg-paper text-ink">
         <a className="skip-link" href="#main">
           Skip to content
@@ -85,6 +87,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
         </footer>
       </div>
+      </MotionConfig>
     </SessionProvider>
   );
 }

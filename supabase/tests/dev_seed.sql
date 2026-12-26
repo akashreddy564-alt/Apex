@@ -20,8 +20,9 @@ insert into lines values
   (9, 'Sample Overlook', 'Sample Range, NC', -83.30, 35.06, 0.050, 830), (10, 'Sample Long Trail, Section 4', 'Sample Range, NC', -83.48, 35.12, 0.090, 1240);
 create function pg_temp.wiggle(lon float8, lat float8, reach float8, off float8) returns geometry language sql as $$
   select st_setsrid(st_makeline(array(select st_makepoint(lon + reach * 0.35 * sin(i / 7.0) + off, lat + reach * i / 60.0) from generate_series(0, 60) i)), 4326) $$;
-insert into public.trails (id, name, region, distance_km, elevation_gain_m, source, path, trailhead)
-  select ('aaaaaaaa-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, tname, region, round((st_length(g::geography) / 1000)::numeric, 2), climb, 'catalog', g, st_startpoint(g)
+insert into public.trails (id, name, region, distance_km, elevation_gain_m, source, path, trailhead, elevation_profile)
+  select ('aaaaaaaa-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid, tname, region, round((st_length(g::geography) / 1000)::numeric, 2), climb, 'catalog', g, st_startpoint(g),
+    (select jsonb_agg(jsonb_build_object('distance_km', i / 10.0, 'elevation_m', round(500 + climb * (sin(pi() * i / 40.0) * 0.8 + 0.1 * sin(i / 2.3 + n) + 0.1)))) from generate_series(0, 40) i)
   from (select *, pg_temp.wiggle(lon, lat, reach, 0) as g from lines) l;
 
 select t.as_user('00000000-0000-4000-8000-000000000001');

@@ -345,7 +345,7 @@ function Details({ club, reload }: { club: ClubFacts; reload: () => void }) {
         <Field autoCapitalize="none" id="club-site" inputMode="url" label="Website" maxLength={200} onChange={(e) => set({ website: e.target.value })} value={form.website} />
         <fieldset>
           <legend className="font-semibold text-[17px]">Who can see the page</legend>
-          <div className="mt-2 border-line border-y">
+          <div className="mt-3 space-y-2.5">
             <Choice checked={form.visibility === "private"} name="visibility" onChange={() => set({ visibility: "private" })} title="Members only" value="private">
               Everyone else sees the club’s name, where it hikes and how to join.
             </Choice>
@@ -356,7 +356,7 @@ function Details({ club, reload }: { club: ClubFacts; reload: () => void }) {
         </fieldset>
         <fieldset>
           <legend className="font-semibold text-[17px]">Who can join without a link</legend>
-          <div className="mt-2 border-line border-y">
+          <div className="mt-3 space-y-2.5">
             <Choice checked={form.joining === "approval"} name="joining" onChange={() => set({ joining: "approval" })} title="Anyone can ask" value="approval">
               You let each person in.
             </Choice>

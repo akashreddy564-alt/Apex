@@ -18,6 +18,10 @@ import { climb, count, distance, plural, shortDate, useUnits } from "@/lib/units
 import { useLoad } from "@/lib/useLoad";
 import { cn } from "@/lib/utils";
 
+import { celebrate, HEAD } from "@/components/club/parts/bits";
+import { Pines } from "@/components/club/parts/poster";
+import { Climbing } from "./climbing";
+
 type Step = "choose" | "reading" | "matching" | "review" | "saving" | "stopped" | "done";
 type Edit = { on: boolean; trail: string | null };
 const PAGE = 60;
@@ -317,14 +321,13 @@ function Choose({ platform, pick, onFiles, error }: { platform: PlatformId | nul
       <div className="mt-9 grid gap-x-14 gap-y-10 lg:grid-cols-[1fr_1.35fr]">
         <fieldset>
           <legend className="font-display font-bold text-[1.4rem] tracking-[-0.02em]">Where are they now?</legend>
-          <div className="mt-4 border-line border-y">
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
             {PLATFORMS.map((p) => (
-              <label className="flex min-h-14 cursor-pointer items-center gap-3.5 border-line border-b px-1 py-3 last:border-b-0 has-checked:bg-white has-focus-visible:outline-2 has-focus-visible:outline-climb sm:px-3" key={p.id}>
-                <input checked={platform === p.id} className="size-[18px] shrink-0 accent-ink" name="platform" onChange={() => pick(p.id)} type="radio" />
-                <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
-                  <span className="font-semibold">{p.name}</span>
-                  <span className="text-[14px] text-muted-ink">{p.short}</span>
-                </span>
+              <label className="press flex min-h-20 cursor-pointer flex-col justify-end rounded-2xl bg-white/45 px-4 py-3.5 ring-1 ring-line transition-[background-color,box-shadow] duration-200 last:odd:col-span-2 hover:bg-white/80 has-checked:bg-forest has-checked:text-paper has-checked:ring-forest has-focus-visible:outline-2 has-focus-visible:outline-climb has-focus-visible:outline-offset-2" key={p.id}>
+                <input checked={platform === p.id} className="peer sr-only" name="platform" onChange={() => pick(p.id)} type="radio" />
+                <span className="font-display font-bold text-[1.12rem] leading-tight tracking-[-0.01em]">{p.name}</span>
+                <span className="mt-0.5 text-[14px] text-muted-ink peer-checked:hidden">{p.short}</span>
+                <span className="mt-0.5 hidden text-[14px] text-paper/85 peer-checked:block">{p.short}</span>
               </label>
             ))}
           </div>
@@ -350,8 +353,8 @@ function Choose({ platform, pick, onFiles, error }: { platform: PlatformId | nul
               )}
               <label
                 className={cn(
-                  "mt-7 flex min-h-44 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-ink/35 border-dashed px-6 py-8 text-center transition-colors hover:bg-white/60 has-focus-visible:outline-2 has-focus-visible:outline-climb",
-                  over && "border-climb bg-white",
+                  "relative isolate mt-7 flex min-h-60 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[28px] border-2 border-ink/35 border-dashed bg-[linear-gradient(180deg,#f6ecd8,#f0dcb8)] px-6 pt-8 pb-16 text-center transition-colors hover:border-ink/60 has-focus-visible:outline-2 has-focus-visible:outline-climb",
+                  over && "border-climb bg-[linear-gradient(180deg,#fff,#f6ecd8)]",
                 )}
                 onDragLeave={() => setOver(false)}
                 onDragOver={(e) => {
@@ -364,8 +367,9 @@ function Choose({ platform, pick, onFiles, error }: { platform: PlatformId | nul
                   onFiles([...e.dataTransfer.files]);
                 }}
               >
-                <span className={buttonClass()}>Choose files</span>
-                <span className="mt-3 text-[15px] text-muted-ink">GPX, TCX, or a ZIP of them. On a computer you can also drop them here.</span>
+                <Pines className="absolute -bottom-px left-0 -z-10 h-20 text-forest" count={26} seed="files" />
+                <span className={cn(buttonClass(), "transition-transform duration-200", over && "scale-110")}>{over ? "Drop them" : "Choose files"}</span>
+                <span className="mt-3 max-w-[40ch] text-[15px] text-ink/80">GPX, TCX, or a ZIP of them. On a computer you can also drop them here.</span>
                 <input
                   className="sr-only"
                   multiple
@@ -385,7 +389,7 @@ function Choose({ platform, pick, onFiles, error }: { platform: PlatformId | nul
               </p>
             </>
           ) : (
-            <p className="border-line border-y py-6 text-muted-ink leading-relaxed">Pick the app or watch you’ve been using, and the steps to get your files show up here.</p>
+            <p className="rounded-2xl bg-raised/60 px-6 py-6 text-muted-ink leading-relaxed">Pick the app or watch you’ve been using, and the steps to get your files show up here.</p>
           )}
         </div>
       </div>
@@ -397,9 +401,9 @@ function Working({ title, note, done, total, unit, cancel, cancelLabel }: { titl
   const share = total ? Math.min(1, done / total) : 0;
   return (
     <div className="max-w-2xl">
-      <h2 className="font-display font-bold text-[1.7rem] tracking-[-0.025em]">{title}</h2>
-      <div aria-label={title} aria-valuemax={total} aria-valuemin={0} aria-valuenow={done} className="mt-6 h-3 overflow-hidden rounded-r-[4px] bg-raised" role="progressbar">
-        <div className="h-full origin-left bg-climb transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `scaleX(${share})` }} />
+      <h2 className={HEAD}>{title}</h2>
+      <div aria-label={title} aria-valuemax={total} aria-valuemin={0} aria-valuenow={done} className="mt-6" role="progressbar">
+        <Climbing share={share} />
       </div>
       <p className="mt-3 font-semibold tabular-nums">
         {count(done)} of {plural(total, unit)}
@@ -618,6 +622,10 @@ function Done({ answers, batch, clubs, undo, more, error }: { answers: Map<strin
   const summary = useLoad(`after:${batch}`, () => rpc<Summary>("my_hiking_summary"));
   const n = { added: 0, duplicate: 0, overlap: 0, invalid: 0 };
   for (const a of answers.values()) n[a]++;
+  const some = n.added > 0;
+  useEffect(() => {
+    if (some) void celebrate(null);
+  }, [some]);
   return (
     <div>
       <p className="mb-6 text-[1.05rem] text-muted-ink leading-relaxed" role="status">

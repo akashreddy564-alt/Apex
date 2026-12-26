@@ -214,6 +214,7 @@ export default function PrivacyPage() {
           <li>Supabase: account sign-in, database, and photo and picture storage.</li>
           <li>Apple and Google: sign-in, if you choose to use them.</li>
           <li>Resend: sending sign-in and verification emails.</li>
+          <li>Fontshare: the lettering on this website. Loading it shows Fontshare your internet address, as with any website you open.</li>
           <li>
             Mapbox: maps, the 3D flyover and place search. When you search for a place, Apex sends Mapbox
             what you type and a point so nearby places come first: in trail search, your rough area, to

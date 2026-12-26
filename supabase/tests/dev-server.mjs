@@ -121,7 +121,9 @@ async function handle(req, url, body) {
     const cols = (url.searchParams.get("select") ?? "*").split(",").map((c) => (c === "*" ? c : ident(c))).join(", ");
     const where = [...url.searchParams].filter(([k]) => !["select", "on_conflict", "columns", "limit", "order"].includes(k))
       .map(([k, v]) => {
-        if (!v.startsWith("eq.")) throw new Error(`the local server only knows eq (${k}=${v})`);
+        const several = /^in\.\((.*)\)$/.exec(v);
+        if (several) return `${ident(k)} in (${several[1].split(",").map((x) => quote(x.replaceAll('"', ""))).join(", ")})`;
+        if (!v.startsWith("eq.")) throw new Error(`the local server only knows eq and in (${k}=${v})`);
         return `${ident(k)} = ${quote(v.slice(3))}`;
       }).join(" and ") || "true";
     const one = (req.headers.accept ?? "").includes("vnd.pgrst.object");

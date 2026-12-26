@@ -1,4 +1,7 @@
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
+"use client";
+
+import { motion } from "motion/react";
+import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
 
 import { initials } from "@/lib/account";
 import { pictureUrl } from "@/lib/supabase";
@@ -12,7 +15,7 @@ const LOOKS = {
 
 export function buttonClass(look: keyof typeof LOOKS = "main", className?: string) {
   return cn(
-    "press inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-center font-semibold text-[15px] leading-tight disabled:cursor-not-allowed disabled:opacity-50",
+    "press inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-center font-semibold text-[15px] leading-tight disabled:cursor-not-allowed disabled:opacity-50",
     LOOKS[look],
     className,
   );
@@ -27,7 +30,7 @@ export function Button({ look = "main", busy = false, className, children, ...re
 }
 
 export const inputClass =
-  "block min-h-12 w-full rounded-lg border border-ink/30 bg-white px-3.5 py-2.5 text-[16px] text-ink placeholder:text-muted-ink aria-invalid:border-d5";
+  "block min-h-12 w-full rounded-xl border border-ink/30 bg-white px-3.5 py-2.5 text-[16px] text-ink placeholder:text-muted-ink aria-invalid:border-d5";
 
 export function Field({ label, hint, error, id, children, ...rest }: InputHTMLAttributes<HTMLInputElement> & { id: string; label: string; hint?: ReactNode; error?: string | null; children?: ReactNode }) {
   const about = [hint && `${id}-hint`, error && `${id}-error`].filter(Boolean).join(" ") || undefined;
@@ -56,8 +59,8 @@ export function Notice({ tone = "note", children, action }: { tone?: "note" | "b
   return (
     <div
       className={cn(
-        "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 border-l-4 bg-raised/70 px-4 py-3 text-[15px] leading-relaxed",
-        tone === "bad" ? "border-d5" : tone === "good" ? "border-streak" : "border-faint",
+        "flex flex-wrap items-center justify-between gap-x-4 gap-y-3 rounded-2xl px-5 py-4 text-[15px] leading-relaxed",
+        tone === "bad" ? "bg-d5/10 ring-1 ring-d5/35" : tone === "good" ? "bg-streak/12 ring-1 ring-streak/35" : "bg-raised/70",
       )}
       role={tone === "bad" ? "alert" : "status"}
     >
@@ -83,7 +86,7 @@ export function Bones({ rows = 4, className }: { rows?: number; className?: stri
   return (
     <div aria-label="Loading" className={cn("space-y-3", className)} role="status">
       {Array.from({ length: rows }, (_, i) => (
-        <div className="h-12 rounded-lg bg-raised motion-safe:animate-pulse" key={i} style={{ width: `${100 - ((i * 17) % 40)}%` }} />
+        <div className="h-14 rounded-2xl bg-raised motion-safe:animate-pulse" key={i} style={{ width: `${100 - ((i * 17) % 40)}%` }} />
       ))}
     </div>
   );
@@ -91,8 +94,8 @@ export function Bones({ rows = 4, className }: { rows?: number; className?: stri
 
 export function Choice({ name, value, checked, onChange, title, children }: { name: string; value: string; checked: boolean; onChange: () => void; title: string; children?: ReactNode }) {
   return (
-    <label className="flex cursor-pointer gap-3.5 border-line border-b px-1 py-4 last:border-b-0 has-checked:bg-white has-focus-visible:outline-2 has-focus-visible:outline-climb sm:px-3">
-      <input checked={checked} className="mt-1 size-[18px] shrink-0 accent-ink" name={name} onChange={onChange} type="radio" value={value} />
+    <label className="flex cursor-pointer gap-3.5 rounded-2xl bg-white/45 px-4 py-4 ring-1 ring-line transition-[background-color,box-shadow] duration-200 hover:bg-white/80 has-checked:bg-white has-checked:ring-2 has-checked:ring-forest has-focus-visible:outline-2 has-focus-visible:outline-climb sm:px-5">
+      <input checked={checked} className="mt-1 size-[18px] shrink-0 accent-forest" name={name} onChange={onChange} type="radio" value={value} />
       <span className="min-w-0">
         <span className="block font-semibold text-[16px]">{title}</span>
         {children && <span className="mt-0.5 block text-[15px] text-muted-ink leading-relaxed">{children}</span>}
@@ -110,19 +113,24 @@ export function Check({ checked, onChange, children, disabled }: { checked: bool
   );
 }
 
-/** Pick one of a few, in a row. */
-export function Tabs<T extends string>({ label, options, value, onChange }: { label: string; options: { id: T; label: string }[]; value: T; onChange: (id: T) => void }) {
+/** Pick one of a few, in a row. The marker slides to the one you pick. */
+export function Tabs<T extends string>({ label, options, value, onChange, dark = false }: { label: string; options: { id: T; label: string }[]; value: T; onChange: (id: T) => void; dark?: boolean }) {
+  const mark = useId();
   return (
-    <div aria-label={label} className="-mx-1 flex max-w-full overflow-x-auto" role="group">
+    <div aria-label={label} className={cn("flex w-fit max-w-full overflow-x-auto rounded-full p-1 [scrollbar-width:none]", dark ? "bg-paper/12" : "bg-raised")} role="group">
       {options.map((o) => (
         <button
           aria-pressed={value === o.id}
-          className="min-h-11 shrink-0 whitespace-nowrap border-transparent border-b-2 px-3 font-medium text-[15px] text-muted-ink hover:text-ink aria-pressed:border-climb aria-pressed:text-ink"
+          className={cn(
+            "press relative min-h-11 shrink-0 whitespace-nowrap rounded-full px-[11px] font-semibold text-[14px] sm:px-4 sm:text-[14.5px]",
+            dark ? "text-paper/85 hover:text-paper focus-visible:outline-paper aria-pressed:text-ink" : "text-muted-ink hover:text-ink aria-pressed:text-ink",
+          )}
           key={o.id}
           onClick={() => onChange(o.id)}
           type="button"
         >
-          {o.label}
+          {value === o.id && <motion.span className={cn("absolute inset-0 rounded-full", dark ? "bg-paper" : "bg-white shadow-[0_1px_3px_rgb(28_33_30/0.14)]")} layoutId={mark} transition={{ type: "spring", duration: 0.45, bounce: 0.16 }} />}
+          <span className="relative">{o.label}</span>
         </button>
       ))}
     </div>

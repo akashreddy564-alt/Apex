@@ -8,6 +8,9 @@ import { useAccount } from "@/lib/session";
 import { plain, rpc, supabase } from "@/lib/supabase";
 import { climb, distance, plural, shortDate, useUnits } from "@/lib/units";
 import { useLoad } from "@/lib/useLoad";
+import { CARD, HEAD } from "@/components/club/parts/bits";
+import { MiniPoster } from "@/components/club/parts/poster";
+import { cn } from "@/lib/utils";
 
 import { History, type Summary } from "./history";
 import { Bones, Button, buttonClass, Notice } from "./ui";
@@ -38,12 +41,15 @@ export function Dashboard() {
     );
   if (summary.data.hikes === 0)
     return (
-      <div className="border-line border-y py-8">
+      <div className={cn(CARD, "overflow-hidden")}>
+        <MiniPoster className="h-40 sm:h-52" seed="first hikes" />
+        <div className="p-6 sm:p-9">
         <h2 className="font-display font-bold text-[1.5rem] tracking-[-0.02em]">No hikes here yet</h2>
         <p className="mt-2 max-w-[54ch] text-muted-ink leading-relaxed">Bring in the ones you’ve already done from AllTrails, Garmin, Gaia or Strava. Hikes you record in the Apex app show up here too.</p>
         <Link className={buttonClass("main", "mt-5")} href="/import">
           Import hikes
         </Link>
+        </div>
       </div>
     );
   return (
@@ -98,7 +104,7 @@ function Hikes({ total, onChange }: { total: number; onChange: () => void }) {
 
   return (
     <section className="mt-14">
-      <h2 className="font-display font-bold text-[1.7rem] tracking-[-0.025em]">Every hike</h2>
+      <h2 className={HEAD}>Every hike</h2>
       <p className="mt-1 max-w-[60ch] text-[15px] text-muted-ink leading-relaxed">Only you see this list. If you share hikes with a club, you can still keep any single one out.</p>
       {error && (
         <div className="mt-4">
@@ -113,11 +119,11 @@ function Hikes({ total, onChange }: { total: number; onChange: () => void }) {
             {hikes.error}
           </Notice>
         ) : (
-          <ul className="border-line border-t">
+          <ul className={cn(CARD, "divide-y divide-line px-4 sm:px-6")}>
             {hikes.data.map((h) => {
               const out = kept.data?.has(h.log_id) ?? false;
               return (
-                <li className="flex flex-wrap items-center gap-x-5 gap-y-1 border-line border-b py-3" key={h.log_id}>
+                <li className="flex flex-wrap items-center gap-x-5 gap-y-1 py-3.5" key={h.log_id}>
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="break-words font-semibold">{h.name}</p>
                     <p className="text-[14px] text-muted-ink">

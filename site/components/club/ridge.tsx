@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useId, useState } from "react";
 
 import type { Week } from "@/lib/clubs";
@@ -44,20 +45,24 @@ export function Ridge({ weeks, className }: { weeks: Week[]; className?: string 
         className="pointer-events-none absolute bottom-full mb-1 w-max max-w-[60vw] text-[14px] leading-snug transition-[left,right] duration-200 ease-out motion-reduce:transition-none"
         style={shown < weeks.length / 2 ? { left: `max(1.25rem, ${((shown + 0.5) / weeks.length) * 100}%)` } : { right: `max(1.25rem, ${((weeks.length - shown - 0.5) / weeks.length) * 100}%)`, textAlign: "right" }}
       >
-        <span className="inline-block rounded-md bg-paper px-2.5 py-1.5 text-ink shadow-[0_1px_0_rgba(28,33,30,0.15)]">
+        <span className="inline-block rounded-xl bg-white px-3.5 py-2 text-ink shadow-[0_2px_10px_rgb(28_33_30/0.12)]">
           <strong className="font-semibold tabular-nums">{climb(week.gain_m ?? 0, units)}</strong>
           <span className="block text-[13px] text-muted-ink">{at === null && shown !== weeks.length - 1 ? `Best week, ${shortDate(week.start)}` : label}</span>
         </span>
       </div>
-      <svg
+      <motion.svg
+        animate={{ scaleY: 1 }}
         aria-hidden
-        className="block h-[clamp(110px,22vw,200px)] w-full touch-pan-y"
+        className="block h-[clamp(110px,22vw,220px)] w-full touch-pan-y"
+        initial={{ scaleY: 0.12 }}
         onPointerLeave={() => setAt(null)}
         onPointerMove={(e) => {
           const box = e.currentTarget.getBoundingClientRect();
           setAt(Math.min(weeks.length - 1, Math.max(0, Math.floor(((e.clientX - box.left) / box.width) * weeks.length))));
         }}
         preserveAspectRatio="none"
+        style={{ transformOrigin: "50% 100%" }}
+        transition={{ type: "spring", duration: 1.2, bounce: 0.16, delay: 0.25 }}
         viewBox={`0 0 ${W} ${H}`}
       >
         <defs>
@@ -72,7 +77,7 @@ export function Ridge({ weeks, className }: { weeks: Week[]; className?: string 
           ))}
         </g>
         <line stroke="#f5f1e8" strokeOpacity={0.55} strokeWidth={1} vectorEffect="non-scaling-stroke" x1={x(shown)} x2={x(shown)} y1={y(values[shown] ?? 0)} y2={H} />
-      </svg>
+      </motion.svg>
       <table className="sr-only">
         <caption>The club’s last 12 weeks</caption>
         <thead>

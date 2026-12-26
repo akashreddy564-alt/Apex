@@ -42,6 +42,7 @@ Order follows dependencies. Dates are targets.
 | 8 | Funnel counts without personal data | P0 | 5, 6 | Joined, imported, came back: counts only, no location, no names | Built (069), tested locally |
 | 9 | Privacy page and terms for imports and clubs | P0 | – | Says what clubs see and what's kept, the daily step counts, and the two notes the browser keeps for them | Written and checked against the code, not reviewed by a lawyer |
 | 10 | App update: read imports in pages, drop undone ones, link to clubs | P1 | 1 | Imports show on the phone, and an undone one disappears. No longer blocks launch | Not started |
+| 10b | Redesign of the club pages: park-poster look from each club's own numbers | P0 | 1–8 | Looked at on phone, tablet and desktop: member, leader, visitor, new club, cover photo, long name, reduced motion | Built, waiting for the owner to look |
 | 11 | Go live, then test on production | P0 | 1–9, owner | Scenarios A–J pass on the live site | Dec 30–Jan 2 |
 | 12 | Club search visibility, share cards, weekly recap | P1 | 11 | | After launch |
 | 13 | FIT files (Garmin's and Strava's bulk downloads) | P2 in the brief; suggest P1 | 3 | | Opens whole-account Garmin history without any approval |

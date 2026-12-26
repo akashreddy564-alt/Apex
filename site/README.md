@@ -3,6 +3,9 @@
 Next.js 16 + Tailwind v4. Components come from three registries through the shadcn CLI (`components.json`):
 
 - **Kokonut UI** (`components/kokonutui/`): topo background, split-flap sign, attract button, status island, card stack, notification stack, activity terrain.
+- **Bklit** (`components/bklit/`): sparkline, for the height of each trail on a club page. MIT, bklit.com.
+- **Motion Primitives** (`components/motion-primitives/`): tilt, for club hike patches. MIT, motion-primitives.com.
+- **NumberFlow** and **canvas-confetti** (npm): rolling club totals, and the burst when someone says they were there.
 - **Bklit** (`components/charts/`): live line chart, particle line, gauge.
 - **Motion** (`motion/react`): scroll parallax, word reveals, layout reorders, nav.
 

@@ -132,7 +132,7 @@ function Form({ club, hikes }: { club: ClubFacts; hikes: Mine[] }) {
       {hikes.length > 0 && (
         <fieldset>
           <legend className="font-semibold text-[17px]">Where the details come from</legend>
-          <div className="mt-2 border-line border-y">
+          <div className="mt-3 space-y-2.5">
             <Choice checked={from === "mine"} name="from" onChange={() => setFrom("mine")} title="One of my hikes" value="mine">
               The club gets its day, distance, climb and trail name, if the trail is on Apex. Never your route.
             </Choice>
