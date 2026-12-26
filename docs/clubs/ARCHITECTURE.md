@@ -69,13 +69,38 @@ The site talks to Supabase directly with the public key and the person's own ses
 
 Measured locally with 250,000 club hikes (500 people with 500 each): club page this month 68 ms, all time 1.0 to 1.4 s, slowest board 1 to 2.7 s, a visitor's all-time page 1.7 to 2.8 s. That's close to the visitor limit, so save all-time totals before a club gets that big. The live limit is 3 s for visitors and 8 s for signed-in people.
 
-## Outings, planned for 068
+## Outings (068)
 
-A leader closes an outing; members confirm from a link. Each number has one meaning:
+An owner or admin adds a hike the club has done, from their own measured hike or typed in. Members tap "I was there" on the club page or from a link. The link works for 30 days, and also lets people join the club, like an invite.
 
-- **Club outings:** hikes the club ran.
-- **Participations:** people times outings.
-- **Member miles:** everyone's distance added up.
-- **Route distance:** the length of the route, counted once.
+| Table | Holds | Who can read it |
+|---|---|---|
+| `club_outings` | Name, day, distance, climb, catalog trail, whether it was measured, its link | Nobody directly |
+| `club_outing_people` | Who confirmed | Nobody directly |
 
-One hike per person per outing. If someone also recorded or imported it, the measured hike wins. A leader's private trail is never shared: each person gets their own, by name.
+Each number has one meaning:
+
+- **Club hikes:** hikes the club ran.
+- **Times:** people times club hikes.
+- **Route distance:** each club hike's length once, however many came.
+- **Member distance:** what members measured themselves. This is the "Hiked" total.
+
+Where a hike comes from, and what it counts for in a club:
+
+| Kind | Hikes and trails | Distance and climb |
+|---|---|---|
+| Recorded in Apex | Yes | Yes |
+| Imported file with times | Yes, if they share imports | Yes |
+| Confirmed on a club hike | Yes | No |
+| Typed in by hand, no date, or a planned route | No | No |
+
+Rules:
+
+- One hike per person per club hike. Confirming twice changes nothing.
+- A measured hike wins. If someone's own hike from that day (until 4 the next morning) counts in the club, the confirmation adds nothing. Delete that hike, or keep it out of clubs, and the confirmation counts again. This also holds when both are saved at the same moment.
+- Names follow what each person shares with the club. Everyone else is only in the number that came.
+- A confirmation counts as the person shares: with their name, without it (the three-person month rule), or not at all.
+- Someone who leaves keeps it in their own history; the club stops counting it. Deleting the club hike or the club removes it for everyone.
+- A leader's private trail is never shown. The day, distance and climb of the hike they picked are.
+- Nothing is written to `hike_logs`, so phones, feeds, weekly boards and alerts don't change.
+- Visitors to a public club see no single club hikes. Without an account, a link shows the hike and the club's name, never people.

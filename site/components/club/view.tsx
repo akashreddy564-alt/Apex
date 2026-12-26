@@ -13,6 +13,7 @@ import { useLoad } from "@/lib/useLoad";
 import { cn } from "@/lib/utils";
 
 import { Join } from "./join";
+import { Outings } from "./outings";
 import { Ridge } from "./ridge";
 
 const PERIODS: { id: Period; label: string; ago: string }[] = [
@@ -259,6 +260,7 @@ function Member({ page, period, leads }: { page: ClubPage; period: Period; leads
           </div>
         </div>
       )}
+      <Outings club={page.club.id} leads={leads} period={fresh ? "all" : period} slug={page.club.slug} />
       <Trails page={page} units={units} />
       {!!page.favorites?.length && (
         <Section note="Ranked by members who share their trails. A trail needs three other people who ranked it, and nobody’s own ranking is shown." title="The club’s favorites">

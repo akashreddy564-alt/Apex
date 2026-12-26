@@ -296,6 +296,6 @@ set session_replication_role = default;
 reset role;
 select t.eq((select string_agg(p.proname, ',' order by p.proname) from pg_proc p where p.pronamespace = 'public'::regnamespace
   and (p.proname like '%club%' or p.proname like '%import%' or p.proname like 'my_hik%' or p.proname = 'match_hikes')
-  and has_function_privilege('anon', p.oid, 'execute')), 'club_invite,club_page', 'open to visitors');
+  and has_function_privilege('anon', p.oid, 'execute')), 'club_invite,club_outing,club_page', 'open to visitors');
 select t.eq((select count(*)::int from pg_proc p where p.pronamespace = 'apex_private'::regnamespace and p.proname like '%club%'
   and has_function_privilege('authenticated', p.oid, 'execute')), 0, 'private ones stay private');

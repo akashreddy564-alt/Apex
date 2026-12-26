@@ -5,8 +5,10 @@ import { useMemo, useState } from "react";
 
 import { Button, Notice } from "@/components/account/ui";
 
-export function inviteLink(code: string) {
-  return `${window.location.origin}/join/${code}`;
+type Kind = "join" | "outing";
+
+export function inviteLink(code: string, kind: Kind = "join") {
+  return `${window.location.origin}/${kind}/${code}`;
 }
 
 function QR({ text }: { text: string }) {
@@ -20,17 +22,17 @@ function QR({ text }: { text: string }) {
     return { path: d, size: n };
   }, [text]);
   return (
-    <svg aria-label="QR code for the invite link" className="size-44 bg-white" role="img" shapeRendering="crispEdges" viewBox={`-3 -3 ${size + 6} ${size + 6}`}>
+    <svg aria-label="QR code for the link" className="size-44 bg-white" role="img" shapeRendering="crispEdges" viewBox={`-3 -3 ${size + 6} ${size + 6}`}>
       <path d={path} fill="#1c211e" />
     </svg>
   );
 }
 
-/** One invite link: copy it, hand it to the phone's share sheet, or show the code. */
-export function InviteLink({ code, club }: { code: string; club: string }) {
+/** One link: copy it, hand it to the phone's share sheet, or show the code. For a club hike, `club` is its name. */
+export function InviteLink({ code, club, kind = "join" }: { code: string; club: string; kind?: Kind }) {
   const [said, setSaid] = useState<string | null>(null);
   const [qr, setQr] = useState(false);
-  const link = inviteLink(code);
+  const link = inviteLink(code, kind);
   async function copy() {
     try {
       await navigator.clipboard.writeText(link);
@@ -46,7 +48,7 @@ export function InviteLink({ code, club }: { code: string; club: string }) {
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button onClick={copy}>{said === "Copied" ? "Copied" : "Copy link"}</Button>
         {typeof navigator !== "undefined" && "share" in navigator && (
-          <Button look="plain" onClick={() => void navigator.share({ title: `Join ${club} on Apex`, url: link }).catch(() => undefined)}>
+          <Button look="plain" onClick={() => void navigator.share({ title: kind === "outing" ? `Were you on ${club}?` : `Join ${club} on Apex`, url: link }).catch(() => undefined)}>
             Share
           </Button>
         )}
@@ -60,7 +62,7 @@ export function InviteLink({ code, club }: { code: string; club: string }) {
       {qr && (
         <div className="mt-4">
           <QR text={link} />
-          <p className="mt-2 text-[14px] text-muted-ink">Point a phone’s camera at it. Works for a trailhead sign or a slide.</p>
+          <p className="mt-2 text-[14px] text-muted-ink">{kind === "outing" ? "Hold it up back at the cars. A phone’s camera opens it." : "Point a phone’s camera at it. Works for a trailhead sign or a slide."}</p>
         </div>
       )}
     </div>

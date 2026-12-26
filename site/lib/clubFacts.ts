@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { ClubPage, InvitedTo } from "./clubs";
+import type { Outing } from "./outings";
 
 /** What anyone signed out may see, for the title and link preview of a page. */
 async function ask<T>(name: string, body: object): Promise<T | null> {
@@ -22,3 +23,4 @@ async function ask<T>(name: string, body: object): Promise<T | null> {
 
 export const publicClub = (slug: string) => ask<ClubPage>("club_page", { p_slug: slug, p_period: "month" });
 export const publicInvite = (code: string) => ask<InvitedTo>("club_invite", { p_code: code });
+export const publicOuting = (code: string) => ask<Outing>("club_outing", { p_code: code });

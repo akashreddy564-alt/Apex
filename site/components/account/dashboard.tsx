@@ -18,7 +18,7 @@ interface Hike {
   hiked_at: string | null;
   km: number;
   gain_m: number;
-  source: "recorded" | "import" | "logged";
+  source: "recorded" | "import" | "logged" | "confirmed";
   platform: string | null;
   score: number | null;
 }
@@ -106,13 +106,13 @@ function Hikes({ total }: { total: number }) {
                   <div className="min-w-0 flex-1 basis-56">
                     <p className="break-words font-semibold">{h.name}</p>
                     <p className="text-[14px] text-muted-ink">
-                      {[h.hiked_at ? shortDate(h.hiked_at) : "No date", h.region, h.source === "import" ? `from ${FROM[h.platform ?? "other"] ?? "a file"}` : h.source === "logged" ? "added by hand" : null].filter(Boolean).join(", ")}
+                      {[h.hiked_at ? shortDate(h.hiked_at) : "No date", h.region, h.source === "import" ? `from ${FROM[h.platform ?? "other"] ?? "a file"}` : h.source === "logged" ? "added by hand" : h.source === "confirmed" ? `confirmed with ${h.platform}` : null].filter(Boolean).join(", ")}
                     </p>
                   </div>
                   <p className="text-[15px] tabular-nums sm:w-52 sm:text-right">
-                    {distance(h.km, units)}, {climb(h.gain_m, units)}
+                    {h.source === "confirmed" ? <span className="text-muted-ink">Not measured</span> : `${distance(h.km, units)}, ${climb(h.gain_m, units)}`}
                   </p>
-                  {h.source !== "logged" && h.hiked_at ? (
+                  {h.source !== "logged" && h.source !== "confirmed" && h.hiked_at ? (
                     <button
                       aria-label={`${out ? "Let clubs count" : "Keep out of clubs:"} ${h.name}`}
                       className="min-h-11 w-32 text-left text-[14px] text-muted-ink underline underline-offset-4 disabled:opacity-50 sm:text-right"

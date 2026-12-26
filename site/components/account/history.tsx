@@ -26,7 +26,9 @@ export function History({ summary }: { summary: Summary }) {
   return (
     <div>
       <p className="max-w-[24ch] font-display font-extrabold text-[clamp(1.8rem,5vw,3rem)] leading-[1.05] tracking-[-0.03em]">
-        {plural(summary.hikes, "hike")}, {distance(summary.km, units)} and {climb(summary.gain_m, units)} of climbing
+        {plural(summary.hikes, "hike")}
+        {/* Hikes confirmed with a club have no distance. */}
+        {summary.km > 0 && `, ${distance(summary.km, units)} and ${climb(summary.gain_m, units)} of climbing`}
         {since && years.length > 0 && ` since ${since}`}.
       </p>
       <p className="mt-4 text-[1.05rem] text-muted-ink leading-relaxed">

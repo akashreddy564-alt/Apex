@@ -62,7 +62,9 @@ create table if not exists public.club_invites (
   created_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   expires_at timestamptz,
-  revoked_at timestamptz
+  revoked_at timestamptz,
+  -- Made with a club hike (068), and shown with it instead of in the list of links.
+  outing boolean not null default false
 );
 create index if not exists club_invites_club on public.club_invites (club_id, created_at desc);
 
@@ -115,7 +117,8 @@ create table if not exists public.club_hike_opt_outs (
 
 create table if not exists public.club_hikes (
   club_id uuid not null,
-  log_id uuid not null references public.hike_logs (id) on delete cascade,
+  -- The measured hike. Null for one confirmed on a club hike (068).
+  log_id uuid references public.hike_logs (id) on delete cascade,
   user_id uuid not null,
   -- A catalog trail, or null.
   trail_id uuid references public.trails (id) on delete set null,
@@ -123,7 +126,7 @@ create table if not exists public.club_hikes (
   shows_at timestamptz not null,
   km numeric(7, 2) not null,
   gain_m integer not null,
-  primary key (club_id, log_id),
+  unique (club_id, log_id),
   foreign key (club_id, user_id) references public.club_members (club_id, user_id) on delete cascade
 );
 create index if not exists club_hikes_time on public.club_hikes (club_id, hiked_at desc) include (user_id, trail_id, shows_at, km, gain_m);
@@ -221,6 +224,10 @@ begin
     and (s.since is null or l.created_at >= s.since)
     and case when src.log_id is null then l.recorded_path is not null else s.imports and src.started_at is not null end
     and not exists (select 1 from public.club_hike_opt_outs o where o.log_id = l.id);
+  -- Club hikes they confirmed (068): a measured hike takes the place of one.
+  if to_regprocedure('apex_private.sync_club_confirmed(uuid, uuid)') is not null then
+    perform apex_private.sync_club_confirmed(c, person);
+  end if;
 end;
 $$;
 
@@ -444,7 +451,7 @@ begin
   return query
   select i.id, i.code, i.label, i.created_at, i.expires_at, i.revoked_at is not null,
     (select count(*)::integer from public.club_members m where m.invite_id = i.id)
-  from public.club_invites i where i.club_id = p_club order by i.revoked_at is not null, i.created_at desc limit 50;
+  from public.club_invites i where i.club_id = p_club and not i.outing order by i.revoked_at is not null, i.created_at desc limit 50;
 end;
 $$;
 
@@ -875,7 +882,7 @@ begin
           join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.named and s.trails
           join public.profiles p on p.id = h.user_id
           join public.trails t on t.id = h.trail_id
-          where h.club_id = c.id and h.shows_at <= now() and not apex_private.blocked_between(auth.uid(), h.user_id)
+          where h.club_id = c.id and h.log_id is not null and h.shows_at <= now() and not apex_private.blocked_between(auth.uid(), h.user_id)
           order by h.hiked_at desc limit 12
         ) r
       )) end;
@@ -905,6 +912,8 @@ as $$
   select rank() over (order by case p_metric when 'km' then x.km when 'hikes' then x.hikes when 'trails' then x.trails else x.gain_m end desc)::integer,
     p.id, p.username, p.display_name, p.avatar_path, x.gain_m, x.km, x.hikes, x.trails, p.id = auth.uid()
   from sums x join public.profiles p on p.id = x.user_id
+  -- A confirmed club hike has no distance or climb, so it earns no place there.
+  where case p_metric when 'hikes' then true when 'trails' then x.trails > 0 when 'km' then x.km > 0 else x.gain_m > 0 end
   order by 1, p.display_name, p.id
   limit 100
 $$;

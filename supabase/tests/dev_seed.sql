@@ -47,5 +47,17 @@ insert into public.hike_logs (user_id, trail_id, duration_seconds, recorded_path
   where w.n <= 24;
 insert into public.trail_rankings (user_id, trail_id, position, score, hike_type)
   select user_id, trail_id, row_number() over (partition by user_id order by trail_id), least(10, 5 + 0.4 * right(trail_id::text, 1)::integer + random()), 'hike' from (select distinct user_id, trail_id from public.hike_logs) x;
+
+-- Three club hikes: one open (code SAMPLEHK23), two older ones closed.
+insert into public.club_invites (club_id, code, label, expires_at, outing)
+  select c.id, x.code, x.title, now() + x.life, true from public.clubs c,
+  (values ('SAMPLEHK23', 'Sample Saturday on the Ridge', interval '27 days'), ('SAMPLEHK24', 'Sample Sunrise at the Bald', interval '-3 days'), ('SAMPLEHK25', 'Sample Welcome Hike', interval '-20 days')) x(code, title, life) where c.slug = 'sample-club';
+insert into public.club_outings (club_id, invite_id, title, trail_id, hiked_on, km, gain_m, measured)
+  select i.club_id, i.id, i.label, ('aaaaaaaa-0000-4000-8000-' || lpad(x.trail::text, 12, '0'))::uuid, (now() at time zone 'America/New_York')::date - x.ago, x.km, x.gain, x.trail <> 8
+  from public.club_invites i join (values ('SAMPLEHK23', 3, 3, 12.9, 720), ('SAMPLEHK24', 1, 18, 9.4, 610), ('SAMPLEHK25', 8, 40, 4.0, null)) x(code, trail, ago, km, gain) on x.code = i.code;
+insert into public.club_outing_people (outing_id, user_id)
+  select o.id, p.id from public.club_outings o cross join public.profiles p join public.club_members m on m.user_id = p.id and m.club_id = o.club_id
+  where p.username <> 'sample4' and abs(hashtext(o.title || p.username)) % 5 < 2;
+select apex_private.sync_club_hikes(s.club_id, s.user_id) from public.club_shares s;
 \o
 select slug, (select count(*) from public.club_hikes h where h.club_id = c.id) as hikes from public.clubs c;

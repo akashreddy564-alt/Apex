@@ -425,7 +425,7 @@ function End({ club }: { club: ClubFacts }) {
   const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   return (
-    <Part note="Everyone’s own hikes and accounts stay. The club, its page and its links go for good." title="Delete the club">
+    <Part note="Hikes people recorded or imported, and their accounts, stay. The club, its page, its links and the club hikes people confirmed go for good." title="Delete the club">
       {error && <Notice tone="bad">{error}</Notice>}
       <Confirm
         ask={`Delete ${club.name}? This can’t be undone.`}

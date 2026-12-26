@@ -15,18 +15,21 @@ interface Props {
   code?: string;
   /** Someone has to say yes first. */
   asks?: boolean;
-  onJoined: () => void;
+  /** Instead of "Join …", when joining does something more. */
+  action?: string;
+  why?: string;
+  onJoined: () => void | Promise<void>;
 }
 
 export function Join(props: Props) {
   return (
-    <Gate why={`Sign in to ${props.asks ? "ask to join" : "join"} ${props.name}`}>
+    <Gate why={props.why ?? `Sign in to ${props.asks ? "ask to join" : "join"} ${props.name}`}>
       <Choose {...props} />
     </Gate>
   );
 }
 
-function Choose({ slug, name, code, asks = false, onJoined }: Props) {
+function Choose({ slug, name, code, asks = false, action, onJoined }: Props) {
   const [share, setShare] = useState<ShareChoice | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -58,7 +61,7 @@ function Choose({ slug, name, code, asks = false, onJoined }: Props) {
       )}
       {error && <Notice tone="bad">{error}</Notice>}
       <Button busy={busy} onClick={go}>
-        {busy ? "One moment…" : asks ? "Ask to join" : `Join ${name}`}
+        {busy ? "One moment…" : asks ? "Ask to join" : action ?? `Join ${name}`}
       </Button>
     </div>
   );

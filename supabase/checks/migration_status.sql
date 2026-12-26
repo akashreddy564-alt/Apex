@@ -120,6 +120,9 @@ from (values
                                            and to_regclass('public.import_batches') is not null),
   (43, '067 clubs',                       to_regclass('public.clubs') is not null
                                            and to_regclass('public.club_hikes') is not null
-                                           and to_regprocedure('public.club_page(text, text)') is not null)
+                                           and to_regprocedure('public.club_page(text, text)') is not null),
+  (44, '068 club hikes',                  to_regclass('public.club_outings') is not null
+                                           and to_regprocedure('public.confirm_outing(uuid, boolean)') is not null
+                                           and to_regprocedure('apex_private.sync_club_confirmed(uuid, uuid)') is not null)
 ) as checks (n, step, ok)
 order by n;

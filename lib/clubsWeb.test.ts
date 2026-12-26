@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { displayNameProblem, initials, MIN_AGE, oldEnough, safeNext, suggestUsername, TERMS_VERSION, usernameProblem } from '../site/lib/account.ts';
+import { amount, whoCame } from '../site/lib/outingRules.ts';
 import { fromShare, slugFrom, toShare } from '../site/lib/clubRules.ts';
 import type { FoundHike } from '../site/lib/import/hikes.ts';
 import { isSure, matchAll, saveAll, steady, type Match, type Saved } from '../site/lib/import/send.ts';
@@ -32,6 +33,16 @@ test('sharing choices survive a round trip, and nothing shared means nothing', (
   assert.deepEqual(toShare({ how: 'off', past: false, imports: true, delay: 24 }), { hikes: false, named: false, trails: false, imports: false, since: 'now', delay_hours: 24 });
   assert.equal(toShare({ how: 'quiet', past: true, imports: true, delay: 0 }).trails, false);
   assert.deepEqual(fromShare(null), { how: 'off', past: false, imports: false, delay: 24 });
+});
+
+test('typed distances, and who came', () => {
+  assert.deepEqual(['8.5', '8,5', '1,200', '1,234.5', ' ', '12'].map(amount), [8.5, 8.5, 1200, 1234.5, null, 12]);
+  for (const bad of ['eight', '-3', '1.2.3', '8 mi']) assert.ok(Number.isNaN(amount(bad)), bad);
+  assert.equal(whoCame([], 3), '');
+  assert.equal(whoCame(['Bo'], 1), 'Bo');
+  assert.equal(whoCame(['Bo', 'Cam', 'Dee', 'Eli'], 4), 'Bo, Cam, Dee and Eli');
+  assert.equal(whoCame(['Bo', 'Cam'], 3), 'Bo, Cam and 1 other');
+  assert.equal(whoCame(['Bo', 'Cam', 'Dee', 'Eli', 'Fern'], 7), 'Bo, Cam, Dee and 4 others');
 });
 
 test('club addresses', () => {
