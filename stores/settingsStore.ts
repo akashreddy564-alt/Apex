@@ -21,12 +21,13 @@ export const useSettings = create<SettingsState>()(
     }),
     {
       name: 'apex-settings',
-      version: 3,
+      version: 4,
       // v2: light is the default. Installs still on the old 'system' default move to light once.
-      // v3: the trail guide is on by default. Before that, "off" was saved for people who never chose it.
+      // v4: the trail guide is off by default again until it has been walked for real. v3 had it on, and saved
+      // that for people who never chose it.
       migrate: (persisted, version) => {
         const saved = { ...((persisted ?? {}) as Record<string, unknown>) };
-        if (version < 3) delete saved.trailGuide;
+        if (version < 4) delete saved.trailGuide;
         return version < 2 && saved.appearance === 'system' ? { ...saved, appearance: 'light' } : saved;
       },
       storage: createJSONStorage(() => AsyncStorage),
