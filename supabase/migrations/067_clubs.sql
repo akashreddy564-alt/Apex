@@ -127,7 +127,7 @@ create table if not exists public.club_hikes (
   foreign key (club_id, user_id) references public.club_members (club_id, user_id) on delete cascade
 );
 create index if not exists club_hikes_time on public.club_hikes (club_id, hiked_at desc) include (user_id, trail_id, shows_at, km, gain_m);
-create index if not exists club_hikes_member on public.club_hikes (club_id, user_id);
+create index if not exists club_hikes_member on public.club_hikes (club_id, user_id, hiked_at);
 create index if not exists club_hikes_log on public.club_hikes (log_id);
 
 do $$
@@ -744,7 +744,7 @@ declare
   from_at timestamptz;
   before timestamptz;
   before_end timestamptz;
-  shorter timestamptz;
+  too_few boolean := false;
   step interval;
   result jsonb;
 begin
@@ -776,21 +776,37 @@ begin
     -- of each hike as it passed.
     before_end := least(((before at time zone c.time_zone) + (date_trunc('day', now() at time zone c.time_zone) - (from_at at time zone c.time_zone))) at time zone c.time_zone, from_at);
   end if;
-  -- For a visitor: the next shorter stretch, which this one could be compared with.
-  shorter := case p_period when 'all' then apex_private.club_since(c.time_zone, 'year') when 'year' then apex_private.club_since(c.time_zone, 'month') when 'month' then apex_private.club_since(c.time_zone, 'week') end;
+  -- A visitor could subtract any stretch that starts later from this one. When
+  -- what's left over is one to four people, this one stays empty. Someone is in
+  -- the leftover when their first hike here is before the later start.
+  if mine is null then
+    with firsts as materialized (
+      select s.named, f.at from public.club_shares s
+      cross join lateral (
+        select h.hiked_at as at from public.club_hikes h
+        where h.club_id = c.id and h.user_id = s.user_id and h.hiked_at >= from_at and h.shows_at <= now()
+        order by h.hiked_at limit 1
+      ) f
+      where s.club_id = c.id and s.hikes
+    )
+    select exists (
+      select 1 from unnest(array['week', 'month', 'year']) p(name)
+      cross join lateral (select apex_private.club_since(c.time_zone, p.name) as start) o
+      join firsts f on f.at < o.start
+      where o.start > from_at
+      group by p.name
+      -- Named people on their own as well: nameless ones who aren't counted
+      -- mustn't make up the number.
+      having count(*) < 5 or count(*) filter (where f.named) between 1 and 4
+    ) into too_few;
+  end if;
 
   return result || jsonb_build_object(
     'locked', false,
     'club', (result -> 'club') || jsonb_build_object('description', c.description, 'website', c.website, 'created_at', c.created_at,
       'members', (select count(*) from public.club_members m where m.club_id = c.id)),
     'totals', case
-      when mine is null and ((
-        -- Everyone in it, counted or not, so this can only err on the quiet side.
-        select count(distinct h.user_id) from public.club_hikes h join public.club_shares s on s.club_id = h.club_id and s.user_id = h.user_id and s.hikes
-        where h.club_id = c.id and h.hiked_at >= from_at and h.hiked_at < shorter and h.shows_at <= now()) between 1 and 4
-        -- And those the totals really count: nameless people left out can't hide one who isn't.
-        or (select count(distinct h.user_id) from apex_private.club_counted(c.id, from_at, shorter, true) h) between 1 and 4
-        or (select count(distinct h.user_id) from apex_private.club_counted(c.id, from_at, shorter, false) h) between 1 and 4) then null
+      when too_few then null
       else apex_private.club_totals(c.id, from_at, 'infinity', mine is null, p_period <> 'week') end,
     -- Part of a month can't include nameless people, so the comparison is
     -- between people on the board, then and now.

@@ -108,7 +108,7 @@ Run on December 25 and 26, 2026, on this branch with main merged. See **Latest r
 | Typecheck: app and site; lint on new site files; site production build | Pass |
 | Browser at 390, 820, 1280 and 1440 px, against the local server | Pass |
 | Independent security review | 15 findings, all fixed or listed under known issues |
-| Automatic review of the commits | 9 findings: 7 fixed, 2 accepted (the next-day delay, and watching totals day by day) |
+| Automatic review of the commits | 11 findings: 9 fixed, 2 accepted (the next-day delay, and watching totals day by day) |
 | GitHub's checks on a clean copy, without the site's packages | Typecheck and clubs tests pass. The repo has no lint step |
 
 Not run: anything on the live database, a real phone, a screen reader, or two people leaving at the same moment (fixed by reading the code, not reproduced).

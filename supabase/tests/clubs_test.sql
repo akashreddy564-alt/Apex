@@ -106,7 +106,7 @@ select t.ok(not exists (select 1 from jsonb_array_elements(public.club_page('tes
 select t.ok(public.club_page('test-club', 'all')::text not like '%Home Loop%', 'a private trail is never named');
 select t.ok(public.club_page('test-club', 'all')::text not like '%83.5%', 'nor placed');
 select t.me(3);
-select t.import(3, 3, interval '6 days');
+select t.import(3, 3, interval '2 days 8 hours');
 select t.eq((public.club_page('test-club', 'all') #>> '{mine,hikes}')::int, 1, 'imports stay out unless shared');
 -- 3 is nameless everywhere, and one nameless hiker isn't even in the totals:
 -- the total minus the board would be them.
@@ -253,6 +253,29 @@ reset role;
 select t.ok(exists (select 1 from public.club_hikes where user_id = t.id(4)), 'an old hike is in the club');
 update public.hike_logs set hidden = true where user_id = t.id(4);
 select t.eq((select count(*)::int from public.club_hikes where user_id = t.id(4)), 0, 'and out of it when its change cannot be followed');
+
+-- ---------------- no total gives away another, on any date ----------------
+-- Straight into the ledger, in a club of its own, so it doesn't matter what
+-- day the tests run. Six people out now, one person a little earlier.
+reset role;
+insert into public.clubs (id, slug, name, visibility, time_zone) values ('dddddddd-0000-4000-8000-000000000001', 'sums-club', 'Sums', 'public', 'UTC');
+insert into public.club_members (club_id, user_id) select 'dddddddd-0000-4000-8000-000000000001', t.id(n) from unnest(array[1, 3, 4, 5, 6, 8]) n;
+insert into public.club_shares (club_id, user_id, hikes, named) select club_id, user_id, true, true from public.club_members where club_id = 'dddddddd-0000-4000-8000-000000000001';
+create function t.sums(p text) returns jsonb language sql security definer as $$ select public.club_page('sums-club', p) -> 'totals' $$;
+create function t.out(at timestamptz, who integer) returns void language sql security definer as $$
+  insert into public.club_hikes (club_id, log_id, user_id, hiked_at, shows_at, km, gain_m) values ('dddddddd-0000-4000-8000-000000000001', gen_random_uuid(), t.id(who), at, now() - interval '1 minute', 5, 100) $$;
+set session_replication_role = replica;
+select t.out(now(), n) from unnest(array[1, 3, 4, 5, 6, 8]) n;
+select t.as_user(null);
+select t.ok((select bool_and(t.sums(p) <> 'null'::jsonb) from unnest(array['week', 'month', 'year', 'all']) p), 'six people, every total shows');
+-- A moment before the later of two starts puts one person between them.
+reset role;
+select t.out(greatest(apex_private.club_since('UTC', 'week'), apex_private.club_since('UTC', 'month')) - interval '1 minute', 1);
+select set_config('request.jwt.claim.sub', '', false);
+select t.eq((select string_agg(p, ',' order by p) from unnest(array['week', 'month', 'year', 'all']) p
+    where apex_private.club_since('UTC', p) < greatest(apex_private.club_since('UTC', 'week'), apex_private.club_since('UTC', 'month')) and t.sums(p) <> 'null'::jsonb), null,
+  'every longer total stays empty, not only the next one');
+set session_replication_role = default;
 
 -- Every club function, and who may call it.
 reset role;
