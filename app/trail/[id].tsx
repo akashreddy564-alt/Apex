@@ -14,6 +14,7 @@ import { ElevationScrubber } from '@/components/craft/ElevationScrubber';
 import { PressScale, SlideToStart } from '@/components/motion';
 import { ShareHikeSheet } from '@/components/share/ShareHikeSheet';
 import { MileByMile } from '@/components/trail/MileByMile';
+import { TrailActions } from '@/components/trail/TrailActions';
 import { TakeItWithYou } from '@/components/trail/TakeItWithYou';
 import { TrailConditions } from '@/components/trail/TrailConditions';
 import { TrailInfo } from '@/components/trail/TrailInfo';
@@ -239,6 +240,7 @@ export default function TrailDetailScreen() {
         )}
 
         <Animated.View style={[entranceStyle, { gap: 12, paddingHorizontal: 16, paddingTop: 14 }]}>
+          <TrailActions key={`actions-${trail.id}`} trail={trail} />
           <TrailSummary trail={trail} headline={headline} onMode={(next) => setPicked({ id: trail.id, mode: next })} />
           <TrailPlaceField key={trail.id} trail={trail} />
           {hasRoute && !mapOnTop ? (

@@ -5,7 +5,7 @@ export type ScoreStyle = 'number' | 'peak' | 'blaze';
 export interface Settings {
   appearance: Appearance;
   scoreStyle: ScoreStyle;
-  /** Live map, distance left and off-trail warnings while recording. Off until it's been proven outdoors. */
+  /** Live map, distance left and off-trail warnings while recording. Off unless the hiker turns it on, until it has been walked for real. */
   trailGuide: boolean;
 }
 

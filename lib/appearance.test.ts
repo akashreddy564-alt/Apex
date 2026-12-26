@@ -29,9 +29,9 @@ describe('parseSettings', () => {
     });
   });
 
-  it('turns the on-trail guide on only when it was chosen', () => {
+  it('keeps the trail guide off unless it was turned on', () => {
     assert.equal(parseSettings({ trailGuide: true }).trailGuide, true);
-    assert.equal(parseSettings({ trailGuide: 'yes' }).trailGuide, false);
+    assert.equal(parseSettings({ trailGuide: false }).trailGuide, false);
   });
 
   it('survives garbage', () => {

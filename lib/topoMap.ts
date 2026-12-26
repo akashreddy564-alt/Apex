@@ -51,7 +51,7 @@ export function readTopoMessage(data: string): TopoMessage | null {
 }
 
 /** JSON that is safe inside a <script> element. */
-function scriptJson(value: unknown): string {
+export function scriptJson(value: unknown): string {
   return JSON.stringify(value)
     .replace(/</g, '\\u003c')
     .replace(new RegExp('\\u2028', 'g'), '\\u2028')
@@ -96,18 +96,20 @@ export interface TopoColors {
   text: string;
 }
 
-export function topoMapHtml(token: string, input: TopoMapInput, first: TopoState, colors: TopoColors): string {
+/** What both map pages draw: the route, your last hike, the mile marks and the named stops. */
+export function mapDrawing(input: TopoMapInput) {
   const line = trailLine(input.path);
-  const config = scriptJson({
-    token,
-    colors,
-    first,
+  return {
     path: thinned(input.path, 2000),
     recorded: thinned(input.recorded ?? [], 2000),
     marks: input.miles ? mileMarks(input.path, input.profile) : [],
     stops: line ? (input.stops ?? []).map((s) => ({ name: s.name, at: round(pointAlong(line, s.atM)) })) : [],
     loop: input.loop,
-  });
+  };
+}
+
+export function topoMapHtml(token: string, input: TopoMapInput, first: TopoState, colors: TopoColors): string {
+  const config = scriptJson({ token, colors, first, ...mapDrawing(input) });
   return `<!doctype html>
 <html>
 <head>

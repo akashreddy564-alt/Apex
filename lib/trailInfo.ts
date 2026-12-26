@@ -36,14 +36,6 @@ export function trailheadPoint(trail: {
   return { lat, lon };
 }
 
-/** Turn-by-turn to the trailhead in the phone's own maps app. */
-export function directionsUrl(point: TrailPoint, os: string): string {
-  const at = `${point.lat.toFixed(6)},${point.lon.toFixed(6)}`;
-  return os === 'ios'
-    ? `https://maps.apple.com/?daddr=${at}&dirflg=d`
-    : `https://www.google.com/maps/dir/?api=1&destination=${at}`;
-}
-
 /** Rounded to about a kilometre: the forecast doesn't need the exact point. */
 export function trailForecastUrl(point: TrailPoint): string {
   const lat = Math.round(point.lat * 100) / 100;

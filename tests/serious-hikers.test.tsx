@@ -8,11 +8,12 @@ jest.mock('@tanstack/react-query', () => ({
   useQuery: ({ queryKey }: { queryKey: string[] }) => ({ data: undefined, isError: false, ...mockQueries[queryKey[0]] }),
 }));
 jest.mock('@/hooks/useTrailSights', () => ({ useTrailSights: () => ({ data: [{ name: 'Mirror Lake', kind: 'lake', atM: 600 }] }) }));
-const mockSave = jest.fn((..._args: unknown[]) => Promise.resolve());
-jest.mock('@/lib/saveGpx', () => ({ saveGpx: (name: string, gpx: string) => mockSave(name, gpx) }));
+let mockAccess = 'full';
+const mockAsk = jest.fn(() => Promise.resolve('full'));
+jest.mock('@/lib/nudgeScheduler', () => ({ notificationAccess: () => Promise.resolve(mockAccess), askForFullAccess: () => mockAsk() }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
-import { GuidePanel, OffTrailBanner } from '@/components/log/GuidePanel';
+import { GuideNotes, GuidePanel, OffTrailBanner } from '@/components/log/GuidePanel';
 import { MileByMile } from '@/components/trail/MileByMile';
 import { TakeItWithYou } from '@/components/trail/TakeItWithYou';
 import { TopWeather } from '@/components/trail/TopWeather';
@@ -43,7 +44,6 @@ const trail = {
 
 beforeEach(() => {
   mockQueries = {};
-  mockSave.mockClear();
 });
 afterEach(() => jest.restoreAllMocks());
 
@@ -77,15 +77,10 @@ it('lists each mile, and nothing for a short walk', () => {
   expect(render(<MileByMile profile={profile.slice(0, 10)} fromLowEnd />).toJSON()).toBeNull();
 });
 
-describe('take it with you', () => {
-  it('saves the trail with its stops', async () => {
+describe('your plan for someone at home', () => {
+  it('never sends a hiker to another app', () => {
     const tree = render(<TakeItWithYou trail={trail} distanceKm={4.4} gainM={400} seconds={7200} />);
-    await press(tree, 'Save this trail as a GPX file');
-    expect(mockSave).toHaveBeenCalledWith('Test-Ridge.gpx', expect.stringContaining('<name>Mirror Lake</name>'));
-  });
-  it('offers no file for a park, where only one path is mapped', () => {
-    const tree = render(<TakeItWithYou trail={{ ...trail, osm_ref: 'park/way/1' }} distanceKm={null} gainM={null} seconds={null} />);
-    expect(texts(tree)).not.toMatch(/GPX/);
+    expect(texts(tree)).not.toMatch(/GPX|watch|app/i);
     expect(texts(tree)).toMatch(/Share plan/);
   });
   it('asks when you’ll be back where the walking time isn’t known', async () => {
@@ -115,8 +110,29 @@ describe('take it with you', () => {
 });
 
 it('says what is left, or why it cannot', () => {
-  const none = { left: null, next: null, off: null };
+  const none = { left: null, next: null, off: null, toTrail: null };
   expect(texts(render(<GuidePanel view={{ ...none, status: 'waiting' }} />))).toMatch(/once you’re on the trail/);
+  expect(texts(render(<GuidePanel view={{ ...none, status: 'waiting', toTrail: { distanceM: 300, toward: 'north' } }} />))).toMatch(/^The trail is 980 ft north of you\./);
   expect(texts(render(<GuidePanel view={{ ...none, status: 'on', next: { name: 'Mirror Lake', distanceM: 1770, climbM: 143 }, left: { label: 'To the end of the trail', distanceM: 12_200, climbM: 1393 } }} />))).toMatch(/Next: Mirror Lake \| 1\.1 mi \| 469 ft climb.*To the end of the trail \| 7\.6 mi/);
   expect(texts(render(<OffTrailBanner off={{ distanceM: 64, toward: 'northwest' }} />))).toBe('You’re 210 ft off the trail | The trail is northwest of you.');
+});
+
+it('says when a warning can’t be heard, and lets you stop warnings and bring them back', async () => {
+  const settle = () => act(async () => undefined);
+  const back = jest.fn();
+  mockAccess = 'full';
+  const fine = render(<GuideNotes muted={false} onUnmute={back} />);
+  await settle();
+  expect(fine.toJSON()).toBeNull();
+  mockAccess = 'undecided';
+  const quiet = render(<GuideNotes muted={false} onUnmute={back} />);
+  await settle();
+  await press(quiet, 'You won’t hear off-trail warnings with your phone locked. Turn on notifications');
+  expect(mockAsk).toHaveBeenCalled();
+  expect(quiet.toJSON()).toBeNull();
+  await press(render(<GuideNotes muted onUnmute={back} />), 'Off-trail warnings are off for this hike. Turn on');
+  expect(back).toHaveBeenCalled();
+  const stop = jest.fn();
+  await press(render(<OffTrailBanner off={{ distanceM: 64, toward: 'north' }} onStop={stop} />), 'Stop off-trail warnings for this hike');
+  expect(stop).toHaveBeenCalled();
 });

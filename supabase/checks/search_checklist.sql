@@ -37,7 +37,8 @@ select step, ok
 from (values
   (1,  'Denver: Mount Morrison is well known',      exists (select 1 from known where place = 'Denver' and name = 'Mount Morrison Trail')),
   (2,  'Denver: Bear Peak is well known',           exists (select 1 from known where place = 'Denver' and name like 'Bear Peak%')),
-  (3,  'Atlanta: Stone Mountain is well known',     exists (select 1 from known where place = 'Atlanta' and name = 'Stone Mountain Trail')),
+  (3,  'Atlanta: Stone Mountain Trail follows a road (064): found, not well known', not exists (select 1 from known where place = 'Atlanta' and name = 'Stone Mountain Trail')
+                                                      and exists (select 1 from public.search_trails('stone mountain trail', st => 'GA') t where t.name = 'Stone Mountain Trail')),
   (4,  'Atlanta: Kennesaw Mountain is well known',  exists (select 1 from known where place = 'Atlanta' and name = 'Kennesaw Mountain Trail')),
   (5,  'Seattle: Mount Si is well known',           exists (select 1 from known where place = 'Seattle' and name = 'Mount Si')),
   (6,  'Seattle: Twin Falls is well known',         exists (select 1 from known where place = 'Seattle' and name = 'Twin Falls Trail')),

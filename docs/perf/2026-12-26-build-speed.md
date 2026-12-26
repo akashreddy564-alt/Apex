@@ -51,8 +51,7 @@ The bundler does not share its cache between worktrees: a new one took 24.3 s af
 - 13 mistakes planted in the code behind the trails screen were all caught by its faster tests.
 - On main (ee6fb6e) with every fix: type check passes, 613 of 613 tests pass twice, in 19.8 and 13.9 s. Without the
   fixes, one run there with an empty cache took 148.7 s and failed 3 tests; those files pass alone with the fixes.
-- The branch starts from 522f685. Merging main conflicts in one place in `trails-screen.test.tsx`: keep the branch's
-  version, with the heading changed to "Worth the drive".
+- Main (ee6fb6e) is merged into the branch; the one overlap, in `trails-screen.test.tsx`, is settled.
 - The icon change alters the shipped bundle. Checked on web at 390x844 and by bundling for iPhone, not run on iOS.
 - Some runs on a busy Mac failed 1-7 tests, before the fixes and twice with them but seven workers. None has failed with four.
 - Not measured: cloud (EAS) builds, native Xcode builds, installs.

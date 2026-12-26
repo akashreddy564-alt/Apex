@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
@@ -16,10 +16,13 @@ import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { queryClient } from '@/lib/queryClient';
 import { say } from '@/lib/say';
 import { suggestedSearches } from '@/lib/searchSuggestions';
-import { trailsNear } from '@/lib/trailSearch';
-import type { TrailHit } from '@/lib/trailSearchRules';
+import { CATALOG_TRAILS } from '@/lib/catalog';
+import { CLOSE_TITLE, DRIVE_TITLE } from '@/lib/searchLabels';
+import { trailsMix } from '@/lib/trailSearch';
+import type { NearMix, TrailHit } from '@/lib/trailSearchRules';
 import { within } from '@/lib/within';
 import { useRecentSearches } from '@/stores/recentSearchStore';
+import { useSearchMap } from '@/stores/searchMapStore';
 import { fonts } from '@/theme/tokens';
 
 const MINUTE_MS = 60_000;
@@ -27,26 +30,28 @@ const MINUTE_MS = 60_000;
 const LOOKUP_WAIT_MS = 4000;
 const LOST = 'Couldn’t find your location. Try again.';
 
-interface Nearby {
-  title: string;
-  hits: TrailHit[];
+interface Nearby extends NearMix {
   /** Nothing failed, so there is no need to look again soon. */
   complete: boolean;
 }
 
 async function lookNearby(near: [number, number]): Promise<Nearby> {
-  const known = await trailsNear(near, { known: true });
-  if (known.hits.length > 0) return { title: 'Well-known near you', hits: known.hits, complete: true };
-  const any = await trailsNear(near, { limit: 10 });
-  return { title: 'Trails near you', hits: any.hits, complete: known.state === 'ok' && any.state === 'ok' };
+  const { close, drive, state } = await trailsMix(near);
+  return { close, drive, complete: state === 'ok' };
 }
 
-/** Well-known trails near the hiker, else the nearest of any kind. */
+/** The 23 trails as pins, for a hiker without location. */
+const CURATED_PINS: TrailHit[] = CATALOG_TRAILS.flatMap((trail) => {
+  const start = trail.trailhead ?? trail.path.coordinates[0];
+  return start ? [{ id: trail.id, name: trail.name, region: trail.region, tag: null, wellKnown: true, point: [start[0], start[1]] as [number, number], awayM: null }] : [];
+});
+
+/** The best close trails, and the best to drive to. */
 function useTrailsNearHere(near: [number, number] | null) {
   return useQuery(
     {
       queryKey: ['trailSearch', 'start', near],
-      queryFn: async (): Promise<Nearby> => (await within(LOOKUP_WAIT_MS, lookNearby(near!))) ?? { title: '', hits: [], complete: false },
+      queryFn: async (): Promise<Nearby> => (await within(LOOKUP_WAIT_MS, lookNearby(near!))) ?? { close: [], drive: [], complete: false },
       enabled: near !== null,
       staleTime: ({ state }) => (state.data?.complete ? 5 * MINUTE_MS : 0),
       gcTime: 5 * MINUTE_MS,
@@ -98,8 +103,23 @@ export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
   }, [notFound]);
   const near = here.late && settled.current ? null : here.near;
   const nearby = useTrailsNearHere(near);
-  const waiting = near ? nearby.isPending || (nearby.isFetching && !nearby.data?.hits.length) : here.checking;
-  const found = near && nearby.data?.hits.length ? nearby.data : null;
+  const count = nearby.data ? nearby.data.close.length + nearby.data.drive.length : 0;
+  const waiting = near ? nearby.isPending || (nearby.isFetching && count === 0) : here.checking;
+  const found = near && count > 0 ? nearby.data! : null;
+  const pins = useMemo(() => (found ? [...found.close, ...found.drive] : CURATED_PINS), [found]);
+  const showOnMap = useSearchMap((s) => s.show);
+  useEffect(() => {
+    if (!waiting) showOnMap(pins, found ? near : null);
+  }, [waiting, pins, found, near, showOnMap]);
+  const section = (title: string, hits: TrailHit[]) =>
+    hits.length > 0 ? (
+      <>
+        <SectionTitle>{title}</SectionTitle>
+        {hits.map((trail) => (
+          <TrailResultRow key={trail.id} trail={trail} yours={yours.get(trail.id)} opener={opener} onOpen={opener.open} />
+        ))}
+      </>
+    ) : null;
 
   return (
     <View>
@@ -130,10 +150,8 @@ export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
         </Animated.View>
       ) : found ? (
         <>
-          <SectionTitle>{found.title}</SectionTitle>
-          {found.hits.map((trail) => (
-            <TrailResultRow key={trail.id} trail={trail} yours={yours.get(trail.id)} opener={opener} onOpen={opener.open} />
-          ))}
+          {section(CLOSE_TITLE, found.close)}
+          {section(DRIVE_TITLE, found.drive)}
         </>
       ) : (
         <CuratedTrails onOpen={opener.open} />

@@ -46,11 +46,13 @@ import { startWeekWidgetSync } from '@/lib/weekWidgetSync';
 import { reconcileTracking } from '@/lib/locationTask';
 import { useUpdateRequired } from '@/hooks/useUpdateRequired';
 import { UpdateRequired } from '@/components/opening/UpdateRequired';
+import { keepOfflineTrails } from '@/stores/offlineMapsStore';
 import { useOnboarding, useOnboardingHydrated } from '@/stores/onboardingStore';
 import { useSettings } from '@/stores/settingsStore';
 import { cssVars, fonts, navTitle } from '@/theme/tokens';
 import { watchConnectivity } from '@/lib/connectivity';
 import { launchUpdate } from '@/lib/launchUpdate';
+import { launchGate } from '@/lib/peakIntro';
 import { persistOptions, queryClient } from '@/lib/queryClient';
 
 watchConnectivity();
@@ -152,6 +154,9 @@ export default function RootLayout() {
   // Lock Screen and Dynamic Island while a hike records (iOS builds with the widget extension).
   useEffect(() => startLiveActivitySync(hikeReady), [hikeReady]);
 
+  // Trails with a saved map stay on the phone, so their pages open with no signal.
+  useEffect(() => keepOfflineTrails(), []);
+
   // The Week ring home-screen widget follows hikes and the goal.
   useEffect(() => startWeekWidgetSync(), []);
   useEffect(() => startSwitchbackWidgetSync(), []);
@@ -165,12 +170,18 @@ export default function RootLayout() {
   const fontsSettled = fontsLoaded || Boolean(fontError);
   const openingSettled = opening.status === 'skip' || (opening.status === 'show' && photoShown);
 
+  // Onboarding doesn't wait for the opening photo; the intro after it does.
+  const { hideSplash, playIntro } = launchGate({
+    updateSettled,
+    fontsSettled,
+    onboardingLoaded,
+    onboarding,
+    openingSettled,
+  });
+
   useEffect(() => {
-    // Onboarding doesn't wait for the opening photo; the intro after it does.
-    if (updateSettled && fontsSettled && onboardingLoaded && (onboarding || openingSettled)) {
-      SplashScreen.hideAsync().catch(() => undefined);
-    }
-  }, [updateSettled, fontsSettled, onboarding, onboardingLoaded, openingSettled]);
+    if (hideSplash) SplashScreen.hideAsync().catch(() => undefined);
+  }, [hideSplash]);
 
   if (!fontsSettled || opening.status === 'deciding' || !onboardingLoaded) {
     return null;
@@ -217,6 +228,7 @@ export default function RootLayout() {
                 }}
               />
               <Stack.Screen name="trails" options={{ title: '', headerBackTitle: 'Home' }} />
+              <Stack.Screen name="saved" options={{ title: 'Saved', headerBackTitle: 'Back' }} />
               <Stack.Screen name="account" options={{ title: 'Settings' }} />
               <Stack.Screen name="username" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="invited-by" options={{ title: '', headerBackTitle: 'Back' }} />
@@ -282,7 +294,7 @@ export default function RootLayout() {
             <FirstAscentReveal blocked={tour.show || onboarding || (opening.status === 'show' && !openingDone)} />
             {/* Takes over from the splash once it hides, then opens onto the photo above. */}
             {opening.status === 'show' && !introDone ? (
-              <PeakIntro play={fontsSettled && openingSettled && !onboarding} onDone={onIntroDone} />
+              <PeakIntro play={playIntro} onDone={onIntroDone} />
             ) : null}
             {onboarding ? <Onboarding onDone={onOnboardingDone} /> : null}
             {onboardingShown.current && introDone ? <AfterOnboarding /> : null}

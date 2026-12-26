@@ -2,9 +2,11 @@ import { useQuery } from '@tanstack/react-query';
 
 import { useHikerStats } from '@/hooks/useHikerStats';
 import { Navigation, Sunset } from 'lucide-react-native';
-import { Linking, Platform, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Text, View } from 'react-native';
 
 import { PressScale } from '@/components/motion';
+import { DirectionsPanel } from '@/components/trail/DirectionsPanel';
 import { TopWeather } from '@/components/trail/TopWeather';
 import { WeatherAlerts } from '@/components/trail/WeatherAlerts';
 import { useColors } from '@/hooks/useColors';
@@ -14,7 +16,6 @@ import {
   clockLabel,
   dayLabel,
   daylightLabel,
-  directionsUrl,
   latestStart,
   parseTrailForecast,
   skyLabel,
@@ -63,6 +64,7 @@ export function TrailInfo({
 }) {
   const c = useColors();
   const point = trailheadPoint(trail);
+  const [routing, setRouting] = useState(false);
   const stats = useHikerStats(trail.id).data ?? null;
   const forecast = useTrailForecast(point ? trailForecastUrl(point) : null);
   const days = forecast.data ?? [];
@@ -98,9 +100,9 @@ export function TrailInfo({
             </Text>
           </View>
             <PressScale
-              accessibilityRole="link"
+              accessibilityRole="button"
               accessibilityLabel="Directions to the trailhead"
-              onPress={() => void Linking.openURL(directionsUrl(point, Platform.OS)).catch(() => undefined)}
+              onPress={() => setRouting(true)}
               hitSlop={6}
               style={{
                 flexDirection: 'row',
@@ -115,6 +117,7 @@ export function TrailInfo({
               <Navigation size={15} strokeWidth={2} color={c.onAccent} />
               <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Directions</Text>
             </PressScale>
+            <DirectionsPanel trail={trail} point={point} open={routing} onClose={() => setRouting(false)} />
         </View>
       ) : null}
 

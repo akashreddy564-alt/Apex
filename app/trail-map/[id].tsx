@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { MapPill } from '@/components/trail/MapPill';
+import { OfflineMapView } from '@/components/trail/OfflineMapView';
 import { TopoView, canShowTopo, type TopoStatus } from '@/components/trail/TopoView';
 import { useColors } from '@/hooks/useColors';
 import { useTrailSights } from '@/hooks/useTrailSights';
@@ -12,6 +13,7 @@ import { ensureTrail } from '@/lib/catalogRemote';
 import type { MapLook } from '@/lib/topoMap';
 import { isParkNetwork, planTrail } from '@/lib/trailPlan';
 import { newestLog } from '@/lib/logRegister';
+import { useHasOfflineMap } from '@/stores/offlineMapsStore';
 import { useTrailCache } from '@/stores/trailCache';
 import { fonts } from '@/theme/tokens';
 
@@ -57,20 +59,26 @@ export default function TrailMapScreen() {
 
   const close = () => (router.canGoBack() ? router.back() : router.replace({ pathname: '/trail/[id]', params: { id } }));
   const hasLine = input.path.length >= 2;
+  const offline = useHasOfflineMap(id) && hasLine;
+  const online = canShowTopo && hasLine && !sights.isLoading && (!offline || look === 'satellite');
+  const shown = offline && look === 'topo' ? 'ready' : status;
+  const state = { look, me: null, track: [], recenter: 0 };
 
   return (
     <View style={{ flex: 1, backgroundColor: c.surface }}>
       {/* The stops are drawn into the page, so it waits for them (briefly) rather than loading twice. */}
-      {canShowTopo && hasLine && !sights.isLoading ? (
-        <TopoView key={tries} id={id} input={input} state={{ look, me: null, track: [], recenter: 0 }} onStatus={setStatus} />
-      ) : null}
-      {status === 'ready' ? null : (
+      {/* A saved map is the topo map, signal or not: what you see at home is what you'll have out there. */}
+      {offline && look === 'topo' ? <OfflineMapView trailId={id} input={input} state={state} /> : null}
+      {online ? <TopoView key={tries} id={id} input={input} state={state} onStatus={setStatus} /> : null}
+      {shown === 'ready' ? null : (
         <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32 }]}>
           <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 15, textAlign: 'center' }}>
             {!hasLine && (trail || looked)
               ? 'This trail has no mapped route.'
               : status === 'failed' || (hasLine && !canShowTopo)
-                ? 'Couldn’t load the map. It needs a signal.'
+                ? offline
+                  ? 'Satellite needs a signal. Your saved topo map doesn’t.'
+                  : 'Couldn’t load the map. It needs a signal.'
                 : 'Loading map…'}
           </Text>
           {status === 'failed' ? (

@@ -1,3 +1,4 @@
+import { Linking } from 'react-native';
 import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 
 import type { Trail } from '@/types/trail';
@@ -12,6 +13,7 @@ jest.mock('@tanstack/react-query', () => ({
 }));
 jest.mock('lucide-react-native', () => new Proxy({}, { get: () => () => null }));
 jest.mock('@/lib/supabase', () => ({ supabase: {} }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
 /* eslint-disable @typescript-eslint/no-require-imports */
 const { TrailInfo } = require('@/components/trail/TrailInfo') as typeof import('@/components/trail/TrailInfo');
@@ -82,4 +84,24 @@ it('works out the latest start from the walking time, or says the hike won’t f
   };
   expect(show(4 * 3600)).toContain('Start by 1:00 pm');
   expect(show(12 * 3600)).toContain('longer than today’s daylight');
+});
+
+it('directions: Google Maps to the trail by name, Apple Maps to its start', () => {
+  mockStats = null;
+  mockDays = [];
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(<TrailInfo trail={{ ...trail, name: 'Vickery Creek Trail', region: 'Roswell, GA' }} />);
+  });
+  const press = (label: RegExp) =>
+    act(() => tree.root.findAll((n) => label.test(n.props.accessibilityLabel ?? '') && typeof n.props.onPress === 'function')[0]!.props.onPress({}));
+  press(/^Directions/);
+  press(/^Google Maps\. To Vickery Creek Trail, Roswell, GA/);
+  press(/^Directions/);
+  press(/^Apple Maps/);
+  expect(open.mock.calls.map(([url]) => url)).toEqual([
+    expect.stringContaining('google.com/maps/dir/?api=1&destination=Vickery%20Creek%20Trail'),
+    expect.stringContaining('maps.apple.com/?daddr='),
+  ]);
 });
