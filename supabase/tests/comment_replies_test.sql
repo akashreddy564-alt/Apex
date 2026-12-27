@@ -115,3 +115,6 @@ reset role;
 -- PostgREST reads a table whose primary key is two foreign keys as a path between their tables.
 select t.eq((select count(*) from pg_constraint where contype='f' and confrelid='public.profiles'::regclass
   and conrelid in ('public.post_comment_likes'::regclass,'public.daily_result_comment_likes'::regclass)), 0::bigint, 'no second path to profiles');
+-- The installed app asks for post_comments with author:profiles(...), which breaks if there are two links.
+select t.eq((select count(*) from pg_constraint where contype='f' and confrelid='public.profiles'::regclass
+  and conrelid = 'public.post_comments'::regclass), 1::bigint, 'one link from comments to profiles');

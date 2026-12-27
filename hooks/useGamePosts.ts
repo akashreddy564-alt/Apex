@@ -127,6 +127,8 @@ export function useGameComments(post: Ref | null) {
 
   const like = useMutation<void, Error, { id: string; liked: boolean }>({
     mutationFn: ({ id, liked }) => setGameCommentLiked(id, uid as string, liked),
+    // One at a time, so a quick like then unlike lands in that order.
+    scope: { id: 'comment-like' },
     onMutate: ({ id, liked }) => void client.setQueryData<ShownGameComment[]>(key, (list) => withCommentLike(list, id, liked)),
     onError: (error, { id, liked }) => {
       client.setQueryData<ShownGameComment[]>(key, (list) => withCommentLike(list, id, !liked));

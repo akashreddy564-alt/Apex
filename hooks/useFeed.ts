@@ -213,6 +213,8 @@ export function useComments(postId: string | undefined) {
     queryClient.setQueryData<ShownComment[]>(['comments', pid], (list) => withCommentLike(list, id, liked));
   const like = useMutation<void, Error, CommentLikeVars>({
     mutationKey: M.commentLike,
+    // One at a time, so a quick like then unlike lands in that order.
+    scope: { id: 'comment-like' },
     onMutate: (vars) => void flip(vars, vars.liked),
     onError: (error, vars) => {
       flip(vars, !vars.liked);
