@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 
 import { FlyoverView } from '@/components/flyover/FlyoverView';
 import { useColors, useResolvedAppearance } from '@/hooks/useColors';
-import { mapPins, pinsMessage, pinsScript, readMapMessage, resultsMapHtml } from '@/lib/resultsMap';
+import { type MapCenter, mapPins, pinsMessage, pinsScript, readMapMessage, resultsMapHtml } from '@/lib/resultsMap';
 import type { TrailHit } from '@/lib/trailSearchRules';
 import { fonts } from '@/theme/tokens';
 
@@ -11,40 +11,43 @@ const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 /** Room to look around, with the first trails of the list still on the screen. */
 const HEIGHT = 270;
 
+/** The blue every phone map uses for "you are here". Nothing else on the map is blue. */
+const YOU = '#1A7CFF';
+
 /** True when this build can draw the map at all. */
 export const canShowMap = Boolean(MAPBOX_TOKEN);
 
 interface ResultsMapProps {
   trails: TrailHit[];
   /** The place searched, or the hiker. */
-  center: [number, number] | null;
+  center: MapCenter | null;
   onOpen: (id: string) => void;
 }
 
 /**
- * The results as pins on a map, well-known trails larger and in the accent
- * color. The list stays under it, so a screen reader loses nothing: the map
+ * The results as pins on a map, well-known trails larger, and the
+ * hiker as the one blue dot. The list stays under it, so a screen reader loses nothing: the map
  * itself is hidden from it.
  */
 export function ResultsMap({ trails, center, onOpen }: ResultsMapProps) {
   const c = useColors();
   const dark = useResolvedAppearance() === 'dark';
   const [failed, setFailed] = useState(false);
+  /** The page can take pins; its map may still be loading. */
+  const [booted, setBooted] = useState(false);
   const [ready, setReady] = useState(false);
   const pins = useMemo(() => mapPins(trails), [trails]);
   // The page is built once (and again only for a new appearance); new results
   // are sent to it, so a chip tap moves the pins instead of reloading Mapbox.
   const latest = useRef({ pins, center });
   latest.current = { pins, center };
-  /** What the page on screen was built with. */
-  const first = useRef(latest.current);
   const html = useMemo(
     () =>
       resultsMapHtml(
         MAPBOX_TOKEN ?? '',
         latest.current.pins,
         latest.current.center,
-        { known: c.climb, other: c.distance, center: c.distance, bg: c.surface, card: c.surface, text: c.fg, muted: c.fgMuted },
+        { trail: c.climb, you: YOU, bg: c.surface, card: c.surface, text: c.fg, muted: c.fgMuted },
         dark,
       ),
     // Colors only change with the appearance.
@@ -52,14 +55,15 @@ export function ResultsMap({ trails, center, onOpen }: ResultsMapProps) {
     [dark],
   );
   useEffect(() => {
+    setBooted(false);
     setReady(false);
-    first.current = latest.current;
   }, [html]);
-  // Only once the page is ready to take them; a change while it loads goes when it's ready.
+  // As soon as the page can take them, so the map opens in the right place. With
+  // nothing to show yet, it waits a moment for this instead of loading the whole country.
   const send = useMemo(
-    () => (!ready || pins === first.current.pins ? null : { script: pinsScript(pins, center), message: pinsMessage(pins, center) }),
+    () => (!booted || (pins.length === 0 && !center) ? null : { script: pinsScript(pins, center), message: pinsMessage(pins, center) }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [ready, pins, center?.[0], center?.[1]],
+    [booted, pins, center?.point[0], center?.point[1], center?.you],
   );
 
   if (!MAPBOX_TOKEN) return null;
@@ -83,12 +87,12 @@ export function ResultsMap({ trails, center, onOpen }: ResultsMapProps) {
             onMessage={(data) => {
               const msg = readMapMessage(data);
               if (msg?.type === 'open') onOpen(msg.id);
+              if (msg?.type === 'boot') setBooted(true);
               if (msg?.type === 'ready') setReady(true);
               if (msg?.type === 'error') setFailed(true);
             }}
           />
           {ready ? null : (
-            // The map's code and tiles can take a few seconds on a slow connection.
             <View pointerEvents="none" style={{ position: 'absolute', inset: 0, alignItems: 'center', justifyContent: 'center' }}>
               <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14 }}>Loading map…</Text>
             </View>

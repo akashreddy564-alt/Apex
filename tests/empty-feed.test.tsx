@@ -3,6 +3,8 @@ import { Share, Text } from 'react-native';
 
 import type { TrailHit } from '@/lib/trailSearchRules';
 
+// The web view is native; Home only uses it to fetch the map's code.
+jest.mock('@/components/search/MapPreload', () => ({ MapPreload: () => null }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );

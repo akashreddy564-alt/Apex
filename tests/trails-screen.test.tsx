@@ -68,6 +68,7 @@ import TrailsScreen from '@/app/trails';
 import { CATALOG_TRAILS } from '@/lib/catalog';
 import { persistOptions, queryClient } from '@/lib/queryClient';
 import { useRecentSearches } from '@/stores/recentSearchStore';
+import { useSearchMap } from '@/stores/searchMapStore';
 import { useTrailCache } from '@/stores/trailCache';
 /* eslint-enable import/first */
 
@@ -176,10 +177,10 @@ afterEach(() => {
 });
 
 describe('nothing typed', () => {
-  it('without location: Near me, three suggestions and the 23 trails, and nothing asks for location', async () => {
+  it('without location: Near me, the filters and the 23 trails, and nothing asks for location', async () => {
     await open();
     expect(button('Near me')).toBeDefined();
-    for (const label of ['Waterfalls near me', 'Summits near me', 'Easier hikes near me']) expect(button(label)).toBeDefined();
+    for (const label of ['Closest', 'Summits', 'Waterfalls', 'Lakes', 'Easier']) expect(selected(label)).toBe(false);
     expect(CATALOG_TRAILS).toHaveLength(23);
     expect(all()).toContain('23 popular trails');
     expect(button(`${CATALOG_TRAILS[0].name}, ${CATALOG_TRAILS[0].region}, moderately strenuous`)).toBeDefined();
@@ -195,10 +196,40 @@ describe('nothing typed', () => {
     await press('Near me');
     expect(mockRequest).toHaveBeenCalledTimes(1);
     expect(headers()).toContain('Worth the drive');
-    // Now it searches, so the suggestions still fill two lines.
+    // Now it searches, so the filters keep their place.
     await press('Near me');
     expect(lastRun()[0]).toBe('Near me');
     expect(mockRequest).toHaveBeenCalledTimes(1);
+  });
+
+  it('a filter searches near the hiker, stays on while that loads, and can be changed', async () => {
+    allowed();
+    const answers: ((found: SearchResult) => void)[] = [];
+    mockRun.mockImplementation(() => new Promise((done) => answers.push(done)));
+    await open();
+    await press('Waterfalls');
+    expect(lastRun()[0]).toBe('Near me');
+    expect(lastRun()[1]).toMatchObject({ near: HERE, filters: { feature: 'waterfall' } });
+    expect(selected('Waterfalls')).toBe(true);
+    await press('Lakes');
+    expect(lastRun()[1]).toMatchObject({ filters: { feature: 'lake' } });
+    expect(mockRequest).not.toHaveBeenCalled();
+    await act(async () => answers.forEach((done) => done(EMPTY)));
+    await wait(10);
+  });
+
+  it('the map opens on the hiker before the trails arrive, then a place isn’t shown as the hiker', async () => {
+    allowed();
+    let arrive = (_: TrailHit[]) => {};
+    mockNear.mockReturnValue(new Promise((done) => (arrive = done)));
+    mockRun.mockResolvedValue({ ...denver, known: [hit('k1', { point: [-105.2, 39.6] })] });
+    await open();
+    expect(useSearchMap.getState()).toMatchObject({ trails: [], center: { point: HERE, you: true } });
+    await act(async () => arrive([hit('d1', { point: [-105.3, 39.7] })]));
+    await wait(20);
+    expect(useSearchMap.getState().trails.map((t) => t.id)).toEqual(['d1']);
+    await search('Denver');
+    expect(useSearchMap.getState().center).toEqual({ point: DENVER.point, you: false });
   });
 
   it('says so when the hiker can’t be found', async () => {
@@ -443,7 +474,7 @@ describe('a place', () => {
     allowed();
     mockRun.mockResolvedValue(result({ nearMe: true, known: [hit('k')], more: [hit('m')] }));
     await open();
-    await press('Waterfalls near me');
+    await press('Waterfalls');
     expect(lastRun()[1].near).toEqual(HERE);
     expect(headers().slice(0, 3)).toEqual(['Trails', 'Near you', 'Well known nearby']);
   });
@@ -756,7 +787,7 @@ describe('when something goes wrong', () => {
     allowed();
     mockRun.mockResolvedValueOnce(result({ status: 'failed', nearMe: true, areaDown: true })).mockResolvedValue(result({ nearMe: true, more: [hit('m')] }));
     await open();
-    await press('Waterfalls near me');
+    await press('Waterfalls');
     expect(all()).toContain('Couldn’t load trails near you.');
     expect(all()).not.toContain('Couldn’t search.');
     await press('Try again');
@@ -820,7 +851,7 @@ describe('when something goes wrong', () => {
     mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
     mockRun.mockResolvedValue(result({ status: 'needs-location', nearMe: true }));
     await open();
-    await press('Waterfalls near me');
+    await press('Waterfalls');
     await wait(1550);
     expect(all()).toContain('Finding your location');
     expect(all()).not.toContain('Allow location');
@@ -880,7 +911,7 @@ it('tells a screen reader how looking for the hiker ended', async () => {
   mockPosition.mockImplementation(() => new Promise((done) => (arrive = done)));
   mockRun.mockResolvedValue(result({ status: 'needs-location', nearMe: true }));
   await open();
-  await press('Waterfalls near me');
+  await press('Waterfalls');
   await wait(1550);
   await act(async () => arrive(null));
   await wait(10);
@@ -923,7 +954,7 @@ it('every button is at least 44 points tall', async () => {
   useRecentSearches.setState({ items: ['Denver'] });
   mockRun.mockResolvedValue(denver);
   await open();
-  for (const label of ['Near me', 'Waterfalls near me', 'Denver', 'Remove Denver', 'Clear recent searches']) expect(tall(label)).toBe(true);
+  for (const label of ['Near me', 'Waterfalls', 'Denver', 'Remove Denver', 'Clear recent searches']) expect(tall(label)).toBe(true);
   await search('Denver');
   for (const label of ['Summits', 'Denver, NC', 'Trail m1, Morrison, CO, 14 mi away', 'Clear search']) expect(tall(label)).toBe(true);
   // One list scrolls up and down; the chip row only scrolls sideways.

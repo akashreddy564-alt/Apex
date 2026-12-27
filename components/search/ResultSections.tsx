@@ -3,7 +3,7 @@ import { View } from 'react-native';
 
 import { PillButton } from '@/components/search/PillButton';
 import { LinkRow, PlaceHeading } from '@/components/search/PlaceLinks';
-import { ChipRow, SearchChip } from '@/components/search/SearchChip';
+import { FilterChips } from '@/components/search/FilterChips';
 import { Note, SectionTitle } from '@/components/search/SectionTitle';
 import { TrailResultRow, type TrailRow } from '@/components/search/TrailResultRow';
 import type { Here } from '@/hooks/useHere';
@@ -11,23 +11,10 @@ import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useTrailOwnerLabels } from '@/hooks/useTrailOwnerLabel';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { useSearchMap } from '@/stores/searchMapStore';
-import { anyChipSet, chipOn, type Chip, type Chips } from '@/lib/searchChips';
+import { anyChipSet, chipOn, FILTER_CHIPS, type Chip, type Chips } from '@/lib/searchChips';
 import type { ResultView } from '@/lib/searchLabels';
 import type { SearchPlace } from '@/lib/searchPlaces';
 import type { SearchResult } from '@/lib/trailSearch';
-
-const CHIPS: { chip: Chip; label: string; nearOnly?: boolean }[] = [
-  { chip: 'closest', label: 'Closest', nearOnly: true },
-  { chip: 'summit', label: 'Summits' },
-  { chip: 'waterfall', label: 'Waterfalls' },
-  { chip: 'lake', label: 'Lakes' },
-  { chip: 'easier', label: 'Easier' },
-  { chip: 'harder', label: 'Harder' },
-  { chip: 'loop', label: 'Loop' },
-  { chip: 'inTown', label: 'In town', nearOnly: true },
-  { chip: 'within10', label: '10 mi', nearOnly: true },
-  { chip: 'within25', label: '25 mi', nearOnly: true },
-];
 
 const byDistance = (a: TrailRow, b: TrailRow) => (a.awayM ?? Infinity) - (b.awayM ?? Infinity);
 
@@ -71,20 +58,21 @@ export function ResultSections({ result, view, chips, shownChips, locationNote, 
   // A chip that was tapped stays, so it can be tapped again. Offline, only to clear one.
   const touched = chips.closest || chips.within !== null || chips.feature !== null || chips.effort !== null || chips.shape !== null;
   // A whole state has no point to measure from: no distance, no Closest.
-  const chipList = CHIPS.filter(({ nearOnly }) => !nearOnly || place?.kind !== 'state');
+  const chipList = FILTER_CHIPS.filter(({ nearOnly }) => !nearOnly || place?.kind !== 'state');
   const closest = chips.closest && place?.kind !== 'state';
   const nearest = closest ? [...known, ...more].sort(byDistance) : [];
   const closestTitle = place ? `Closest to ${place.label}` : 'Closest to you';
-  const center = place?.point ?? (result.nearMe ? here.near ?? null : null);
+  const point = place?.point ?? (result.nearMe ? here.near ?? null : null);
+  const you = !place;
   const showOnMap = useSearchMap((s) => s.show);
   useEffect(() => {
     const listed = [...(result.best ? [result.best] : []), ...result.known, ...result.more];
     // Only a name, or a place half typed: the trails that brought.
     const pins = listed.length > 0 ? listed : [...(result.preview?.trails ?? []), ...result.named];
-    showOnMap(pins, center);
+    showOnMap(pins, point && { point, you });
     // The center only changes with the result, or with the hiker's position.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [result, center?.[0], center?.[1], showOnMap]);
+  }, [result, point?.[0], point?.[1], you, showOnMap]);
   const anyOn = chipList.some(({ chip }) => chipOn(chip, asked, chips));
   const showChips = status === 'offline' ? anyOn : touched || (view.heading !== null && view.answered);
   // A chip's answer is right under it. For a guess ("Chicago Lakes"), the trails of that name come first.
@@ -110,11 +98,7 @@ export function ResultSections({ result, view, chips, shownChips, locationNote, 
       {section(view.namedFirstTitle, view.namedFirst)}
       {view.heading ? <PlaceHeading title={view.heading} also={result.also} onPick={onPick} /> : null}
       {showChips ? (
-        <ChipRow>
-          {chipList.map(({ chip, label }) => (
-            <SearchChip key={chip} label={label} on={chipOn(chip, asked, chips)} onPress={() => onChip(chip)} />
-          ))}
-        </ChipRow>
+        <FilterChips list={chipList} asked={asked} chips={chips} onChip={onChip} />
       ) : null}
       {noteFirst ? emptyNotes : null}
       {view.heading && closest ? section(closestTitle, nearest) : null}
