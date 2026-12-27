@@ -20,6 +20,7 @@ import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { WeekHero } from '@/components/home/WeekHero';
 import { HomeSearchBar, HomeSearchButton } from '@/components/search/HomeSearchBar';
+import { MapPreload } from '@/components/search/MapPreload';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Avatar } from '@/components/social/Avatar';
@@ -281,6 +282,7 @@ function Feed({ profile }: { profile: Profile }) {
       ListHeaderComponent={
         <View>
           <HeaderContours scrollY={scrollY} />
+          <MapPreload />
           <Header search />
           <GeorgiaCard />
           <WeekHero tourTarget />
@@ -358,6 +360,7 @@ export default function HomeScreen() {
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
       <HeaderContours scrollY={scrollY} />
+      <MapPreload />
       <Header />
       <HomeSearchBar />
       <GeorgiaCard />

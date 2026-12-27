@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import Animated, { useAnimatedStyle, useReducedMotion, withTiming } from 'react-native-reanimated';
 
 import { Skeleton } from '@/components/motion';
+import { FilterChips } from '@/components/search/FilterChips';
 import { ResultSections } from '@/components/search/ResultSections';
 import type { Here } from '@/hooks/useHere';
 import type { OpenTrail } from '@/hooks/useOpenTrail';
@@ -92,7 +93,17 @@ export function SearchResults({ search, filters, here, opener, onSearch }: Searc
     return { opacity: reduceMotion ? opacity : withTiming(opacity, { duration: 160 }) };
   }, [loading, reduceMotion]);
 
-  if (!result || !view) return <Skeleton shape="line" count={8} />;
+  if (!result || !view) {
+    return (
+      <>
+        {/* Tapped on the start page, the chips stay while its first answer loads. */}
+        {chips === NO_CHIPS ? null : (
+          <FilterChips asked={{}} chips={chips} onChip={(chip) => onSearch({ ...search, chips: toggleChip(chip, {}, chips), now: true })} />
+        )}
+        <Skeleton shape="line" count={8} />
+      </>
+    );
+  }
 
   return (
     <Animated.View style={dim}>

@@ -6,7 +6,8 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { Skeleton } from '@/components/motion';
 import { CuratedTrails } from '@/components/search/CuratedTrails';
 import { LinkRow } from '@/components/search/PlaceLinks';
-import { ChipRow, SearchChip } from '@/components/search/SearchChip';
+import { FilterChips } from '@/components/search/FilterChips';
+import { SearchChip } from '@/components/search/SearchChip';
 import { Note, SectionTitle } from '@/components/search/SectionTitle';
 import { TrailResultRow } from '@/components/search/TrailResultRow';
 import { useColors } from '@/hooks/useColors';
@@ -15,7 +16,7 @@ import type { OpenTrail } from '@/hooks/useOpenTrail';
 import { useYourStatsByTrail } from '@/hooks/useYourTrailStats';
 import { queryClient } from '@/lib/queryClient';
 import { say } from '@/lib/say';
-import { suggestedSearches } from '@/lib/searchSuggestions';
+import { NO_CHIPS, toggleChip, type Chips } from '@/lib/searchChips';
 import { CATALOG_TRAILS } from '@/lib/catalog';
 import { CLOSE_TITLE, DRIVE_TITLE } from '@/lib/searchLabels';
 import { trailsMix } from '@/lib/trailSearch';
@@ -87,10 +88,10 @@ function RecentSearches({ onSearch }: { onSearch: (text: string) => void }) {
 interface SearchStartProps {
   here: Here;
   opener: OpenTrail;
-  onSearch: (text: string) => void;
+  onSearch: (text: string, chips?: Chips) => void;
 }
 
-/** Before anything is typed: recent searches, suggestions, then trails. */
+/** Before anything is typed: the filters under the map, recent searches, then trails. */
 export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
   const yours = useYourStatsByTrail();
   const [tapped, setTapped] = useState(false);
@@ -108,8 +109,12 @@ export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
   const found = near && count > 0 ? nearby.data! : null;
   const pins = useMemo(() => (found ? [...found.close, ...found.drive] : CURATED_PINS), [found]);
   const showOnMap = useSearchMap((s) => s.show);
+  const aim = useSearchMap((s) => s.aim);
   useEffect(() => {
-    if (!waiting) showOnMap(pins, found ? near : null);
+    if (waiting && near) aim({ point: near, you: true });
+  }, [waiting, near, aim]);
+  useEffect(() => {
+    if (!waiting) showOnMap(pins, found && near ? { point: near, you: true } : null);
   }, [waiting, pins, found, near, showOnMap]);
   const section = (title: string, hits: TrailHit[]) =>
     hits.length > 0 ? (
@@ -123,8 +128,7 @@ export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
 
   return (
     <View>
-      <RecentSearches onSearch={onSearch} />
-      <ChipRow>
+      <FilterChips asked={{}} chips={NO_CHIPS} onChip={(chip) => onSearch('Near me', toggleChip(chip, {}, NO_CHIPS))}>
         <SearchChip
           label="Near me"
           pin
@@ -138,11 +142,9 @@ export function SearchStart({ here, opener, onSearch }: SearchStartProps) {
             void here.findMe();
           }}
         />
-        {suggestedSearches(new Date().getMonth() + 1).map((text) => (
-          <SearchChip key={text} label={text} onPress={() => onSearch(text)} />
-        ))}
-      </ChipRow>
+      </FilterChips>
       {notFound ? <Note>{LOST}</Note> : null}
+      <RecentSearches onSearch={onSearch} />
       {waiting ? (
         // Usually a moment, so nothing flashes by.
         <Animated.View entering={FadeIn.delay(150)} style={{ paddingTop: 48 }}>
