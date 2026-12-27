@@ -30,7 +30,9 @@ select t.as_user(:D);
 -- A reply to a reply joins the thread; a forged reply_to_user is ignored.
 insert into public.post_comments (id, post_id, user_id, body, parent_id, reply_to_user) values (:C3,:P,:D,'deeper',:C2,:E);
 select t.eq((select parent_id from public.post_comments where id=:C3), :C1::uuid, 'one level deep');
+reset role; -- 071 keeps reply_to_user from the app
 select t.eq((select reply_to_user from public.post_comments where id=:C3), :C::uuid, 'answers cathy');
+select t.as_user(:D);
 -- Not across posts, and not for someone who can't see the hike.
 select t.refused(format('insert into public.post_comments (post_id,user_id,body,parent_id) values (%L,%L,%L,%L)', :P2, :D, 'x', :C1), 'isn''t there');
 select t.as_user(:E);
