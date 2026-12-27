@@ -6,6 +6,7 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { Pressable, Text, View } from 'react-native';
 
+import { FeedBox, FeedPeaks } from '@/components/feed/FeedPeaks';
 import { LikersSheet } from '@/components/feed/LikersSheet';
 import { PostMedia } from '@/components/feed/PostMedia';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
@@ -31,12 +32,15 @@ function ActionButton({
   onPress,
   children,
   selected,
+  end = false,
 }: {
   label: string;
   count?: number;
   onPress: () => void;
   children: React.ReactNode;
   selected?: boolean;
+  /** Holds its icon to the right, for the buttons at the row's end. */
+  end?: boolean;
 }) {
   const c = useColors();
   return (
@@ -47,7 +51,7 @@ function ActionButton({
       onPress={onPress}
       hitSlop={6}
       to={0.86}
-      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, paddingRight: 6 }}
+      style={{ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 44, minWidth: 44, ...(end ? { justifyContent: 'flex-end' as const } : { paddingRight: 6 }) }}
     >
       {children}
       {count ? (
@@ -65,6 +69,8 @@ interface PostCardProps {
   onOpen?: (post: FeedPost, focusComment?: boolean) => void;
   /** The full hike view shows every word of the notes and a taller strip. */
   full?: boolean;
+  /** Already inside a card, as on a person's page: no box of its own, so no peaks. */
+  inCard?: boolean;
   /** Report or block, on other people's posts. */
   onMore?: (post: FeedPost) => void;
   /** The loaded feed. Reasons compare this post with the same author's others in it. */
@@ -76,9 +82,11 @@ interface PostCardProps {
  * route and photos, their notes, how it compares to yours, then like,
  * comment and save.
  */
-export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, feed }: PostCardProps) {
+export function PostCard({ post, mine, onLike, onOpen, full = false, inCard = false, onMore, feed }: PostCardProps) {
   const c = useColors();
   const router = useRouter();
+  // In a feed the post opens on tap and sits in a box; the full page and the setup example don't.
+  const boxed = Boolean(onOpen) && !full && !inCard;
   const [width, setWidth] = useState(0);
   const [likersOpen, setLikersOpen] = useState(false);
   const hasTrail = useTrailCache((s) => s.trails.some((trail) => trail.id === post.trailId));
@@ -206,6 +214,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
             route={batch ? [] : post.route}
             photos={post.photos}
             width={width}
+            tile={boxed ? c.bg : c.surface}
             height={full ? Math.round(width * 0.8) : Math.round(width * 0.62)}
             onTap={full ? undefined : () => onOpen?.(post)}
             onDoubleTap={() => {
@@ -236,7 +245,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
       ) : null}
 
       <TapShield>
-      <View className="mt-2 flex-row items-center gap-4">
+      <View className={`mt-2 flex-row items-center ${boxed ? 'gap-2' : 'gap-4'}`}>
         <View style={{ flexDirection: 'row', alignItems: 'center' }}>
           <ActionButton label={post.liked ? 'Unlike' : 'Like'} onPress={() => onLike(post)} selected={post.liked}>
             <Heart
@@ -261,29 +270,32 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, onMore, fee
         <ActionButton label="Comment" count={post.commentCount} onPress={() => onOpen?.(post, true)}>
           <MessageCircle size={21} strokeWidth={1.7} color={c.fg2} />
         </ActionButton>
-        {post.isMine ? null : (
-          <View className="ml-auto">
+        {boxed ? <FeedPeaks /> : null}
+        {/* The same width on every post, so the peaks stand in the same place. */}
+        <View style={{ marginLeft: 'auto', minWidth: boxed ? 88 : undefined, flexDirection: 'row', justifyContent: 'flex-end' }}>
+          {post.isMine ? null : (
             <ActionButton
+              end
               label={saved ? 'Saved to want to hike' : 'Save trail'}
               onPress={() => toggleSaved({ trailId: post.trailId, name: post.trailName, region: post.region })}
               selected={saved}
             >
               <Bookmark size={21} strokeWidth={1.7} color={saved ? c.accent : c.fg2} fill={saved ? c.accent : 'transparent'} />
             </ActionButton>
-          </View>
-        )}
-        {!post.isMine && onMore ? (
-          <ActionButton label={`More for ${post.displayName}’s hike`} onPress={() => onMore(post)}>
+          )}
+          {!post.isMine && onMore ? (
+          <ActionButton end label={`More for ${post.displayName}’s hike`} onPress={() => onMore(post)}>
             <MoreHorizontal size={21} strokeWidth={1.7} color={c.fg2} />
           </ActionButton>
-        ) : null}
+          ) : null}
+        </View>
       </View>
       </TapShield>
       <LikersSheet postId={likersOpen ? post.id : null} onClose={() => setLikersOpen(false)} />
     </View>
   );
 
-  return <DoubleTapLike post={post} onLike={onLike} onOpen={full ? undefined : onOpen}>{body}</DoubleTapLike>;
+  return <DoubleTapLike post={post} onLike={onLike} onOpen={full ? undefined : onOpen}>{boxed ? <FeedBox>{body}</FeedBox> : body}</DoubleTapLike>;
 }
 
 type TapGesture = ReturnType<typeof Gesture.Tap>;

@@ -19,8 +19,9 @@ import {
   type PostComment,
 } from '@/lib/feed';
 import { apiError } from '@/lib/apiError';
+import { threadRoot, withCommentLike, withoutThread } from '@/lib/commentThreads';
 import { appendComment, dropComment, mapPosts, tempId, withCommentDelta, withLike } from '@/lib/optimistic';
-import { M, type CommentAddVars, type LikeVars } from '@/lib/queryClient';
+import { M, type CommentAddVars, type CommentLikeVars, type LikeVars } from '@/lib/queryClient';
 import { LIMITS, sanitizeText } from '@/lib/sanitize';
 
 export const feedKey = (uid: string | null) => ['feed', uid] as const;
@@ -166,9 +167,9 @@ export function useComments(postId: string | undefined) {
     queryClient.setQueryData<FeedPost | null>(['post', id], (post) => (post ? withCommentDelta(post, delta) : post));
   };
 
-  const add = useMutation<void, Error, CommentAddVars>({
+  const add = useMutation<void, Error, CommentAddVars & { parentId: string | null }>({
     mutationKey: M.commentAdd,
-    onMutate: ({ postId: id, body, localId }) => {
+    onMutate: ({ postId: id, body, localId, parentId }) => {
       queryClient.setQueryData<ShownComment[]>(['comments', id], (list) =>
         appendComment(list, {
           id: localId,
@@ -177,6 +178,9 @@ export function useComments(postId: string | undefined) {
           displayName: me?.display_name ?? 'You',
           body,
           createdAt: new Date().toISOString(),
+          parentId,
+          likeCount: 0,
+          liked: false,
           pending: true,
         }),
       );
@@ -188,18 +192,31 @@ export function useComments(postId: string | undefined) {
       Alert.alert('Couldn’t post your comment', apiError(error).message);
     },
   });
-  const remove = useMutation<void, Error, { id: string; postId: string }, ShownComment[] | undefined>({
+  // Deleting a comment takes its replies with it, so the count drops by all of them.
+  const remove = useMutation<void, Error, { id: string; postId: string }, { before: ShownComment[] | undefined; gone: number }>({
     mutationKey: M.commentDelete,
     onMutate: ({ id, postId: pid }) => {
       const before = queryClient.getQueryData<ShownComment[]>(['comments', pid]);
-      queryClient.setQueryData<ShownComment[]>(['comments', pid], (list) => dropComment(list, id));
-      bumpCount(pid, -1);
-      return before;
+      queryClient.setQueryData<ShownComment[]>(['comments', pid], (list) => withoutThread(list, id));
+      const gone = (before?.length ?? 0) - withoutThread(before, id).length;
+      bumpCount(pid, -gone);
+      return { before, gone };
     },
-    onError: (error, { postId: pid }, before) => {
-      queryClient.setQueryData(['comments', pid], before);
-      bumpCount(pid, 1);
+    onError: (error, { postId: pid }, context) => {
+      queryClient.setQueryData(['comments', pid], context?.before);
+      bumpCount(pid, context?.gone ?? 0);
       Alert.alert('Couldn’t delete the comment', apiError(error).message);
+    },
+  });
+
+  const flip = ({ id, postId: pid }: CommentLikeVars, liked: boolean) =>
+    queryClient.setQueryData<ShownComment[]>(['comments', pid], (list) => withCommentLike(list, id, liked));
+  const like = useMutation<void, Error, CommentLikeVars>({
+    mutationKey: M.commentLike,
+    onMutate: (vars) => void flip(vars, vars.liked),
+    onError: (error, vars) => {
+      flip(vars, !vars.liked);
+      Alert.alert('Couldn’t update your like', apiError(error).message);
     },
   });
 
@@ -209,10 +226,14 @@ export function useComments(postId: string | undefined) {
     loading: Boolean(postId) && uid !== null && query.isPending && query.data === undefined,
     error: query.error ? query.error.message : null,
     /** Shows the comment at once; it goes out now, or when back online. */
-    add: (body: string) => {
+    add: (body: string, replyTo?: ShownComment) => {
       const text = sanitizeText(body, LIMITS.comment);
       if (!text || !postId || !uid) return;
-      add.mutate({ postId, userId: uid, body: text, localId: tempId() });
+      add.mutate({ postId, userId: uid, body: text, localId: tempId(), replyTo: replyTo?.id ?? null, parentId: replyTo ? threadRoot(replyTo) : null });
+    },
+    /** Likes it, or takes your like back. */
+    like: (comment: ShownComment) => {
+      if (postId && uid && !comment.pending) like.mutate({ id: comment.id, postId, userId: uid, liked: !comment.liked });
     },
     remove: (id: string) => {
       if (postId && !id.startsWith('local-')) remove.mutate({ id, postId });

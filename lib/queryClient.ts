@@ -5,7 +5,7 @@ import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-cl
 
 import { isOffline } from '@/lib/apiError';
 import { markOffline } from '@/lib/connectivity';
-import { setLiked, addComment, deleteComment } from '@/lib/feed';
+import { setLiked, addComment, deleteComment, setCommentLiked } from '@/lib/feed';
 import { removeFriend, respondToRequest, sendFriendRequest } from '@/lib/friends';
 import { leaveGroup, removeMember } from '@/lib/groups';
 import { blockPerson, markNotificationsRead, sendReport, unblockPerson, type ReportInput } from '@/lib/safety';
@@ -25,6 +25,7 @@ export const M = {
   like: ['like'],
   commentAdd: ['comment', 'add'],
   commentDelete: ['comment', 'delete'],
+  commentLike: ['comment', 'like'],
   friend: ['friend'],
   block: ['block'],
   unblock: ['unblock'],
@@ -36,7 +37,9 @@ export const M = {
 
 export type FriendVars = { personId: string; action: 'add' | 'accept' | 'decline' | 'remove' };
 export type LikeVars = { postId: string; userId: string; liked: boolean };
-export type CommentAddVars = { postId: string; userId: string; body: string; localId: string };
+/** `replyTo` is missing on comments queued before replies existed. */
+export type CommentAddVars = { postId: string; userId: string; body: string; localId: string; replyTo?: string | null };
+export type CommentLikeVars = { id: string; postId: string; userId: string; liked: boolean };
 
 function makeClient(): QueryClient {
   const client: QueryClient = new QueryClient({
@@ -81,12 +84,15 @@ function makeClient(): QueryClient {
     mutationFn: ({ postId, userId, liked }: LikeVars) => setLiked(postId, userId, liked),
   });
   client.setMutationDefaults(M.commentAdd, {
-    mutationFn: ({ postId, userId, body }: CommentAddVars) => addComment(postId, userId, body),
+    mutationFn: ({ postId, userId, body, replyTo }: CommentAddVars) => addComment(postId, userId, body, replyTo),
     onSettled: refresh('comments', 'post', 'feed'),
   });
   client.setMutationDefaults(M.commentDelete, {
     mutationFn: ({ id }: { id: string }) => deleteComment(id),
     onSettled: refresh('comments', 'post', 'feed'),
+  });
+  client.setMutationDefaults(M.commentLike, {
+    mutationFn: ({ id, userId, liked }: CommentLikeVars) => setCommentLiked(id, userId, liked),
   });
   client.setMutationDefaults(M.friend, {
     mutationFn: async ({ personId, action }: FriendVars) => {

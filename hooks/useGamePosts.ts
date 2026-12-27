@@ -3,11 +3,13 @@ import { Alert } from 'react-native';
 
 import { useAuth } from '@/hooks/useAuth';
 import { apiError } from '@/lib/apiError';
+import { threadRoot, withCommentLike, withoutThread } from '@/lib/commentThreads';
 import {
   addGameComment,
   deleteGameComment,
   fetchGameComments,
   fetchGamePosts,
+  setGameCommentLiked,
   setGameLiked,
   type GameComment,
   type GamePost,
@@ -73,9 +75,9 @@ export function useGameComments(post: Ref | null) {
     if (post) patch(client, post.id, (p) => ({ ...p, commentCount: Math.max(0, p.commentCount + delta) }));
   };
 
-  const add = useMutation<void, Error, { body: string; localId: string }>({
-    mutationFn: ({ body }) => addGameComment(post as Ref, uid as string, body),
-    onMutate: ({ body, localId }) => {
+  const add = useMutation<void, Error, { body: string; localId: string; replyTo?: ShownGameComment }>({
+    mutationFn: ({ body, replyTo }) => addGameComment(post as Ref, uid as string, body, replyTo?.id ?? null),
+    onMutate: ({ body, localId, replyTo }) => {
       const me = client.getQueryData<{ username: string; display_name: string; avatar_path?: string | null } | null>([
         'profile',
         uid,
@@ -91,6 +93,9 @@ export function useGameComments(post: Ref | null) {
           body,
           createdAt: new Date().toISOString(),
           isMine: true,
+          parentId: replyTo ? threadRoot(replyTo) : null,
+          likeCount: 0,
+          liked: false,
           pending: true,
         },
       ]);
@@ -103,18 +108,29 @@ export function useGameComments(post: Ref | null) {
     },
     onSettled: () => void client.invalidateQueries({ queryKey: key }),
   });
-  const remove = useMutation<void, Error, string, ShownGameComment[] | undefined>({
+  // Deleting a comment takes its replies with it, so the count drops by all of them.
+  const remove = useMutation<void, Error, string, { before: ShownGameComment[] | undefined; gone: number }>({
     mutationFn: (id) => deleteGameComment(id),
     onMutate: (id) => {
       const before = client.getQueryData<ShownGameComment[]>(key);
-      client.setQueryData<ShownGameComment[]>(key, (list) => list?.filter((row) => row.id !== id));
-      bump(-1);
-      return before;
+      client.setQueryData<ShownGameComment[]>(key, (list) => withoutThread(list, id));
+      const gone = (before?.length ?? 0) - withoutThread(before, id).length;
+      bump(-gone);
+      return { before, gone };
     },
-    onError: (error, _id, before) => {
-      client.setQueryData(key, before);
-      bump(1);
+    onError: (error, _id, context) => {
+      client.setQueryData(key, context?.before);
+      bump(context?.gone ?? 0);
       Alert.alert('Couldn’t delete the comment', apiError(error).message);
+    },
+  });
+
+  const like = useMutation<void, Error, { id: string; liked: boolean }>({
+    mutationFn: ({ id, liked }) => setGameCommentLiked(id, uid as string, liked),
+    onMutate: ({ id, liked }) => void client.setQueryData<ShownGameComment[]>(key, (list) => withCommentLike(list, id, liked)),
+    onError: (error, { id, liked }) => {
+      client.setQueryData<ShownGameComment[]>(key, (list) => withCommentLike(list, id, !liked));
+      Alert.alert('Couldn’t update your like', apiError(error).message);
     },
   });
 
@@ -123,9 +139,13 @@ export function useGameComments(post: Ref | null) {
     comments: (query.data ?? []) as ShownGameComment[],
     loading: post !== null && uid !== null && query.isPending,
     error: query.error ? apiError(query.error).message : null,
-    add: (body: string) => {
+    add: (body: string, replyTo?: ShownGameComment) => {
       if (!body.trim() || !uid || !post) return;
-      add.mutate({ body: body.trim(), localId: `local-${Date.now()}` });
+      add.mutate({ body: body.trim(), localId: `local-${Date.now()}`, replyTo });
+    },
+    /** Likes it, or takes your like back. */
+    like: (comment: ShownGameComment) => {
+      if (uid && !comment.pending) like.mutate({ id: comment.id, liked: !comment.liked });
     },
     remove: (id: string) => remove.mutate(id),
   };

@@ -12,7 +12,7 @@ function client() {
 }
 
 export async function fetchNotifications(): Promise<AppNotification[]> {
-  const { data, error } = await client().rpc('my_notifications', { max_rows: 60 });
+  const { data, error } = await client().rpc('my_activity', { max_rows: 60 });
   if (error) throw apiError(error);
   return ((data ?? []) as Record<string, unknown>[])
     .map(mapNotification)
@@ -20,7 +20,7 @@ export async function fetchNotifications(): Promise<AppNotification[]> {
 }
 
 export async function fetchUnreadCount(): Promise<number> {
-  const { data, error } = await client().rpc('unread_notification_count');
+  const { data, error } = await client().rpc('unread_activity_count');
   if (error) throw apiError(error);
   return typeof data === 'number' ? data : Number(data ?? 0);
 }

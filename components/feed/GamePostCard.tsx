@@ -5,6 +5,7 @@ import { Pressable, Text, View } from 'react-native';
 
 import { haptics, PressScale } from '@/components/motion';
 import { Avatar } from '@/components/social/Avatar';
+import { FeedBox, FeedPeaks } from '@/components/feed/FeedPeaks';
 import { DoubleTapLike, TapShield } from '@/components/feed/PostCard';
 import { useColors } from '@/hooks/useColors';
 import { switchbackNumber } from '@/lib/daily/date';
@@ -50,6 +51,8 @@ export interface GamePostCardProps {
 export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCardProps) {
   const c = useColors();
   const router = useRouter();
+  // Boxed in a feed, as hike posts are; on its own page the result has the box instead.
+  const boxed = Boolean(onOpen) && !full;
   const number = switchbackNumber(post.day);
   const line = gamePostLine(post, number);
   const openPerson = () => {
@@ -89,11 +92,7 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
           flexDirection: 'row',
           alignItems: 'center',
           gap: 14,
-          padding: 12,
-          borderRadius: 18,
-          backgroundColor: c.surface,
-          borderWidth: 1,
-          borderColor: c.raised,
+          ...(boxed ? null : { padding: 12, borderRadius: 18, backgroundColor: c.surface, borderWidth: 1, borderColor: c.raised }),
         }}
       >
         <BoardPreview day={post.day} />
@@ -116,7 +115,7 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
       </View>
 
       <TapShield>
-      <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: 16 }}>
+      <View style={{ marginTop: 6, flexDirection: 'row', alignItems: 'center', gap: boxed ? 12 : 16 }}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${post.liked ? 'Unlike' : 'Like'}, ${post.likeCount} ${post.likeCount === 1 ? 'like' : 'likes'}`}
@@ -145,12 +144,13 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
             <Text style={{ color: c.fg2, fontSize: 14, ...numericStyle('medium') }}>{post.commentCount}</Text>
           ) : null}
         </Pressable>
+        {boxed ? <FeedPeaks /> : null}
+        <View style={{ marginLeft: 'auto', minWidth: boxed ? 88 : undefined, alignItems: 'flex-end' }}>
         <PressScale
           accessibilityRole="button"
           accessibilityLabel={`Play Switchback number ${number}`}
           onPress={play}
           style={{
-            marginLeft: 'auto',
             flexDirection: 'row',
             alignItems: 'center',
             gap: 6,
@@ -163,6 +163,7 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
           <Play size={14} strokeWidth={2} color={c.onAccent} fill={c.onAccent} />
           <Text style={{ color: c.onAccent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>Play</Text>
         </PressScale>
+        </View>
       </View>
       </TapShield>
     </View>
@@ -171,7 +172,7 @@ export function GamePostCard({ post, onLike, onOpen, full = false }: GamePostCar
   // Double-tap anywhere to like, like a hike post; a single tap opens the comments.
   return (
     <DoubleTapLike post={post} onLike={onLike} onOpen={full ? undefined : onOpen} openHint="Opens the comments">
-      {body}
+      {boxed ? <FeedBox>{body}</FeedBox> : body}
     </DoubleTapLike>
   );
 }
