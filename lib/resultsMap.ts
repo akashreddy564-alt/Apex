@@ -117,7 +117,6 @@ export function resultsMapHtml(
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-<link rel="preconnect" href="https://api.mapbox.com" crossorigin>
 <script>
 // First, before the map's code: the app can send pins from here on, and hears about any failure.
 (function () {
