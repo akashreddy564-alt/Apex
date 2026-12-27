@@ -81,6 +81,7 @@ function TheirHikes({ id, name, posts, loading, error, onMore }: {
       {posts.map((post, index) => (
         <View key={post.id} className={index === 0 ? 'mt-4' : 'mt-4 border-t border-raised pt-5'}>
           <PostCard
+            inCard
             post={post}
             feed={posts}
             mine={mine}

@@ -22,8 +22,10 @@ type Colors = ReturnType<typeof useColors>;
 function kindMark(kind: NotificationKind, c: Colors): { Icon: LucideIcon; color: string } {
   switch (kind) {
     case 'like':
+    case 'comment_like':
       return { Icon: Heart, color: c.loved };
     case 'comment':
+    case 'reply':
       return { Icon: MessageCircle, color: c.distance };
     case 'group_join':
       return { Icon: Users, color: c.streak };
@@ -70,7 +72,7 @@ function Faces({ group }: { group: NotificationGroup }) {
           justifyContent: 'center',
         }}
       >
-        <Icon size={11} strokeWidth={2.6} color={c.bg} fill={group.kind === 'like' ? c.bg : 'none'} />
+        <Icon size={11} strokeWidth={2.6} color={c.bg} fill={group.kind === 'like' || group.kind === 'comment_like' ? c.bg : 'none'} />
       </View>
     </View>
   );

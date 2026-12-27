@@ -44,6 +44,10 @@ export interface GameComment {
   body: string;
   createdAt: string;
   isMine: boolean;
+  /** The top comment of the thread this reply is in. */
+  parentId?: string | null;
+  likeCount?: number;
+  liked?: boolean;
 }
 
 export async function fetchGameComments(post: Pick<GamePost, 'ownerId' | 'game' | 'day'>): Promise<GameComment[]> {
@@ -64,16 +68,27 @@ export async function fetchGameComments(post: Pick<GamePost, 'ownerId' | 'game' 
       body: String(row.body ?? ''),
       createdAt: String(row.created_at ?? ''),
       isMine: row.is_mine === true,
+      parentId: typeof row.parent_id === 'string' ? row.parent_id : null,
+      likeCount: Number(row.like_count ?? 0),
+      liked: row.liked === true,
     };
   });
 }
 
-export async function addGameComment(post: Pick<GamePost, 'ownerId' | 'game' | 'day'>, userId: string, body: string) {
+export async function addGameComment(post: Pick<GamePost, 'ownerId' | 'game' | 'day'>, userId: string, body: string, replyTo: string | null = null) {
   const text = sanitizeText(body, LIMITS.comment);
   if (!text) return;
   const { error } = await client()
     .from('daily_result_comments')
-    .insert({ owner_id: post.ownerId, game: post.game, puzzle_date: post.day, user_id: userId, body: text });
+    .insert({ owner_id: post.ownerId, game: post.game, puzzle_date: post.day, user_id: userId, body: text, ...(replyTo ? { parent_id: replyTo } : {}) });
+  if (error) throw apiError(error);
+}
+
+export async function setGameCommentLiked(commentId: string, userId: string, liked: boolean) {
+  const table = client().from('daily_result_comment_likes');
+  const { error } = liked
+    ? await table.upsert({ comment_id: commentId, user_id: userId }, { onConflict: 'comment_id,user_id', ignoreDuplicates: true })
+    : await table.delete().eq('comment_id', commentId).eq('user_id', userId);
   if (error) throw apiError(error);
 }
 
