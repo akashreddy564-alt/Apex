@@ -135,27 +135,16 @@ describe('bucket placement', () => {
     };
   }
 
-  it('shows the bucket name until that bucket reaches 3 hikes', () => {
+  it('shows the score from the first hike in a bucket', () => {
     for (const bucket of BUCKETS) {
-      const two = withStoredScores(
-        [0, 1].map((index) => unscored(`${bucket}-${index}`, 'hike', bucket, `a${index}`)),
-      );
-      expect(two).toHaveLength(2);
-      two.forEach((row, index) => {
-        expect(row.score).toBe(bandScore(bucket, index, 2));
-        expect(placementScoreLabel(bucket, two.length, row.score)).toBe(
-          BUCKET_BANDS[bucket].label,
+      for (const size of [1, 2, 3]) {
+        const rows = withStoredScores(
+          Array.from({ length: size }, (_, index) => unscored(`${bucket}-${index}`, 'hike', bucket, `a${index}`)),
         );
-      });
-
-      const three = withStoredScores(
-        [0, 1, 2].map((index) => unscored(`${bucket}-${index}`, 'hike', bucket, `a${index}`)),
-      );
-      expect(three).toHaveLength(3);
-      for (const row of three) {
-        expect(placementScoreLabel(bucket, three.length, row.score)).toBe(
-          formatRankScore(row.score),
-        );
+        rows.forEach((row, index) => {
+          expect(row.score).toBe(bandScore(bucket, index, size));
+          expect(placementScoreLabel(bucket, row.score)).toBe(formatRankScore(row.score));
+        });
       }
     }
   });
@@ -188,8 +177,7 @@ describe('bucket placement', () => {
     ]);
 
     for (const row of [...summit, ...day, ...walk, ...scramble]) {
-      const count = row.hike_type === 'day' || row.hike_type === 'walk' ? 1 : 2;
-      expect(placementScoreLabel(row.bucket, count, row.score)).toBe(BUCKET_BANDS[row.bucket].label);
+      expect(placementScoreLabel(row.bucket, row.score)).toBe(formatRankScore(row.score));
     }
 
     const merged = overallByScore([...scramble, ...walk, ...day, ...summit]);

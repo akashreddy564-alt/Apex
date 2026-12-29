@@ -11,8 +11,6 @@ import { fonts, minTypeSize, numericStyle } from '@/theme/tokens';
 
 interface ScoreBadgeProps {
   bucket: Bucket;
-  /** Hikes in this bucket. Below 3 the badge shows the bucket word. */
-  count: number;
   score: number;
   /** `lg` for posts and the trail page, `sm` for list rows. */
   size?: 'lg' | 'sm';
@@ -23,30 +21,29 @@ interface ScoreBadgeProps {
 const PEAK_PATH = 'M2 38 L17 10 L23 18 L30 4 L44 38 Z';
 
 /** A score in the person's chosen style: a bare number, a peak, or a trail blaze. */
-export function ScoreBadge({ bucket, count, score, size = 'lg', style }: ScoreBadgeProps) {
+export function ScoreBadge({ bucket, score, size = 'lg', style }: ScoreBadgeProps) {
   const c = useColors();
   const chosen = useSettings((s) => s.scoreStyle);
   const shape = style ?? chosen;
-  const { value, label, tone } = scoreBadgeContent(bucket, count, score);
+  const { value, label, tone } = scoreBadgeContent(bucket, score);
   const color = c[tone];
   const scale = size === 'lg' ? 1 : 0.75;
-  const a11y = value ? `${label}, ${value}` : label;
+  const a11y = `${label}, ${value}`;
 
-  // A small peak is too narrow for a word, so words fall back to the plain style.
-  if (shape === 'number' || (shape === 'peak' && size === 'sm' && !value)) {
+  if (shape === 'number') {
     return (
       <View accessible accessibilityLabel={a11y} style={{ alignItems: 'flex-end' }}>
         <Text
           style={{
             ...numericStyle('semibold'),
             color,
-            fontSize: value ? (size === 'lg' ? 26 : 17) : size === 'lg' ? 15 : 13,
-            letterSpacing: value ? -0.6 : 0,
+            fontSize: size === 'lg' ? 26 : 17,
+            letterSpacing: -0.6,
           }}
         >
-          {value ?? label}
+          {value}
         </Text>
-        {value && size === 'lg' ? (
+        {size === 'lg' ? (
           <Text
             style={{
               color,
@@ -64,15 +61,13 @@ export function ScoreBadge({ bucket, count, score, size = 'lg', style }: ScoreBa
     );
   }
 
-  const text = value ?? label;
-  // The bucket word is longer than a score, so it shrinks to fit the shape.
-  const fontSize = Math.max(minTypeSize, (value ? 13 : 11) * scale);
+  const fontSize = Math.max(minTypeSize, 13 * scale);
 
   if (shape === 'peak') {
     const w = 46 * scale;
     const h = 40 * scale;
     return (
-      <View accessible accessibilityLabel={a11y} style={{ width: w + (value ? 0 : 12), height: h, alignItems: 'center' }}>
+      <View accessible accessibilityLabel={a11y} style={{ width: w, height: h, alignItems: 'center' }}>
         <Svg width={w} height={h} viewBox="0 0 46 40" style={{ position: 'absolute', top: 0 }}>
           <Path d={PEAK_PATH} fill={color} />
         </Svg>
@@ -88,7 +83,7 @@ export function ScoreBadge({ bucket, count, score, size = 'lg', style }: ScoreBa
             fontSize,
           }}
         >
-          {text}
+          {value}
         </Text>
       </View>
     );
@@ -101,7 +96,6 @@ export function ScoreBadge({ bucket, count, score, size = 'lg', style }: ScoreBa
       style={{
         minWidth: 30 * scale,
         height: 44 * scale,
-        // Two-decimal scores need the same breathing room as the bucket word.
         paddingHorizontal: 4,
         borderRadius: 3,
         backgroundColor: color,
@@ -114,7 +108,7 @@ export function ScoreBadge({ bucket, count, score, size = 'lg', style }: ScoreBa
         numberOfLines={1}
         style={{ ...numericStyle('semibold'), color: c.bg, fontSize }}
       >
-        {text}
+        {value}
       </Text>
     </View>
   );

@@ -143,7 +143,7 @@ const NEIGHBOURS: Record<Bucket, Bucket[]> = {
 
 /**
  * "Ranked above your Mount Si": compares a friend's score with your own
- * rankings. Only for scored posts, only against trails you ranked in the same
+ * rankings. Only once they have 3 hikes in that bucket, only against trails you ranked in the same
  * or a neighbouring bucket, and never against the same trail.
  */
 export function comparisonTag(post: Pick<FeedPost, 'trailId' | 'bucket' | 'score' | 'bucketSize' | 'isMine'>, mine: MyRankedTrail[]): string | null {

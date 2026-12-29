@@ -312,7 +312,7 @@ export function SummitRegister({
                 justifyContent: 'center',
               }}
             >
-              <ScoreBadge bucket={rank.bucket} count={rank.count} score={rank.score} size="sm" />
+              <ScoreBadge bucket={rank.bucket} score={rank.score} size="sm" />
             </View>
             <View style={{ flex: 1 }}>
               <Text style={{ ...mono, fontSize: minTypeSize, lineHeight: 16, textTransform: upperTransform }}>

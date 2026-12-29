@@ -33,7 +33,7 @@ export function useHikePoster(logId: string | null) {
     const upTo = logs.filter((l) => !l.date_unknown && l.created_at <= log.created_at).map((l) => l.created_at);
     const streak = log.date_unknown ? 0 : weeklyStreak(upTo, new Date(log.created_at)).weeks;
     const placed = describePlacement(rankings, trail.id);
-    const badge = placed ? scoreBadgeContent(placed.ranking.bucket, placed.count, placed.score) : null;
+    const badge = placed ? scoreBadgeContent(placed.ranking.bucket, placed.score) : null;
     return {
       facts: posterFacts(log, trail, streak),
       heights: ridgeHeights(log, trail),

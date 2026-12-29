@@ -29,7 +29,7 @@ function ranking(trailId: string, bucket: Bucket, position: string) {
   };
 }
 
-it('groups trails by bucket and hides the number in a one-hike bucket', () => {
+it('groups trails by bucket and scores every one, even alone in its bucket', () => {
   const trails = useTrailCache.getState().trails.slice(0, 4);
   act(() => {
     useRankingStore.getState().setRankings([
@@ -49,10 +49,9 @@ it('groups trails by bucket and hides the number in a one-hike bucket', () => {
   });
   const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
   expect(shown.some((t) => t.startsWith('Loved'))).toBe(true);
-  expect(shown.filter((t) => /^\d+\.\d\d$/.test(t))).toHaveLength(3);
-  // The single Fine hike shows the word, not a score.
-  expect(shown.filter((t) => t === 'Fine').length).toBeGreaterThanOrEqual(1);
-  expect(shown.some((t) => /^[4-6]\.\d\d$/.test(t))).toBe(false);
+  expect(shown.filter((t) => /^\d+\.\d\d$/.test(t))).toHaveLength(4);
+  // The single Fine hike has its own score.
+  expect(shown).toContain('5.50');
 });
 
 it('gives each row one reason naming its neighbours in the list', () => {
