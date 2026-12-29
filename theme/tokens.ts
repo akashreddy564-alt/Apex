@@ -326,7 +326,7 @@ export function tabBarStyle(palette: Palette, hidden = false, bottomInset = 0) {
 
 /**
  * Gold, silver and bronze for first, second and third, the same in both
- * appearances. Drawn as metal (a rim, a coin), never as score text, so gold
+ * appearances. Drawn as metal (the rim of a trail patch), never as score text, so gold
  * can't be read as Fine.
  */
 export const rankMetals = [

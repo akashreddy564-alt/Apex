@@ -6,7 +6,6 @@ import { HikePicture, hikeRoute } from '@/components/log/HikePicture';
 import { SwipeToDelete } from '@/components/log/SwipeToDelete';
 import { TrailPatch } from '@/components/log/TrailPatch';
 import { PressScale } from '@/components/motion';
-import { RankCoin } from '@/components/ranking/RankCoin';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { useColors } from '@/hooks/useColors';
 import { formatDistance, formatDuration, formatElevation, toFeet, toMiles } from '@/lib/format';
@@ -115,8 +114,8 @@ function JournalCard({ log, trail, standing, width, onOpen, onRank }: { log: Hik
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <DayTile log={log} />
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              {medal ? <RankCoin rank={medal} size={20} /> : null}
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 7 }}>
+              {medal ? <Text accessibilityLabel={`Number ${medal}`} style={{ color: c.fg, fontFamily: fonts.displayExtraBold, fontSize: 17, lineHeight: 20 }}>{medal}</Text> : null}
               <Text numberOfLines={2} style={{ flexShrink: 1, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16, lineHeight: 20 }}>{name}</Text>
             </View>
             {trail && !lacksPlace(trail) ? (
