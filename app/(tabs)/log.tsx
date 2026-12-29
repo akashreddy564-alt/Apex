@@ -27,6 +27,7 @@ import { useTourTarget } from '@/hooks/useTourTarget';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { LogHeader, type LogView } from '@/components/log/LogHeader';
 import { HikeJournal } from '@/components/log/HikeJournal';
+import { JournalPreview } from '@/components/log/JournalPreview';
 import { LocationDenied } from '@/components/log/LocationDenied';
 import { LocationExplainer } from '@/components/log/LocationExplainer';
 import { PastBacklogSheet } from '@/components/log/PastBacklogSheet';
@@ -699,6 +700,17 @@ export default function LogScreen() {
                 openAfterHike({ id: hike.logId, trail_id: hike.trailId }, { details: true, post: false });
               }}
               room={rankingsRoom}
+              underTop={
+                <JournalPreview
+                  logs={logs}
+                  trails={trails}
+                  onOpen={setDetailsLogId}
+                  onSeeAll={() => {
+                    setView('hikes');
+                    scroll.current?.scrollTo({ y: 0, animated: false });
+                  }}
+                />
+              }
             />
             {myProfile ? (
               <Pressable

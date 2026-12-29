@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 import { GoatSays } from '@/components/brand/GoatSays';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
@@ -33,6 +33,8 @@ interface RankingsListProps {
   onRank?: (hike: UnrankedHike) => void;
   /** Height from the top of this list to the start slider, which the top three fit inside. */
   room?: number;
+  /** Shown right under the top three (the journal preview). */
+  underTop?: ReactNode;
 }
 
 /** Logged, not ranked: the trail, where it is, and one tap to rank it. */
@@ -233,7 +235,7 @@ function FilterChip({ label, count, tone, on, onPress }: { label: string; count?
  * trail with its place, route and score. Loved, Fine and Didn't like each keep
  * their color all the way down.
  */
-export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360 }: RankingsListProps) {
+export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, underTop }: RankingsListProps) {
   const c = useColors();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
@@ -281,7 +283,12 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360 }:
   }, [arrivedId, filter, placed, reduceMotion]);
 
   if (placed.length === 0 && unranked.length > 0) {
-    return <NotRankedYet hikes={unranked} onRank={onRank} onOpen={onOpenTrail} />;
+    return (
+      <View>
+        <NotRankedYet hikes={unranked} onRank={onRank} onOpen={onOpenTrail} />
+        {underTop}
+      </View>
+    );
   }
 
   if (placed.length === 0) {
@@ -313,8 +320,9 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360 }:
   return (
     <View>
       <TopThree top={top} room={room} arrivedId={arrivedId} onOpenTrail={onOpenTrail} />
+      {underTop}
 
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 16 }} accessibilityRole="tablist">
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: underTop ? 20 : 16 }} accessibilityRole="tablist">
         <FilterChip label="All" count={placed.length} on={filter === 'all'} onPress={() => setFilter('all')} />
         {sections.map((s) => (
           <FilterChip
