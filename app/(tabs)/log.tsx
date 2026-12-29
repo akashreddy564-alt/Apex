@@ -1,11 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Linking from 'expo-linking';
 import * as Location from 'expo-location';
-import { MapPin } from 'lucide-react-native';
 import { useFocusEffect, useLocalSearchParams, useNavigation, useRouter, useScrollToTop } from 'expo-router';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
-import { lacksPlace } from '@/lib/placeLabel';
 import {
   Modal,
   PermissionsAndroid,
@@ -28,18 +26,17 @@ import { useColors } from '@/hooks/useColors';
 import { useTourTarget } from '@/hooks/useTourTarget';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { LogHeader, type LogView } from '@/components/log/LogHeader';
+import { HikeJournal } from '@/components/log/HikeJournal';
 import { LocationDenied } from '@/components/log/LocationDenied';
 import { LocationExplainer } from '@/components/log/LocationExplainer';
 import { PastBacklogSheet } from '@/components/log/PastBacklogSheet';
 import { PastHikeSheet } from '@/components/log/PastHikeSheet';
 import { RecordSession } from '@/components/log/RecordSession';
-import { SwipeToDelete } from '@/components/log/SwipeToDelete';
 import { TrailAssignSheet } from '@/components/log/TrailAssignSheet';
 import { TrailPicker } from '@/components/log/TrailPicker';
 import { HikeDetailsSheet } from '@/components/log/HikeDetailsSheet';
 import { PairwiseModal } from '@/components/ranking/PairwiseModal';
 import { RankingsList } from '@/components/ranking/RankingsList';
-import { PhotoStrip } from '@/components/trail/PhotoStrip';
 import { useLiveLocation } from '@/hooks/useLiveLocation';
 import { useMyProfile } from '@/hooks/useProfile';
 import { usePastBacklog, type RankStep } from '@/hooks/usePastBacklog';
@@ -50,7 +47,7 @@ import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { catalogNear } from '@/lib/catalogRemote';
 import { useFlyoverAccess } from '@/hooks/useInviteProgress';
 import { shouldFly } from '@/lib/flyover/plan';
-import { formatDistance, formatDuration } from '@/lib/format';
+import { formatDistance } from '@/lib/format';
 import { newId } from '@/lib/geo';
 import { NO_REASONS, newestLog, registerRank, registerReasons } from '@/lib/logRegister';
 import { weeklyStreak } from '@/lib/streak';
@@ -71,7 +68,7 @@ import { usePendingStart } from '@/stores/pendingStart';
 import { useRankingStore } from '@/stores/rankingStore';
 import { unrankedHikes } from '@/lib/unrankedHikes';
 import { MOCK_USER_ID, useTrailCache } from '@/stores/trailCache';
-import { cardStyle, fonts, numericStyle, tabBarStyle, tabletColumn } from '@/theme/tokens';
+import { fonts, numericStyle, tabBarStyle, tabletColumn } from '@/theme/tokens';
 import { withAlpha } from '@/theme/color';
 
 const LOCATION_EXPLAINER_KEY = 'apex-location-explainer-accepted';
@@ -118,7 +115,9 @@ export default function LogScreen() {
   const rankings = useRankingStore((s) => s.rankings);
   // Logged but never ranked: listed under Rankings with a Rank button.
   const unranked = useMemo(() => unrankedHikes(logs, rankings.map((r) => r.trail_id), trails), [logs, rankings, trails]);
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, height: screenHeight } = useWindowDimensions();
+  // Measured once it's laid out; a close guess until then.
+  const [headerH, setHeaderH] = useState(236);
   const tracker = useTrailTracker();
   const barInset = useTabBarInset();
   const location = useLiveLocation(tracker.isTracking, tracker.isPaused);
@@ -665,50 +664,54 @@ export default function LogScreen() {
   const pickedName = trails.find((t) => t.id === selectedTrailId)?.name;
   // The glass tab bar floats over the screen. (Recording returns its own screen above.)
   const tabInset = barInset;
-  const card = cardStyle(c);
+  // From under the Hikes/Rankings switch to the band behind the slider: the top three fit in it.
+  const rankingsRoom = screenHeight - (insets.top + 12) - headerH - (tabInset + SLIDER_GAP + SLIDER_H + 14);
 
   return (
     <>
     <View className="flex-1 bg-bg" style={{ paddingTop: insets.top + 12 }}>
       <TopoHeader seed="log" width={screenWidth} height={CONTOUR_H} scrollY={logScrollY} fixed color={withAlpha(c.climb, 0.28)} />
       <Animated.ScrollView ref={scroll} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" onScroll={onLogScroll} scrollEventThrottle={16} contentContainerStyle={[tabletColumn, { paddingBottom: tabInset + (showSlider || picking ? SLIDER_GAP + SLIDER_H + 32 : 40) }]}>
-        <LogHeader
-          view={view}
-          onView={setView}
-          onStart={() => {
-            setView('hikes');
-            setRecording(true);
-          }}
-          onLogPast={() => {
-            setRecording(false);
-            setPastOpen(true);
-            void countStep('log_started');
-          }}
-          onProfile={() => router.push('/account')}
-          onGoal={() => router.push('/goal')}
-        />
+        <View onLayout={(e) => setHeaderH(Math.round(e.nativeEvent.layout.height))}>
+          <LogHeader
+            view={view}
+            onView={setView}
+            onStart={() => {
+              setView('hikes');
+              setRecording(true);
+            }}
+            onLogPast={() => {
+              setRecording(false);
+              setPastOpen(true);
+              void countStep('log_started');
+            }}
+            onProfile={() => router.push('/account')}
+            onGoal={() => router.push('/goal')}
+          />
+        </View>
 
         {view === 'rankings' ? (
           <>
-            {myProfile ? (
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => router.push({ pathname: '/friend/[id]', params: { id: myProfile.id } })}
-                hitSlop={8}
-                className="mx-4 mb-2 self-start active:opacity-60"
-              >
-                <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>
-                  See your list as followers see it
-                </Text>
-              </Pressable>
-            ) : null}
             <RankingsList
               onOpenTrail={(id) => router.push(`/trail/${id}`)}
               unranked={unranked}
               onRank={(hike) => {
                 openAfterHike({ id: hike.logId, trail_id: hike.trailId }, { details: true, post: false });
               }}
+              room={rankingsRoom}
             />
+            {myProfile ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => router.push({ pathname: '/friend/[id]', params: { id: myProfile.id } })}
+                hitSlop={8}
+                className="mx-4 mt-6 self-start active:opacity-60"
+              >
+                <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>
+                  See your list as followers see it
+                </Text>
+              </Pressable>
+            ) : null}
           </>
         ) : (
         <View style={{ paddingHorizontal: 16 }}>
@@ -732,61 +735,13 @@ export default function LogScreen() {
           </View>
         ) : (
           <>
-            <View style={{ marginTop: 18 }}>
-              <Eyebrow>Log history</Eyebrow>
-              <View style={{ ...card, marginTop: 12, paddingVertical: logs.length === 0 ? 16 : 4 }}>
-                {logs.length === 0 ? (
-                  <Text style={{ fontFamily: fonts.ui, fontSize: 13, color: c.fgFaint }}>No hikes logged yet.</Text>
-                ) : (
-                  logs.map((log, i) => {
-                    const trail = trails.find((t) => t.id === log.trail_id);
-                    return (
-                      <SwipeToDelete
-                        key={log.id}
-                        title="Delete this hike?"
-                        message={`${trail?.name ?? 'This hike'} comes off your log and your followers’ feeds. This can’t be undone.`}
-                        onDelete={() => void deleteLog(log.id)}
-                      >
-                      <Pressable
-                        accessibilityRole="button"
-                        accessibilityLabel={`${trail?.name ?? 'Trail'} details`}
-                        onPress={() => setDetailsLogId(log.id)}
-                        style={{ paddingVertical: 12, borderTopWidth: i === 0 ? 0 : 1, borderTopColor: c.raised, backgroundColor: c.surface }}
-                      >
-                        <View className="flex-row items-baseline justify-between gap-3">
-                          <Text style={{ flex: 1, fontFamily: fonts.uiMedium, fontSize: 15, color: c.fg }} numberOfLines={1}>
-                            {trail?.name ?? 'Trail'}
-                          </Text>
-                          {log.duration_seconds > 0 ? (
-                            <Text style={{ ...numericStyle(), fontSize: 13, color: c.fgMuted }}>
-                              {formatDuration(log.duration_seconds)}
-                            </Text>
-                          ) : null}
-                        </View>
-                        {trail && !lacksPlace(trail) ? (
-                          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 3 }}>
-                            <MapPin size={12} strokeWidth={2} color={c.fgMuted} />
-                            <Text style={{ flex: 1, fontFamily: fonts.ui, fontSize: 13, color: c.fgMuted }} numberOfLines={1}>
-                              {trail.region}
-                            </Text>
-                          </View>
-                        ) : null}
-                        {log.notes ? (
-                          <Text style={{ fontFamily: fonts.ui, fontSize: 13, lineHeight: 18, color: c.fgFaint, marginTop: 4 }} numberOfLines={2}>
-                            {log.notes}
-                          </Text>
-                        ) : null}
-                        {log.hidden ? (
-                          <Text style={{ fontFamily: fonts.ui, fontSize: 12, color: c.fgFaint, marginTop: 4 }}>Hidden from feed</Text>
-                        ) : null}
-                        <PhotoStrip photos={log.photos} />
-                      </Pressable>
-                      </SwipeToDelete>
-                    );
-                  })
-                )}
-              </View>
-            </View>
+            <HikeJournal
+              logs={logs}
+              trails={trails}
+              onOpen={setDetailsLogId}
+              onDelete={(id) => void deleteLog(id)}
+              onRank={(log) => openAfterHike(log, { details: true, post: false })}
+            />
             <View style={{ marginTop: 26 }}>
               <View style={{ marginBottom: 12 }}>
                 <Eyebrow>Latest · Summit register</Eyebrow>

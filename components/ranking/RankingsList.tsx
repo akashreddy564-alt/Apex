@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { MapPin, Trophy } from 'lucide-react-native';
+import { MapPin } from 'lucide-react-native';
 import { GoatSays } from '@/components/brand/GoatSays';
 import { useEffect, useMemo, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -8,6 +8,8 @@ import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-nati
 import { haptics, PressScale, riseIn } from '@/components/motion';
 import { PeakMark } from '@/components/ranking/PeakMark';
 import { clearRankArrival, useRankArrival } from '@/components/ranking/rankArrival';
+import { TopThree } from '@/components/ranking/TopThree';
+import { useRankReveal } from '@/components/ranking/useRankReveal';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { useColors } from '@/hooks/useColors';
 import { useRankings, type BucketSection } from '@/hooks/useRankings';
@@ -29,6 +31,8 @@ interface RankingsListProps {
   /** Trails in your Log that aren't ranked yet, each with a Rank button. */
   unranked?: UnrankedHike[];
   onRank?: (hike: UnrankedHike) => void;
+  /** Height from the top of this list to the start slider, which the top three fit inside. */
+  room?: number;
 }
 
 /** Logged, not ranked: the trail, where it is, and one tap to rank it. */
@@ -114,76 +118,6 @@ function Meta({ trail }: { trail: Trail }) {
       </View>
     ) : null}
     </>
-  );
-}
-
-/** The rank stays hidden while the peak strokes in, then takes its place. */
-const PEAK_HOLD_MS = 700;
-
-function useRankReveal(arriving: boolean): { rankOn: boolean; showPeak: boolean } {
-  const reduceMotion = useReducedMotion();
-  const [rankOn, setRankOn] = useState(!arriving || reduceMotion);
-  useEffect(() => {
-    if (!arriving || reduceMotion) {
-      setRankOn(true);
-      return;
-    }
-    setRankOn(false);
-    const timer = setTimeout(() => setRankOn(true), PEAK_HOLD_MS);
-    return () => clearTimeout(timer);
-  }, [arriving, reduceMotion]);
-  return { rankOn, showPeak: arriving && !reduceMotion && !rankOn };
-}
-
-/** One podium step: #1 stands taller in the middle, #2 and #3 either side. */
-function PodiumCard({ placed, arriving, onPress }: { placed: Placed; arriving: boolean; onPress: () => void }) {
-  const c = useColors();
-  const { entry, section, rank } = placed;
-  const tone = c[section.bucket];
-  const first = rank === 1;
-  const { rankOn, showPeak } = useRankReveal(arriving);
-  return (
-    <PressScale
-      to={0.96}
-      accessibilityRole="button"
-      accessibilityLabel={`Number ${rank}, ${entry.trail.name}`}
-      onPress={onPress}
-      style={{
-        flex: 1,
-        marginTop: first ? 0 : 22,
-        borderRadius: 20,
-        borderWidth: 1,
-        borderColor: withAlpha(tone, first ? 0.55 : 0.3),
-        backgroundColor: withAlpha(tone, first ? 0.14 : 0.08),
-        paddingHorizontal: 10,
-        paddingTop: 12,
-        paddingBottom: 12,
-        alignItems: 'center',
-        overflow: 'hidden',
-        position: 'relative',
-      }}
-    >
-      {first ? (
-        <View style={{ position: 'absolute', top: 10, right: 10 }}>
-          <Trophy size={14} strokeWidth={2} color={tone} />
-        </View>
-      ) : null}
-      <Text style={{ fontFamily: fonts.poster, fontSize: first ? 34 : 26, lineHeight: first ? 38 : 30, color: tone, opacity: rankOn ? 1 : 0 }}>{rank}</Text>
-      <Text
-        numberOfLines={2}
-        style={{ marginTop: 8, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: first ? 14 : 13, lineHeight: 17, textAlign: 'center', minHeight: 34 }}
-      >
-        {entry.trail.name}
-      </Text>
-      <View style={{ marginTop: 6 }}>
-        <ScoreBadge bucket={section.bucket} score={entry.score} size="sm" />
-      </View>
-      {showPeak ? (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 14, left: 0, right: 0, alignItems: 'center' }}>
-          <PeakMark height={first ? 28 : 22} style={{ position: 'relative' }} />
-        </View>
-      ) : null}
-    </PressScale>
   );
 }
 
@@ -295,11 +229,11 @@ function FilterChip({ label, count, tone, on, onPress }: { label: string; count?
 }
 
 /**
- * Your ranked trails: a podium for the top three, chips to show one bucket,
- * then every trail with its place, route and score. Loved, Fine and Didn't
- * like each keep their color all the way down.
+ * Your ranked trails: the top three, chips to show one bucket, then every other
+ * trail with its place, route and score. Loved, Fine and Didn't like each keep
+ * their color all the way down.
  */
-export function RankingsList({ onOpenTrail, unranked = [], onRank }: RankingsListProps) {
+export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360 }: RankingsListProps) {
   const c = useColors();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
@@ -332,7 +266,7 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank }: RankingsLis
   useEffect(() => {
     if (!arrivedId) return;
     const row = placed.find((p) => p.entry.trail.id === arrivedId);
-    const shown = row != null && (filter === 'all' || row.section.bucket === filter);
+    const shown = row != null && (row.rank <= 3 || filter === 'all' || row.section.bucket === filter);
     // A filter (or a missing row) must not leave the flag stuck for the next rank.
     if (!shown) {
       clearRankArrival(arrivedId);
@@ -372,13 +306,14 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank }: RankingsLis
     );
   }
 
-  // From four up, so the list below the podium is never empty.
-  const showPodium = filter === 'all' && placed.length >= 4;
-  const podium = showPodium ? placed.slice(0, 3) : [];
-  const rows = placed.filter((p) => (filter === 'all' ? !showPodium || p.rank > 3 : p.section.bucket === filter));
+  // The top three stay up whichever bucket is picked, so the chips never jump.
+  const top = placed.slice(0, 3).map((p) => ({ trail: p.entry.trail, bucket: p.section.bucket, score: p.entry.score }));
+  const rows = placed.filter((p) => (filter === 'all' ? p.rank > 3 : p.section.bucket === filter));
 
   return (
     <View>
+      <TopThree top={top} room={room} arrivedId={arrivedId} onOpenTrail={onOpenTrail} />
+
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingHorizontal: 16, paddingTop: 16 }} accessibilityRole="tablist">
         <FilterChip label="All" count={placed.length} on={filter === 'all'} onPress={() => setFilter('all')} />
         {sections.map((s) => (
@@ -392,14 +327,6 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank }: RankingsLis
           />
         ))}
       </View>
-
-      {showPodium ? (
-        <Animated.View entering={FadeIn.duration(260)} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, paddingHorizontal: 16, marginTop: 18 }}>
-          {[podium[1], podium[0], podium[2]].map((p) => (
-            <PodiumCard key={p.entry.trail.id} placed={p} arriving={p.entry.trail.id === arrivedId} onPress={() => onOpenTrail(p.entry.trail.id)} />
-          ))}
-        </Animated.View>
-      ) : null}
 
       <View style={{ marginTop: 14 }}>
         {rows.map((p, index) => {
@@ -427,6 +354,9 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank }: RankingsLis
           );
         })}
       </View>
+      {placed.length === 3 && filter === 'all' && unranked.length === 0 ? (
+        <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, paddingHorizontal: 16 }}>Hike number four starts your list here.</Text>
+      ) : null}
       {filter === 'all' ? <NotRankedYet hikes={unranked} onRank={onRank} onOpen={onOpenTrail} /> : null}
     </View>
   );
