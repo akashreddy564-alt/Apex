@@ -325,6 +325,17 @@ export function tabBarStyle(palette: Palette, hidden = false, bottomInset = 0) {
 }
 
 /**
+ * Gold, silver and bronze for first, second and third, the same in both
+ * appearances. Drawn as metal (a rim, a coin), never as score text, so gold
+ * can't be read as Fine.
+ */
+export const rankMetals = [
+  { light: '#FBE7A6', body: '#E8B93F', deep: '#BF8A1C', ink: '#5B3E05' },
+  { light: '#F4F6F6', body: '#C6CDD0', deep: '#8E999E', ink: '#3B4448' },
+  { light: '#F0C3A2', body: '#CC8453', deep: '#92532E', ink: '#4A2410' },
+] as const;
+
+/**
  * Score pills that sit on photos stay dark in both appearances, so their
  * text always uses the dark palette. `solid` is the pill color at full
  * opacity, for contrast checks.
