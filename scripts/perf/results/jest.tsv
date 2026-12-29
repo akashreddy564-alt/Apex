@@ -1,0 +1,11 @@
+run	wall_s	cpu_s	load_at_start	result
+before, empty cache	321.6	345.8	30.83	7 failed, 578 passed, 585 total
+before, repeat	77.2	87.2	9.46	585 passed, 585 total
+after, empty cache	157.3	344.7	11.00	2 failed, 583 passed, 585 total
+after, repeat	52.5	106.0	6.57	585 passed, 585 total
+after, brand new worktree	48.1	141.1	9.54	585 passed, 585 total
+after, repeat, 3 workers	20.3	47.3	11.00	585 passed, 585 total
+after, repeat, 4 workers	17.1	56.1	11.61	585 passed, 585 total
+before, repeat	57.4	94.4	10.03	585 passed, 585 total
+after, repeat	87.1	119.1	12.80	1 failed, 584 passed, 585 total
+after, repeat, 3 workers	26.6	58.6	13.70	585 passed, 585 total
