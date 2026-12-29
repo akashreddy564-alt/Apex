@@ -49,15 +49,15 @@ export function JournalPreview({ logs, trails, onOpen, onSeeAll }: { logs: HikeL
   const latest = useMemo(() => newestHikes(logs, SHOWN), [logs]);
   if (latest.length === 0) return null;
   return (
-    <View style={{ marginTop: 22 }}>
+    <View style={{ marginTop: 12 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 }}>
         <Text accessibilityRole="header" maxFontSizeMultiplier={1.25} style={{ color: c.fg, fontFamily: fonts.display, fontSize: 20, lineHeight: 25 }}>Your journal</Text>
-        <PressScale to={0.96} accessibilityRole="button" accessibilityLabel="See all your hikes" onPress={onSeeAll} hitSlop={12} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+        <PressScale to={0.96} accessibilityRole="button" accessibilityLabel="See all your hikes" onPress={onSeeAll} hitSlop={{ left: 16, right: 16 }} style={{ flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 }}>
           <Text style={{ color: c.accent, fontFamily: fonts.uiSemibold, fontSize: 14 }}>{logs.length > 1 ? `See all ${logs.length}` : 'Open'}</Text>
           <ChevronRight size={16} strokeWidth={2.2} color={c.accent} />
         </PressScale>
       </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 10 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 1 }} contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}>
         {latest.map((log) => (
           <PreviewCard key={log.id} log={log} trail={byId.get(log.trail_id) ?? null} onPress={() => onOpen(log.id)} />
         ))}

@@ -119,6 +119,9 @@ export default function LogScreen() {
   const { width: screenWidth, height: screenHeight } = useWindowDimensions();
   // Measured once it's laid out; a close guess until then.
   const [headerH, setHeaderH] = useState(236);
+  // "See all" on Rankings opens Hikes with the switch at the top, so the journal fills the screen.
+  const toJournal = useRef(false);
+  const switchY = useRef(0);
   const tracker = useTrailTracker();
   const barInset = useTabBarInset();
   const location = useLiveLocation(tracker.isTracking, tracker.isPaused);
@@ -677,6 +680,9 @@ export default function LogScreen() {
           <LogHeader
             view={view}
             onView={setView}
+            onSwitchY={(y) => {
+              switchY.current = y;
+            }}
             onStart={() => {
               setView('hikes');
               setRecording(true);
@@ -706,8 +712,9 @@ export default function LogScreen() {
                   trails={trails}
                   onOpen={setDetailsLogId}
                   onSeeAll={() => {
+                    toJournal.current = true;
+                    setRecording(false);
                     setView('hikes');
-                    scroll.current?.scrollTo({ y: 0, animated: false });
                   }}
                 />
               }
@@ -726,7 +733,15 @@ export default function LogScreen() {
             ) : null}
           </>
         ) : (
-        <View style={{ paddingHorizontal: 16 }}>
+        <View
+          style={{ paddingHorizontal: 16 }}
+          onLayout={() => {
+            // Once Hikes is laid out: before that, the page may be too short to scroll there.
+            if (!toJournal.current) return;
+            toJournal.current = false;
+            scroll.current?.scrollTo({ y: Math.max(0, switchY.current - 8), animated: false });
+          }}
+        >
 
         {!tracker.isTracking && recording ? (
           <View className="mt-6 gap-2">
