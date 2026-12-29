@@ -161,8 +161,9 @@ export function PostMedia({
   return (
     <GestureDetector gesture={taps}>
       <View
-        // Owns its taps, so the card around it doesn't also open on a double-tap.
-        onStartShouldSetResponder={() => Boolean(onTap || onDoubleTap)}
+        // Never claim the touch here (onStartShouldSetResponder and the like): on iOS a
+        // scroll view inside the view that claimed it refuses to scroll, so photos stick.
+        collapsable={false}
         style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: tile }}
       >
         <ScrollView

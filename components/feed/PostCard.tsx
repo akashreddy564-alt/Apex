@@ -185,7 +185,7 @@ export function PostCard({ post, mine, onLike, onOpen, full = false, inCard = fa
             </Text>
           ) : null}
         </View>
-        {post.bucket ? <ScoreBadge bucket={post.bucket} count={post.bucketSize} score={post.score} /> : null}
+        {post.bucket ? <ScoreBadge bucket={post.bucket} score={post.score} /> : null}
       </View>
 
       {stats.length > 0 ? (

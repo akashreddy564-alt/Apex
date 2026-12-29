@@ -169,7 +169,7 @@ export default function TrailDetailScreen() {
     { framed: true },
   );
   const placementLabel = placement
-    ? placementScoreLabel(placement.ranking.bucket, placement.count, placement.score, placement.ordinal)
+    ? placementScoreLabel(placement.ranking.bucket, placement.score, placement.ordinal)
     : null;
   // A little more air above the home indicator than the bare inset.
   const sliderBottom = Math.max(insets.bottom, 12) + SLIDER_GAP;

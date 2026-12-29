@@ -67,7 +67,7 @@ export interface StoredRanking {
   position: string;
   /**
    * 0–10 band score. Always stored, including buckets of 1 or 2.
-   * Sorting and the Overall merge read this. The row label does not, until the bucket has 3 hikes.
+   * Sorting, the Overall merge and every score shown read this.
    */
   score: number;
   comparison_count: number;
@@ -224,26 +224,12 @@ export function formatRankScore(score: number): string {
 }
 
 /**
- * Row label, or the trail-detail line when `ordinal` is set.
- * Buckets of 1 or 2 show the bucket name. From 3 up, the one-decimal score.
- * With an ordinal, a small bucket is "#1 in Fine" and a bucket of 3 or more
- * adds the score: "#1 in Fine · 5.5".
- * `bandScore` is unchanged and still returns a number at every count.
+ * Row label, or the trail-detail line when `ordinal` is set: "5.50", or
+ * "#1 in Fine · 5.50". Scores show from the first ranked hike.
  */
-export function placementScoreLabel(
-  bucket: Bucket,
-  count: number,
-  score: number,
-  ordinal?: number,
-): string {
-  const name = BUCKET_BANDS[bucket].label;
-  if (ordinal == null) {
-    if (count < 3) return name;
-    return formatRankScore(score);
-  }
-  const place = `#${ordinal} in ${name}`;
-  if (count < 3) return place;
-  return `${place} · ${formatRankScore(score)}`;
+export function placementScoreLabel(bucket: Bucket, score: number, ordinal?: number): string {
+  if (ordinal == null) return formatRankScore(score);
+  return `#${ordinal} in ${BUCKET_BANDS[bucket].label} · ${formatRankScore(score)}`;
 }
 
 function rankingKey(row: { user_id: string; hike_type: string; trail_id: string }): string {

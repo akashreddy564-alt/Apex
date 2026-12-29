@@ -176,7 +176,7 @@ function PodiumCard({ placed, arriving, onPress }: { placed: Placed; arriving: b
         {entry.trail.name}
       </Text>
       <View style={{ marginTop: 6 }}>
-        <ScoreBadge bucket={section.bucket} count={section.count} score={entry.score} size="sm" />
+        <ScoreBadge bucket={section.bucket} score={entry.score} size="sm" />
       </View>
       {showPeak ? (
         <View pointerEvents="none" style={{ position: 'absolute', top: 14, left: 0, right: 0, alignItems: 'center' }}>
@@ -255,7 +255,7 @@ function RankRow({
             </Text>
           ) : null}
         </View>
-        <ScoreBadge bucket={section.bucket} count={section.count} score={entry.score} size="sm" />
+        <ScoreBadge bucket={section.bucket} score={entry.score} size="sm" />
         {showPeak ? <PeakMark height={22} style={{ left: 0, top: 16 }} /> : null}
       </PressScale>
     </Animated.View>

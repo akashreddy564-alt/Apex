@@ -41,7 +41,7 @@ export function CuratedTrails({ onOpen }: { onOpen: (id: string) => void }) {
               addedBy={ownerLabel(trail)}
               cover={trailCover(trail.id, trail.path, logs, MAPBOX_TOKEN)}
               top={placement?.ordinal === 1 && placement.ranking.bucket === 'loved'}
-              score={placement ? placementScoreLabel(placement.ranking.bucket, placement.count, placement.score) : null}
+              score={placement ? placementScoreLabel(placement.ranking.bucket, placement.score) : null}
               onPress={() => onOpen(trail.id)}
             />
           );

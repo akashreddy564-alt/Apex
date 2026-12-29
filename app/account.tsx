@@ -72,7 +72,7 @@ function DisplaySettings() {
       <ChoiceRow<ScoreStyle>
         options={SCORE_STYLES.map((option) => ({
           ...option,
-          preview: <ScoreBadge bucket="loved" count={5} score={9.4} style={option.value} />,
+          preview: <ScoreBadge bucket="loved" score={9.4} style={option.value} />,
         }))}
         value={scoreStyle}
         onChange={setScoreStyle}
