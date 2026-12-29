@@ -43,6 +43,11 @@ export function journalYears<L extends JournalLog>(logs: readonly L[], limit = I
     });
 }
 
+/** The latest `count` hikes in the journal's order, undated ones last. */
+export function newestHikes<L extends JournalLog>(logs: readonly L[], count: number): L[] {
+  return journalYears(logs, count).flatMap((year) => year.logs);
+}
+
 /** Everything logged so far. Only the hikes' own numbers: a catalog figure is a guess. */
 export function lifetimeTotals(logs: readonly JournalLog[]): { hikes: number; distanceKm: number; gainM: number } {
   const sum = (pick: (log: JournalLog) => number | null | undefined) =>

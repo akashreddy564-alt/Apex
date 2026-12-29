@@ -2,6 +2,7 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer';
 import { Text } from 'react-native';
 
 import { HikeJournal } from '@/components/log/HikeJournal';
+import { JournalPreview } from '@/components/log/JournalPreview';
 import { useRankingStore } from '@/stores/rankingStore';
 import { useTrailCache } from '@/stores/trailCache';
 import type { HikeLog } from '@/types/trail';
@@ -71,4 +72,28 @@ it('lists a long log a few hikes at a time', () => {
 
 it('invites a first hike when the log is empty', () => {
   expect(words(show([])).some((t) => t.includes('Your first hike goes here'))).toBe(true);
+});
+
+it('previews the newest hikes on Rankings, each opening its details, with a way to the journal', () => {
+  const onOpen = jest.fn();
+  const onSeeAll = jest.fn();
+  const logs = trails.slice(0, 7).map((t, i) => hike(`h${i}`, t.id, `2026-10-${10 + i}T12:00:00Z`));
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(<JournalPreview logs={logs} trails={trails} onOpen={onOpen} onSeeAll={onSeeAll} />);
+  });
+  expect(patches(tree)).toHaveLength(5);
+  expect(words(tree)).toContain('See all 7');
+  act(() => button(tree, `${trails[6]!.name}, Oct 16, 2026, details`).props.onPress());
+  expect(onOpen).toHaveBeenCalledWith('h6');
+  act(() => button(tree, 'See all your hikes').props.onPress());
+  expect(onSeeAll).toHaveBeenCalled();
+});
+
+it('has no preview before the first hike', () => {
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(<JournalPreview logs={[]} trails={trails} onOpen={jest.fn()} onSeeAll={jest.fn()} />);
+  });
+  expect(tree.toJSON()).toBeNull();
 });

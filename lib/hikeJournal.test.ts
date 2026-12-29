@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { journalYears, lifetimeTotals } from './hikeJournal.ts';
+import { journalYears, lifetimeTotals, newestHikes } from './hikeJournal.ts';
 import { patchHill, patchTone, PATCH_NO_PLACE, PLAIN_HILL } from './trailPatch.ts';
 import { TOP_THREE_GAP, TOP_THREE_TITLE, topThreeHeights } from './topThreeFit.ts';
 
@@ -25,6 +25,12 @@ test('a limit lists the newest hikes but keeps each year’s full count', () => 
   const logs = [1, 2, 3].map((d) => log(`n${d}`, `2026-06-0${d}T12:00:00Z`)).concat(log('old', '2024-06-01T12:00:00Z'));
   assert.deepEqual(journalYears(logs, 2), [{ year: 2026, count: 3, logs: [logs[2], logs[1]] }]);
   assert.equal(journalYears(logs, 4).length, 2);
+});
+
+test('the newest hikes lead, and an undated one only fills a spare place', () => {
+  const logs = [log('none', '2026-12-29T12:00:00Z', { date_unknown: true }), log('a', '2025-05-18T12:00:00Z'), log('b', '2026-10-17T12:00:00Z')];
+  assert.deepEqual(newestHikes(logs, 2).map((l) => l.id), ['b', 'a']);
+  assert.deepEqual(newestHikes(logs, 5).map((l) => l.id), ['b', 'a', 'none']);
 });
 
 test('totals add up only what was logged', () => {
