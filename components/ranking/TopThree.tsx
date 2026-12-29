@@ -1,19 +1,19 @@
 import { MapPin } from 'lucide-react-native';
 import { useId, useMemo } from 'react';
 import { Text, View, useWindowDimensions } from 'react-native';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, RadialGradient, Rect, Stop } from 'react-native-svg';
 
 import { HikePicture, hikeRoute } from '@/components/log/HikePicture';
 import { PressScale } from '@/components/motion';
 import { PeakMark } from '@/components/ranking/PeakMark';
-import { MetalRim, RankCoin } from '@/components/ranking/RankCoin';
 import { useRankReveal } from '@/components/ranking/useRankReveal';
 import { useColors } from '@/hooks/useColors';
 import { lacksPlace } from '@/lib/placeLabel';
+import { posterLineStyle } from '@/lib/posterFit';
 import { formatRankScore, type Bucket } from '@/lib/ranking';
 import { TOP_THREE_GAP, topThreeHeights } from '@/lib/topThreeFit';
 import { useTrailCache } from '@/stores/trailCache';
-import { fonts, numericStyle, palettes, photoPill, rankMetals, tabletColumn } from '@/theme/tokens';
+import { fonts, numericStyle, palettes, photoPill, tabletColumn } from '@/theme/tokens';
 import type { HikeLog, Trail } from '@/types/trail';
 
 export interface TopEntry {
@@ -22,7 +22,6 @@ export interface TopEntry {
   score: number;
 }
 
-const RIM = 2.5;
 const MARGIN = 16;
 
 /** The newest hike of a trail that has photos, else its newest hike. */
@@ -41,7 +40,8 @@ function PlaceCard({ entry, rank, width, height, arriving, onPress }: { entry: T
   const first = rank === 1;
   const radius = first ? 24 : 20;
   const inset = first ? 13 : 9;
-  const coin = first ? 42 : 30;
+  // On a small phone the first card is short: the number shrinks so it clears the name.
+  const numeral = first ? Math.min(60, Math.round((height - (height < 150 ? 73 : 92)) / 0.88)) : 38;
   const score = formatRankScore(entry.score);
   const place = lacksPlace(trail) ? null : trail.region;
 
@@ -51,25 +51,35 @@ function PlaceCard({ entry, rank, width, height, arriving, onPress }: { entry: T
       accessibilityRole="button"
       accessibilityLabel={`Number ${rank}, ${trail.name}, ${score}`}
       onPress={onPress}
-      style={{ width, height, borderRadius: radius, boxShadow: `0 5px 16px ${rankMetals[rank - 1]!.deep}${first ? '4D' : '2B'}` }}
+      style={{ width, height, borderRadius: radius }}
     >
-      <MetalRim rank={rank} width={width} height={height} radius={radius} />
-      <View style={{ position: 'absolute', left: RIM, top: RIM }}>
-        <HikePicture photo={log?.photos[0] ?? null} route={route} seed={trail.id} width={width - RIM * 2} height={height - RIM * 2} radius={radius - RIM} />
-        {/* Dark at the foot in both appearances, so the name reads on any picture. */}
-        <Svg width={width - RIM * 2} height={height - RIM * 2} style={{ position: 'absolute' }}>
+      <View style={{ position: 'absolute', left: 0, top: 0 }}>
+        <HikePicture photo={log?.photos[0] ?? null} route={route} seed={trail.id} width={width} height={height} radius={radius} />
+        {/* Dark at the foot and in the number's corner in both appearances, so both read on any picture. */}
+        <Svg width={width} height={height} style={{ position: 'absolute' }}>
           <Defs>
             <LinearGradient id={shadeId} x1="0" y1="0" x2="0" y2="1">
               <Stop offset="0.3" stopColor={photoPill.solid} stopOpacity={0} />
               <Stop offset="1" stopColor={photoPill.solid} stopOpacity={0.84} />
             </LinearGradient>
+            <RadialGradient id={`${shadeId}n`} gradientUnits="userSpaceOnUse" cx={0} cy={0} r={numeral * 2.4}>
+              <Stop offset="0" stopColor={photoPill.solid} stopOpacity={0.62} />
+              <Stop offset="0.45" stopColor={photoPill.solid} stopOpacity={0.34} />
+              <Stop offset="1" stopColor={photoPill.solid} stopOpacity={0} />
+            </RadialGradient>
           </Defs>
-          <Rect width="100%" height="100%" rx={radius - RIM} fill={`url(#${shadeId})`} />
+          <Rect width={width} height={height} rx={radius} fill={`url(#${shadeId}n)`} />
+          <Rect width={width} height={height} rx={radius} fill={`url(#${shadeId})`} />
         </Svg>
       </View>
-      <View style={{ position: 'absolute', left: inset, top: inset }}>
-        <RankCoin rank={rank} size={coin} showRank={rankOn} />
-        {showPeak ? <PeakMark height={coin * 0.5} style={{ left: coin * 0.1, top: coin * 0.25 }} /> : null}
+      <View style={{ position: 'absolute', left: inset + 3, top: inset - 1 }}>
+        <Text
+          allowFontScaling={false}
+          style={[{ color: '#FFFFFF', fontFamily: fonts.poster, fontSize: numeral, opacity: rankOn ? 1 : 0 }, posterLineStyle(numeral, 0, 0.92, true)]}
+        >
+          {rank}
+        </Text>
+        {showPeak ? <PeakMark height={numeral * 0.6} color="#FFFFFF" style={{ left: -2, top: numeral * 0.2 }} /> : null}
       </View>
       <View style={{ position: 'absolute', left: inset + 2, right: inset, bottom: inset, flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
         <View style={{ flex: 1 }}>
@@ -115,8 +125,8 @@ function OpenPlace({ rank, next, width, height }: { rank: number; next: boolean;
 
 /**
  * Your best three trails: first across the top, second and third under it,
- * rimmed in gold, silver and bronze. It shows from the first ranked hike, with
- * the other places open. `room` is the height left above the start slider.
+ * each with its number in big white type on the picture. It shows from the
+ * first ranked hike, with the other places open. `room` is the height left above the start slider.
  */
 export function TopThree({ top, room, arrivedId, onOpenTrail }: { top: TopEntry[]; room: number; arrivedId: string | null; onOpenTrail: (trailId: string) => void }) {
   const c = useColors();
