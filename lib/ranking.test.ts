@@ -154,35 +154,22 @@ function unscored(
   };
 }
 
-test('trail detail shows rank and bucket until the bucket has 3 hikes', () => {
-  assert.equal(placementScoreLabel('fine', 1, bandScore('fine', 0, 1), 1), '#1 in Fine');
-  assert.equal(placementScoreLabel('fine', 2, bandScore('fine', 0, 2), 1), '#1 in Fine');
-  assert.equal(placementScoreLabel('fine', 2, bandScore('fine', 1, 2), 2), '#2 in Fine');
-  const score = bandScore('fine', 0, 3);
-  assert.equal(
-    placementScoreLabel('fine', 3, score, 1),
-    `#1 in Fine · ${formatRankScore(score)}`,
-  );
+test('trail detail shows rank, bucket and score from the first hike', () => {
+  assert.equal(placementScoreLabel('fine', bandScore('fine', 0, 1), 1), '#1 in Fine · 5.50');
+  assert.equal(placementScoreLabel('fine', bandScore('fine', 0, 2), 1), '#1 in Fine · 6.24');
+  assert.equal(placementScoreLabel('fine', bandScore('fine', 1, 2), 2), '#2 in Fine · 4.75');
 });
 
-test('rows show the bucket name until that bucket reaches 3 hikes', () => {
+test('rows show the score however many hikes the bucket has', () => {
   for (const bucket of BUCKETS) {
-    const two = withStoredScores(
-      [0, 1].map((index) => unscored(`${bucket}-${index}`, 'hike', bucket, `a${index}`)),
-    );
-    assert.equal(two.length, 2);
-    for (const [index, row] of two.entries()) {
-      assert.equal(row.score, bandScore(bucket, index, 2));
-      assert.equal(typeof row.score, 'number');
-      assert.equal(placementScoreLabel(bucket, two.length, row.score), BUCKET_BANDS[bucket].label);
-    }
-
-    const three = withStoredScores(
-      [0, 1, 2].map((index) => unscored(`${bucket}-${index}`, 'hike', bucket, `a${index}`)),
-    );
-    assert.equal(three.length, 3);
-    for (const row of three) {
-      assert.equal(placementScoreLabel(bucket, three.length, row.score), formatRankScore(row.score));
+    for (const size of [1, 2, 3]) {
+      const rows = withStoredScores(
+        Array.from({ length: size }, (_, index) => unscored(`${bucket}-${index}`, 'hike', bucket, `a${index}`)),
+      );
+      for (const [index, row] of rows.entries()) {
+        assert.equal(row.score, bandScore(bucket, index, size));
+        assert.equal(placementScoreLabel(bucket, row.score), formatRankScore(row.score));
+      }
     }
   }
 });
@@ -223,8 +210,6 @@ test('an Overall list sorts hikes from small buckets by stored score', () => {
 
   for (const row of [...summit, ...day, ...walk, ...scramble]) {
     assert.equal(typeof row.score, 'number');
-    const count = row.hike_type === 'day' || row.hike_type === 'walk' ? 1 : 2;
-    assert.equal(placementScoreLabel(row.bucket, count, row.score), BUCKET_BANDS[row.bucket].label);
   }
 
   const merged = overallByScore([...scramble, ...walk, ...day, ...summit]);

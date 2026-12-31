@@ -35,10 +35,13 @@ const ASPECT = 180 / 112;
 export function PeakMark({
   height = 22,
   delay = 0,
+  color,
   style,
 }: {
   height?: number;
   delay?: number;
+  /** Defaults to the text color; pass white over a picture. */
+  color?: string;
   style?: StyleProp<ViewStyle>;
 }) {
   const c = useColors();
@@ -56,8 +59,8 @@ export function PeakMark({
   return (
     <Animated.View pointerEvents="none" style={[{ position: 'absolute' }, style, fade]}>
       <Svg width={height * ASPECT} height={height} viewBox={VIEW_BOX}>
-        <DrawIn d={RIDGE.d} stroke={c.fg} strokeWidth={8} length={RIDGE.length} duration={640} delay={delay} />
-        <DrawIn d={SNOW.d} stroke={c.fg} strokeWidth={6} length={SNOW.length} duration={360} delay={delay + 400} />
+        <DrawIn d={RIDGE.d} stroke={color ?? c.fg} strokeWidth={8} length={RIDGE.length} duration={640} delay={delay} />
+        <DrawIn d={SNOW.d} stroke={color ?? c.fg} strokeWidth={6} length={SNOW.length} duration={360} delay={delay + 400} />
       </Svg>
     </Animated.View>
   );

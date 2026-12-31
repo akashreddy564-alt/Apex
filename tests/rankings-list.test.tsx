@@ -29,7 +29,7 @@ function ranking(trailId: string, bucket: Bucket, position: string) {
   };
 }
 
-it('groups trails by bucket and hides the number in a one-hike bucket', () => {
+it('groups trails by bucket and scores every one, even alone in its bucket', () => {
   const trails = useTrailCache.getState().trails.slice(0, 4);
   act(() => {
     useRankingStore.getState().setRankings([
@@ -49,19 +49,20 @@ it('groups trails by bucket and hides the number in a one-hike bucket', () => {
   });
   const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
   expect(shown.some((t) => t.startsWith('Loved'))).toBe(true);
-  expect(shown.filter((t) => /^\d+\.\d\d$/.test(t))).toHaveLength(3);
-  // The single Fine hike shows the word, not a score.
-  expect(shown.filter((t) => t === 'Fine').length).toBeGreaterThanOrEqual(1);
-  expect(shown.some((t) => /^[4-6]\.\d\d$/.test(t))).toBe(false);
+  expect(shown.filter((t) => /^\d+\.\d\d$/.test(t))).toHaveLength(4);
+  // The single Fine hike has its own score.
+  expect(shown).toContain('5.50');
 });
 
-it('gives each row one reason naming its neighbours in the list', () => {
-  const trails = useTrailCache.getState().trails.slice(0, 3);
+it('gives each row under the top three one reason naming its neighbours in the list', () => {
+  const trails = useTrailCache.getState().trails.slice(0, 5);
   act(() => {
     useRankingStore.getState().setRankings([
       ranking(trails[0]!.id, 'loved', 'a0'),
       ranking(trails[1]!.id, 'loved', 'a1'),
-      ranking(trails[2]!.id, 'fine', 'a0'),
+      ranking(trails[2]!.id, 'loved', 'a2'),
+      ranking(trails[3]!.id, 'loved', 'a3'),
+      ranking(trails[4]!.id, 'fine', 'a0'),
     ]);
   });
   let tree!: ReactTestRenderer;
@@ -73,16 +74,38 @@ it('gives each row one reason naming its neighbours in the list', () => {
     );
   });
   const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
-  const reasons = shown.filter((t) => /^(Above|Below) /.test(t));
-  // Rows in the order shown; each names the trail below it and the one above.
   const names = new Set(trails.map((t) => t.name));
-  const order = shown.filter((t) => names.has(t));
-  expect(order).toHaveLength(3);
-  expect(reasons).toEqual([
-    `Above ${order[1]}`,
-    `Above ${order[2]}, below ${order[0]}`,
-    `Below ${order[1]}`,
+  // Every trail once, best first: three cards, then the rows.
+  expect(shown.filter((t) => names.has(t))).toEqual(trails.map((t) => t.name));
+  expect(shown.filter((t) => /^(Above|Below) /.test(t))).toEqual([
+    `Above ${trails[4]!.name}, below ${trails[2]!.name}`,
+    `Below ${trails[3]!.name}`,
   ]);
+});
+
+it('shows the top three from the first ranked hike, with the other places open', () => {
+  const trails = useTrailCache.getState().trails.slice(0, 1);
+  act(() => {
+    useRankingStore.getState().setRankings([ranking(trails[0]!.id, 'loved', 'a0')]);
+  });
+  const onOpenTrail = jest.fn();
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <RankingsList onOpenTrail={onOpenTrail} />
+      </QueryClientProvider>,
+    );
+  });
+  const shown = tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
+  expect(shown).toContain('Your top three');
+  expect(shown).toContain('2 places open');
+  for (const label of ['Number 2, still open', 'Number 3, still open']) {
+    expect(tree.root.findAll((n) => n.props.accessibilityLabel === label).length).toBeGreaterThan(0);
+  }
+  const first = tree.root.findAll((n) => String(n.props.accessibilityLabel).startsWith(`Number 1, ${trails[0]!.name}`) && typeof n.props.onPress === 'function')[0]!;
+  act(() => first.props.onPress());
+  expect(onOpenTrail).toHaveBeenCalledWith(trails[0]!.id);
 });
 
 it('shows no reason when a trail is ranked alone', () => {
@@ -107,11 +130,14 @@ function ArrivalFlag() {
 }
 
 it('drops an arrival the current list is not showing', () => {
-  const trails = useTrailCache.getState().trails.slice(0, 2);
+  const trails = useTrailCache.getState().trails.slice(0, 5);
   act(() => {
     useRankingStore.getState().setRankings([
       ranking(trails[0]!.id, 'loved', 'a0'),
-      ranking(trails[1]!.id, 'fine', 'a0'),
+      ranking(trails[1]!.id, 'loved', 'a1'),
+      ranking(trails[2]!.id, 'loved', 'a2'),
+      ranking(trails[3]!.id, 'loved', 'a3'),
+      ranking(trails[4]!.id, 'fine', 'a0'),
     ]);
     markRankArrival('not-on-the-list');
   });
@@ -128,7 +154,8 @@ it('drops an arrival the current list is not showing', () => {
   expect(read()).toContain('none');
 
   act(() => {
-    markRankArrival(trails[0]!.id);
+    // Fourth: the top three stay up under every filter, this row doesn't.
+    markRankArrival(trails[3]!.id);
   });
   const fine = tree.root.findByProps({ accessibilityLabel: 'Fine, 1' });
   act(() => {
@@ -136,16 +163,18 @@ it('drops an arrival the current list is not showing', () => {
   });
   expect(read()).toContain('none');
   expect(tree.root.findByProps({ accessibilityLabel: 'Fine, 1' }).props.accessibilityState.selected).toBe(true);
-  expect(tree.root.findAll((node) => node.props.accessibilityLabel === `Number 1, ${trails[0]!.name}`)).toHaveLength(0);
+  expect(tree.root.findAll((node) => node.props.accessibilityLabel === `Number 4, ${trails[3]!.name}`)).toHaveLength(0);
 });
 
 it('does not rise in or layout-animate a row under Reduce Motion', () => {
-  const trails = useTrailCache.getState().trails.slice(0, 3);
+  const trails = useTrailCache.getState().trails.slice(0, 5);
   act(() => {
     useRankingStore.getState().setRankings([
       ranking(trails[0]!.id, 'loved', 'a0'),
       ranking(trails[1]!.id, 'loved', 'a1'),
-      ranking(trails[2]!.id, 'fine', 'a0'),
+      ranking(trails[2]!.id, 'loved', 'a2'),
+      ranking(trails[3]!.id, 'fine', 'a0'),
+      ranking(trails[4]!.id, 'fine', 'a1'),
     ]);
   });
   let tree!: ReactTestRenderer;
@@ -156,7 +185,7 @@ it('does not rise in or layout-animate a row under Reduce Motion', () => {
       </QueryClientProvider>,
     );
   });
-  for (const trail of trails) {
+  for (const trail of trails.slice(3)) {
     const row = tree.root.findByProps({ accessibilityLabel: `Number ${trails.indexOf(trail) + 1}, ${trail.name}` });
     expect(row.parent?.props.entering).toBeUndefined();
     expect(row.parent?.props.layout).toBeUndefined();

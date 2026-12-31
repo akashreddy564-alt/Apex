@@ -17,7 +17,6 @@ function Row({
   tag,
   bucket,
   score,
-  count,
   difficulty,
   onPress,
 }: {
@@ -25,7 +24,6 @@ function Row({
   tag: string | null;
   bucket: PersonRanking['bucket'];
   score: number;
-  count: number;
   difficulty: number | null;
   onPress?: () => void;
 }) {
@@ -55,7 +53,7 @@ function Row({
             {rating ? ` · ${rating}` : ''}
           </Text>
         </View>
-        <ScoreBadge bucket={bucket} count={count} score={score} size="sm" />
+        <ScoreBadge bucket={bucket} score={score} size="sm" />
       </View>
     </Pressable>
   );
@@ -76,7 +74,6 @@ export function TrailRankings({ trailId }: { trailId: string }) {
     () => all.find((row) => row.trail_id === trailId && row.hike_type === DEFAULT_HIKE_TYPE) ?? null,
     [all, trailId],
   );
-  const inBucket = (bucket: string) => all.filter((row) => row.bucket === bucket && row.hike_type === DEFAULT_HIKE_TYPE).length;
 
   // Your own rating first; otherwise the one most of them gave.
   const raters = people.filter((p) => difficultyLabel(p.difficulty) != null);
@@ -101,7 +98,7 @@ export function TrailRankings({ trailId }: { trailId: string }) {
       ) : null}
       <View style={{ marginTop: 8 }}>
         {mine ? (
-          <Row name="You" tag={null} bucket={mine.bucket} score={mine.score} count={inBucket(mine.bucket)} difficulty={mine.difficulty ?? null} />
+          <Row name="You" tag={null} bucket={mine.bucket} score={mine.score} difficulty={mine.difficulty ?? null} />
         ) : null}
         {people.map((person) => (
           <Row
@@ -110,7 +107,6 @@ export function TrailRankings({ trailId }: { trailId: string }) {
             tag="Following"
             bucket={person.bucket}
             score={person.score}
-            count={3}
             difficulty={person.difficulty}
             onPress={() => router.push({ pathname: '/friend/[id]', params: { id: person.personId } })}
           />

@@ -22,6 +22,8 @@ describe('notificationText', () => {
     assert.equal(notificationText(make({ kind: 'friend_request' })), 'followed you');
     assert.equal(notificationText(make({ kind: 'like', trail_name: 'Mount Si' })), 'liked your Mount Si hike');
     assert.equal(notificationText(make({ kind: 'comment', comment_body: 'Nice' })), 'commented: “Nice”');
+    assert.equal(notificationText(make({ kind: 'reply', comment_body: 'Same' })), 'replied: “Same”');
+    assert.equal(notificationText(make({ kind: 'comment_like', comment_body: 'Nice' })), 'liked your comment: “Nice”');
     assert.equal(notificationText(make({ kind: 'passed', group_name: 'Desk hikers' })), 'passed you in Desk hikers this week');
     assert.equal(notificationText(make({ kind: 'group_join' })), 'joined your group');
     assert.equal(notificationText(make({ kind: 'follow' })), 'followed you');

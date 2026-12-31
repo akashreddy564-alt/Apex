@@ -1,13 +1,12 @@
 import { useRouter } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
-import { useMemo } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
 import { Eyebrow } from '@/components/motion';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { useColors } from '@/hooks/useColors';
 import { useMyRank } from '@/hooks/useMyListOrder';
-import { formatRankScore, type Bucket } from '@/lib/ranking';
+import { formatRankScore } from '@/lib/ranking';
 import { lacksPlace } from '@/lib/placeLabel';
 import { possessive, type RankedRow } from '@/lib/rankListRules';
 import { cardStyle, fonts } from '@/theme/tokens';
@@ -49,11 +48,6 @@ export function RankedList({
   const open = useOpen();
   const marker = useMarker(self);
   const top = rows.slice(0, 3);
-  const bucketSizes = useMemo(() => {
-    const sizes: Record<Bucket, number> = { loved: 0, fine: 0, disliked: 0 };
-    for (const row of rows) sizes[row.bucket] += 1;
-    return sizes;
-  }, [rows]);
   const owner = self ? 'Your' : possessive(firstName);
 
   return (
@@ -106,7 +100,7 @@ export function RankedList({
                   </Text>
                 ) : null}
               </View>
-              <ScoreBadge bucket={row.bucket} count={bucketSizes[row.bucket]} score={row.score} size="sm" />
+              <ScoreBadge bucket={row.bucket} score={row.score} size="sm" />
             </Pressable>
           );
         })}

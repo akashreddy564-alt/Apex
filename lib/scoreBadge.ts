@@ -9,16 +9,16 @@ export const SHORT_LABELS: Record<Bucket, BucketShortLabel> = {
 };
 
 export interface ScoreBadgeContent {
-  /** Two-decimal score, or null while the bucket has fewer than 3 hikes. */
-  value: string | null;
+  /** Two-decimal score. */
+  value: string;
   label: BucketShortLabel;
   tone: Bucket;
 }
 
-/** What a score badge shows. Same rule as `placementScoreLabel`: no number below 3 hikes. */
-export function scoreBadgeContent(bucket: Bucket, count: number, score: number): ScoreBadgeContent {
+/** What a score badge shows: always the score, from a hiker's first ranked hike. */
+export function scoreBadgeContent(bucket: Bucket, score: number): ScoreBadgeContent {
   return {
-    value: count >= 3 ? formatRankScore(score) : null,
+    value: formatRankScore(score),
     label: SHORT_LABELS[bucket],
     tone: bucket,
   };

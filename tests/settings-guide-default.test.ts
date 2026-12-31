@@ -10,10 +10,10 @@ const reopen = async (state: object, version: number) => {
   return useSettings.getState();
 };
 
-it('turns the trail guide on for people who had the old "off" saved, and keeps every other choice', async () => {
-  expect(await reopen({ appearance: 'dark', scoreStyle: 'peak', trailGuide: false }, 2)).toMatchObject({ appearance: 'dark', scoreStyle: 'peak', trailGuide: true });
+it('turns the trail guide off once for phones that had it on by default, and keeps every other choice', async () => {
+  expect(await reopen({ appearance: 'dark', scoreStyle: 'peak', trailGuide: true }, 3)).toMatchObject({ appearance: 'dark', scoreStyle: 'peak', trailGuide: false });
 });
 
-it('leaves it off for someone who turns it off now', async () => {
-  expect(await reopen({ appearance: 'light', scoreStyle: 'number', trailGuide: false }, 3)).toMatchObject({ trailGuide: false });
+it.each([true, false])('keeps %s when the hiker chose it after that', async (trailGuide) => {
+  expect(await reopen({ appearance: 'light', scoreStyle: 'number', trailGuide }, 4)).toMatchObject({ trailGuide });
 });

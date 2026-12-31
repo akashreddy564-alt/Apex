@@ -26,7 +26,7 @@ const MAPBOX_TOKEN = process.env.EXPO_PUBLIC_MAPBOX_TOKEN;
 /** Mapbox's static API caps each side at 1280. */
 const MAP_MAX = 1280;
 
-function RouteSlide({ route, width, height }: { route: [number, number][]; width: number; height: number }) {
+function RouteSlide({ route, width, height, tile }: { route: [number, number][]; width: number; height: number; tile: string }) {
   const c = useColors();
   const url =
     route.length >= 2
@@ -43,7 +43,7 @@ function RouteSlide({ route, width, height }: { route: [number, number][]; width
         accessibilityLabel="Route map"
         contentFit="cover"
         transition={150}
-        style={{ width, height, backgroundColor: c.surface }}
+        style={{ width, height, backgroundColor: tile }}
       />
     );
   }
@@ -58,10 +58,10 @@ function RouteSlide({ route, width, height }: { route: [number, number][]; width
   const start = points[0];
   const end = points[points.length - 1];
   return (
-    <View accessible accessibilityLabel="Route" style={{ width, height, backgroundColor: c.surface }}>
+    <View accessible accessibilityLabel="Route" style={{ width, height, backgroundColor: tile }}>
       <Svg width={width} height={height}>
         <DrawIn d={d} stroke={c.mapLine} strokeWidth={2.6} length={length} />
-        {start ? <Circle cx={start.x} cy={start.y} r={4} fill={c.surface} stroke={c.mapLine} strokeWidth={2} /> : null}
+        {start ? <Circle cx={start.x} cy={start.y} r={4} fill={tile} stroke={c.mapLine} strokeWidth={2} /> : null}
         {end ? <Circle cx={end.x} cy={end.y} r={3.5} fill={c.mapLine} /> : null}
       </Svg>
     </View>
@@ -97,6 +97,7 @@ export function PostMedia({
   width,
   height,
   radius = 14,
+  tile,
   onTap,
   onDoubleTap,
 }: {
@@ -105,6 +106,8 @@ export function PostMedia({
   width: number;
   height: number;
   radius?: number;
+  /** Behind the route: a shade apart from whatever the strip sits on. */
+  tile: string;
   onTap?: () => void;
   /** Double-tap to like, as on Instagram. Only ever likes, never unlikes. */
   onDoubleTap?: () => void;
@@ -158,9 +161,10 @@ export function PostMedia({
   return (
     <GestureDetector gesture={taps}>
       <View
-        // Owns its taps, so the card around it doesn't also open on a double-tap.
-        onStartShouldSetResponder={() => Boolean(onTap || onDoubleTap)}
-        style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: c.surface }}
+        // Never claim the touch here (onStartShouldSetResponder and the like): on iOS a
+        // scroll view inside the view that claimed it refuses to scroll, so photos stick.
+        collapsable={false}
+        style={{ width, height, borderRadius: radius, overflow: 'hidden', backgroundColor: tile }}
       >
         <ScrollView
           horizontal
@@ -175,7 +179,7 @@ export function PostMedia({
           {photos.map((photo, index) => (
             <PhotoSlide key={`${index}:${photo}`} stored={photo} width={width} height={height} />
           ))}
-          {hasRoute ? <RouteSlide route={route} width={width} height={height} /> : null}
+          {hasRoute ? <RouteSlide tile={tile} route={route} width={width} height={height} /> : null}
         </ScrollView>
         {count > 1 ? (
           <View

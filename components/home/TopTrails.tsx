@@ -33,7 +33,6 @@ export function TopTrails() {
     if (missingKey) void fetchCatalogTrails(missingKey.split(','));
   }, [missingKey]);
 
-  const inBucket = (bucket: string) => rankings.filter((row) => row.bucket === bucket).length;
   const slots = Array.from({ length: SLOTS - top.length }, (_, i) => top.length + i + 1);
 
   return (
@@ -89,7 +88,7 @@ export function TopTrails() {
                   {trail?.name ?? 'Loading trail'}
                 </Text>
                 <View style={{ marginTop: 4, alignSelf: 'flex-start' }}>
-                  <ScoreBadge bucket={row.bucket} count={inBucket(row.bucket)} score={row.score} size="sm" />
+                  <ScoreBadge bucket={row.bucket} score={row.score} size="sm" />
                 </View>
               </View>
             </Pressable>

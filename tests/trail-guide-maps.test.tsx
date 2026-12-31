@@ -10,7 +10,10 @@ jest.mock('@/hooks/useTrailSights', () => ({ useTrailSights: () => ({ data: [] }
 jest.mock('@/lib/trailGuideRunner', () => ({ currentGuide: () => null, subscribeGuide: () => () => {}, startGuide: jest.fn(), stopGuide: jest.fn() }));
 
 import { useTrailGuide } from '@/hooks/useTrailGuide';
+import { parseSettings } from '@/lib/appearance';
+import { startGuide } from '@/lib/trailGuideRunner';
 import { useOfflineMaps } from '@/stores/offlineMapsStore';
+import { useSettings } from '@/stores/settingsStore';
 
 const trail = {
   id: 'far-trail', name: 'Test Ridge', region: 'Lone Pine, CA', source: 'catalog', osm_ref: 'way/1', distance_km: 2.2, elevation_gain_m: 400, peak_elevation_m: 1400,
@@ -36,6 +39,8 @@ beforeEach(() => {
   save.mockClear();
   drop.mockClear();
   read = true;
+  jest.mocked(startGuide).mockClear();
+  void useSettings.setState({ trailGuide: true });
   useOfflineMaps.setState({ save, dropHikeMaps: drop });
   jest.spyOn(useOfflineMaps.persist, 'hasHydrated').mockImplementation(() => read);
   jest.spyOn(useOfflineMaps.persist, 'onFinishHydration').mockImplementation((done) => {
@@ -63,10 +68,19 @@ it('tries for the map again while recording, and stops when the hike ends', () =
   open(hike);
   expect(save).toHaveBeenCalledTimes(1);
   expect(save).toHaveBeenCalledWith(trail, true);
+  expect(startGuide).toHaveBeenCalled();
   act(() => void jest.advanceTimersByTime(2 * 60_000));
   expect(save).toHaveBeenCalledTimes(2);
   act(() => tree.update(<Hook session={null} />));
   expect(drop).toHaveBeenCalledTimes(1);
   act(() => void jest.advanceTimersByTime(10 * 60_000));
   expect(save).toHaveBeenCalledTimes(2);
+});
+
+it('does nothing on a hike while the guide is off, as it is by default', () => {
+  void useSettings.setState({ trailGuide: parseSettings(undefined).trailGuide });
+  open(hike);
+  act(() => void jest.advanceTimersByTime(10 * 60_000));
+  expect(startGuide).not.toHaveBeenCalled();
+  expect(save).not.toHaveBeenCalled();
 });

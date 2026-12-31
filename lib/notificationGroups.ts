@@ -30,7 +30,7 @@ export interface WeekTally {
 
 const WEEK_MS = 7 * 86_400_000;
 
-/** Kinds that fold together. Comments and tags stay one per row: their words matter. */
+/** Kinds that fold together. Comments, replies and tags stay one per row: their words matter. */
 function foldKey(n: AppNotification): string | null {
   // Your own calendar day, not UTC's.
   const day = dateKey(new Date(n.createdAt));
@@ -81,8 +81,8 @@ export function weekTally(list: AppNotification[], now: Date = new Date()): Week
   const tally: WeekTally = { likes: 0, comments: 0, followers: 0 };
   for (const n of list) {
     if (now.getTime() - Date.parse(n.createdAt) >= WEEK_MS) continue;
-    if (n.kind === 'like') tally.likes += 1;
-    else if (n.kind === 'comment') tally.comments += 1;
+    if (n.kind === 'like' || n.kind === 'comment_like') tally.likes += 1;
+    else if (n.kind === 'comment' || n.kind === 'reply') tally.comments += 1;
     else if (n.kind === 'follow' || n.kind === 'friend_request') tally.followers += 1;
   }
   return tally;

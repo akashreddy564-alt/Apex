@@ -20,6 +20,7 @@ import { SignInStrip, StartHikeCard } from '@/components/home/StartHikeCard';
 import { TastePicks } from '@/components/home/TastePicks';
 import { WeekHero } from '@/components/home/WeekHero';
 import { HomeSearchBar, HomeSearchButton } from '@/components/search/HomeSearchBar';
+import { MapPreload } from '@/components/search/MapPreload';
 import { useSafetyMenu } from '@/components/safety/useSafetyMenu';
 import { PrimaryButton, SecondaryButton } from '@/components/social/Buttons';
 import { Avatar } from '@/components/social/Avatar';
@@ -256,7 +257,7 @@ function Feed({ profile }: { profile: Profile }) {
       renderItem={({ item, index }: { item: FeedItem<FeedPost>; index: number }) => (
         <View>
           {index === marker ? <CaughtUp /> : null}
-          <Animated.View entering={index < 6 ? riseIn(index) : undefined} style={{ paddingHorizontal: 16, paddingBottom: 16, paddingTop: 20 }}>
+          <Animated.View entering={index < 6 ? riseIn(index) : undefined} style={{ paddingHorizontal: 16, paddingBottom: 14 }}>
             {item.kind === 'game' ? (
               <GamePostCard post={item.post} onLike={gameLike} onOpen={openGame} />
             ) : (
@@ -271,17 +272,17 @@ function Feed({ profile }: { profile: Profile }) {
             )}
           </Animated.View>
           {index === suggestAt ? (
-            <View className="pb-6 pt-1">
+            <View className="pb-6 pt-3">
               <SuggestedHikers title="Hikers to follow" />
             </View>
           ) : null}
           {index === Math.min(2, items.length - 1) ? <TastePicks /> : null}
         </View>
       )}
-      ItemSeparatorComponent={() => <View className="mx-4 h-px bg-raised" />}
       ListHeaderComponent={
         <View>
           <HeaderContours scrollY={scrollY} />
+          <MapPreload />
           <Header search />
           <GeorgiaCard />
           <WeekHero tourTarget />
@@ -297,7 +298,7 @@ function Feed({ profile }: { profile: Profile }) {
           {items.length > 0 ? (
             <Text
               accessibilityRole="header"
-              style={{ marginHorizontal: 16, marginTop: 22, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}
+              style={{ marginHorizontal: 16, marginTop: 22, marginBottom: 12, color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}
             >
               Following
             </Text>
@@ -359,6 +360,7 @@ export default function HomeScreen() {
       contentContainerStyle={[tabletColumn, { paddingTop: insets.top + 12, paddingBottom: tabInset + 32 }]}
     >
       <HeaderContours scrollY={scrollY} />
+      <MapPreload />
       <Header />
       <HomeSearchBar />
       <GeorgiaCard />

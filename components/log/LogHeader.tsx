@@ -14,6 +14,8 @@ export type LogView = 'hikes' | 'rankings';
 interface LogHeaderProps {
   view: LogView;
   onView: (view: LogView) => void;
+  /** Where the Hikes/Rankings switch sits, down from the top of the header. */
+  onSwitchY?: (y: number) => void;
   /** Opens the trail picker before recording. */
   onStart: () => void;
   onLogPast: () => void;
@@ -43,7 +45,7 @@ const UNIT: Record<GoalMetric, { short: string; verb: string; label: [string, st
  * two quieter ways to add a hike, and the Hikes/Rankings switch. Starting a
  * hike is the slider at the bottom of the screen.
  */
-export function LogHeader({ view, onView, onStart, onLogPast, onProfile, onGoal }: LogHeaderProps) {
+export function LogHeader({ view, onView, onSwitchY, onStart, onLogPast, onProfile, onGoal }: LogHeaderProps) {
   const c = useColors();
   const { goal, progress } = useWeeklyGoal();
   const unit = UNIT[goal.metric];
@@ -137,6 +139,7 @@ export function LogHeader({ view, onView, onStart, onLogPast, onProfile, onGoal 
 
       <View
         accessibilityRole="tablist"
+        onLayout={(e) => onSwitchY?.(e.nativeEvent.layout.y)}
         style={{
           flexDirection: 'row',
           marginTop: 14,

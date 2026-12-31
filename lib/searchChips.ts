@@ -13,6 +13,20 @@ export type Chip =
   | 'loop'
   | 'inTown' | 'within10' | 'within25';
 
+/** The row, in order. `nearOnly`: needs a point to measure from, which a whole state has none of. */
+export const FILTER_CHIPS: readonly { chip: Chip; label: string; nearOnly?: boolean }[] = [
+  { chip: 'closest', label: 'Closest', nearOnly: true },
+  { chip: 'summit', label: 'Summits' },
+  { chip: 'waterfall', label: 'Waterfalls' },
+  { chip: 'lake', label: 'Lakes' },
+  { chip: 'easier', label: 'Easier' },
+  { chip: 'harder', label: 'Harder' },
+  { chip: 'loop', label: 'Loop' },
+  { chip: 'inTown', label: 'In town', nearOnly: true },
+  { chip: 'within10', label: '10 mi', nearOnly: true },
+  { chip: 'within25', label: '25 mi', nearOnly: true },
+];
+
 /** Miles a distance chip keeps the list within. In town is 5. */
 export type Within = 5 | 10 | 25;
 

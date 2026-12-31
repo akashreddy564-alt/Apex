@@ -4,6 +4,8 @@ import { AccessibilityInfo, AppState, Dimensions, Linking, StyleSheet, Text } fr
 import type { NearMix, TrailHit } from '@/lib/trailSearchRules';
 import type { Trail } from '@/types/trail';
 
+// The web view is native; Home only uses it to fetch the map's code.
+jest.mock('@/components/search/MapPreload', () => ({ MapPreload: () => null }));
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );

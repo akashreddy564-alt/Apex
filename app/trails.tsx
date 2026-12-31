@@ -125,9 +125,9 @@ export default function TrailsScreen() {
             <SearchStart
               here={here}
               opener={opener}
-              onSearch={(text) => {
+              onSearch={(text, chips = NO_CHIPS) => {
                 Keyboard.dismiss();
-                show(typedSearch(text, true));
+                show({ text, chips, now: true });
               }}
             />
           )}

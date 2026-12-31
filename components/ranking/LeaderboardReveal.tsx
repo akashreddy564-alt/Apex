@@ -26,8 +26,6 @@ import { fonts, numericStyle } from '@/theme/tokens';
 import type { LeaderboardEntry } from '@/types/trail';
 
 const SPRING = { damping: 18, stiffness: 260, mass: 0.7 };
-/** Scores show from the third hike in a bucket; before that a place in it means more than a number. */
-const SCORE_FROM = 3;
 /** The list's existing stagger. The new row lands on this clock; it is not shortened. */
 const ROW_BASE_MS = 380;
 const ROW_STAGGER_MS = 45;
@@ -68,7 +66,7 @@ interface LeaderboardRevealProps {
   header?: ReactNode;
 }
 
-function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: number; count: number; tone: string }) {
+function Row({ entry, index, tone }: { entry: LeaderboardEntry; index: number; tone: string }) {
   const c = useColors();
   const reduceMotion = useReducedMotion();
   const scale = useSharedValue(entry.isNew && !reduceMotion ? 0.94 : 1);
@@ -106,7 +104,7 @@ function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: nu
           {...(entry.isNew
             ? {
                 accessible: true,
-                accessibilityLabel: `${entry.trail.name}, rank ${entry.ordinal}${count >= SCORE_FROM ? `, ${scoreLabel}` : ''}`,
+                accessibilityLabel: `${entry.trail.name}, rank ${entry.ordinal}, ${scoreLabel}`,
               }
             : null)}
           style={{
@@ -136,9 +134,7 @@ function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: nu
           <Text numberOfLines={1} style={{ flex: 1, color: entry.isNew ? c.fg : c.fg2, fontFamily: entry.isNew ? fonts.uiSemibold : fonts.ui, fontSize: 15 }}>
             {entry.trail.name}
           </Text>
-          {count >= SCORE_FROM ? (
-            <Text style={{ color: entry.isNew ? tone : c.fgMuted, fontSize: 14, ...numericStyle('semibold') }}>{scoreLabel}</Text>
-          ) : null}
+          <Text style={{ color: entry.isNew ? tone : c.fgMuted, fontSize: 14, ...numericStyle('semibold') }}>{scoreLabel}</Text>
           {showPeak ? <PeakMark height={22} style={{ left: 12, top: 12 }} /> : null}
         </View>
       </Animated.View>
@@ -147,7 +143,7 @@ function Row({ entry, index, count, tone }: { entry: LeaderboardEntry; index: nu
 }
 
 /** The score inside a ring in the bucket's color, which draws itself in as the number counts up. */
-function ScoreDisc({ score, count, bucket, tone }: { score: number; count: number; bucket: Bucket; tone: string }) {
+function ScoreDisc({ score, tone }: { score: number; tone: string }) {
   const c = useColors();
   const reduceMotion = useReducedMotion();
   const size = 168;
@@ -161,7 +157,6 @@ function ScoreDisc({ score, count, bucket, tone }: { score: number; count: numbe
     pop.value = withSequence(withTiming(1.04, { duration: 380, easing: Easing.out(Easing.cubic) }), withSpring(1, SPRING));
   }, [pop, reduceMotion]);
   const popStyle = useAnimatedStyle(() => ({ transform: [{ scale: pop.value }] }));
-  const showScore = count >= SCORE_FROM;
 
   return (
     <Animated.View style={[{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }, popStyle]}>
@@ -176,15 +171,11 @@ function ScoreDisc({ score, count, bucket, tone }: { score: number; count: numbe
           strokeLinecap="round"
           fill="none"
           strokeDasharray={`${circumference} ${circumference}`}
-          strokeDashoffset={circumference * (1 - (showScore ? fraction : 1))}
+          strokeDashoffset={circumference * (1 - fraction)}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
-      {showScore ? (
-        <CountUp value={score} format={(n) => formatRankScore(n)} duration={900} style={{ color: c.fg, fontSize: 48, lineHeight: 54, ...numericStyle('semibold') }} />
-      ) : (
-        <Text style={{ color: tone, fontFamily: fonts.displayExtraBold, fontSize: 26, lineHeight: 30 }}>{BUCKET_BANDS[bucket].label}</Text>
-      )}
+      <CountUp value={score} format={(n) => formatRankScore(n)} duration={900} style={{ color: c.fg, fontSize: 48, lineHeight: 54, ...numericStyle('semibold') }} />
     </Animated.View>
   );
 }
@@ -260,7 +251,7 @@ export function LeaderboardReveal({
             {progressLabel}
           </Text>
         ) : null}
-        <ScoreDisc score={score} count={count} bucket={bucket} tone={tone} />
+        <ScoreDisc score={score} tone={tone} />
         <Animated.Text
           entering={FadeIn.delay(200).duration(300)}
           numberOfLines={2}
@@ -284,13 +275,13 @@ export function LeaderboardReveal({
           <PeakMark height={28} delay={380} style={{ right: 12, top: 12 }} />
           <Text style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 15 }}>Your list grows from here</Text>
           <Text style={{ marginTop: 6, color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>
-            Next time you rate a hike {label}, Apex asks which was better and slots it in. Scores show once you have three.
+            Next time you rate a hike {label}, Apex asks which was better and slots it in. Your scores shift as the list grows.
           </Text>
         </Animated.View>
       ) : (
         <View style={{ marginTop: 22, borderRadius: 18, borderWidth: 1, borderColor: c.raised, backgroundColor: c.surface, padding: 6 }}>
           {entries.map((entry, index) => (
-            <Row key={entry.trail.id} entry={entry} index={index} count={count} tone={tone} />
+            <Row key={entry.trail.id} entry={entry} index={index} tone={tone} />
           ))}
         </View>
       )}
