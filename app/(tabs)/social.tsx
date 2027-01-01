@@ -9,6 +9,7 @@ import { haptics } from '@/components/motion';
 import { TopoHeader } from '@/components/motion/TopoHeader';
 import { withAlpha } from '@/theme/color';
 
+import { ClubsSection } from '@/components/clubs/ClubsSection';
 import { GroupsSection } from '@/components/groups/GroupsSection';
 import { FriendsBoard } from '@/components/social/FriendsBoard';
 import { OrganizationsSection } from '@/components/social/OrganizationsSection';
@@ -18,6 +19,7 @@ import type { Profile } from '@/lib/profile';
 import { Avatar } from '@/components/social/Avatar';
 import { SignInGate } from '@/components/social/SignInGate';
 import { ChallengesCard } from '@/components/home/ChallengesCard';
+import { useMyClubs } from '@/hooks/useClubs';
 import { useColors } from '@/hooks/useColors';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { useAvatarPaths } from '@/hooks/useAvatarPaths';
@@ -27,11 +29,12 @@ import { displayXL, fonts, tabletColumn } from '@/theme/tokens';
 const TILE = 66;
 const RING = 2.5;
 
-type Tab = 'board' | 'challenges' | 'groups' | 'orgs';
+type Tab = 'board' | 'challenges' | 'groups' | 'clubs' | 'orgs';
 const TABS: { value: Tab; label: string }[] = [
   { value: 'board', label: 'Leaderboard' },
   { value: 'challenges', label: 'Challenges' },
   { value: 'groups', label: 'Groups' },
+  { value: 'clubs', label: 'Clubs' },
   { value: 'orgs', label: 'School & work' },
 ];
 
@@ -54,7 +57,7 @@ function SectionHead({ title, count, action, onAction }: { title: string; count?
 }
 
 /** Pill tabs (Strava-style) that split Social into one thing at a time instead of a long stack. */
-function Pills({ value, onChange }: { value: Tab; onChange: (tab: Tab) => void }) {
+function Pills({ value, onChange, clubs }: { value: Tab; onChange: (tab: Tab) => void; clubs: boolean }) {
   const c = useColors();
   return (
     <ScrollView
@@ -63,7 +66,7 @@ function Pills({ value, onChange }: { value: Tab; onChange: (tab: Tab) => void }
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ paddingHorizontal: 16, gap: 8 }}
     >
-      {TABS.map((tab) => {
+      {TABS.filter((tab) => clubs || tab.value !== 'clubs').map((tab) => {
         const on = tab.value === value;
         return (
           <Pressable
@@ -102,7 +105,10 @@ function FriendsSection({ profile }: { profile: Profile }) {
   const router = useRouter();
   const { people, loading } = useMyFollowing();
   const photos = useAvatarPaths(people.map((p) => p.id));
-  const [tab, setTab] = useState<Tab>('board');
+  const [picked, setTab] = useState<Tab>('board');
+  // No clubs pill until the server says they're on.
+  const clubs = useMyClubs().data ?? null;
+  const tab = picked === 'clubs' && !clubs ? 'board' : picked;
 
   return (
     <View>
@@ -180,7 +186,7 @@ function FriendsSection({ profile }: { profile: Profile }) {
       <PeopleYouMayKnow />
 
       <View className="mt-8" style={{ borderTopWidth: 1, borderTopColor: c.raised, paddingTop: 16 }}>
-        <Pills value={tab} onChange={setTab} />
+        <Pills value={tab} onChange={setTab} clubs={clubs !== null} />
       </View>
 
       <Animated.View key={tab} entering={FadeIn.duration(180)}>
@@ -195,6 +201,7 @@ function FriendsSection({ profile }: { profile: Profile }) {
         ) : null}
         {tab === 'challenges' ? <ChallengesCard defaultOpen /> : null}
         {tab === 'groups' ? <GroupsSection /> : null}
+        {tab === 'clubs' && clubs ? <ClubsSection mine={clubs} /> : null}
         {tab === 'orgs' ? <OrganizationsSection /> : null}
       </Animated.View>
     </View>

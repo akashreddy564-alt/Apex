@@ -1,0 +1,217 @@
+{
+ "about": "Ranked best first. Run through lib/boardFilter.ts (lib/boardFilter.test.ts) and my_trail_board_by (supabase/tests/boards_test.sql). `args` is what the app sends the server for `wants`; `first` is name, place, total, overall.",
+ "trails": [
+  {
+   "name": "Trail 01",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 02",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 03",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 04",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 05",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 06",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 07",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 08",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 09",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 10",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 11",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 12",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 13",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 14",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 15",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 16",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 17",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 18",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 19",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 20",
+   "km": 2,
+   "gain": 10
+  },
+  {
+   "name": "Trail 21",
+   "km": 7.242,
+   "gain": 152.4
+  },
+  {
+   "name": "Trail 22",
+   "km": 7.242,
+   "gain": 152.4
+  },
+  {
+   "name": "Trail 23",
+   "km": 7.242,
+   "gain": 152.4
+  },
+  {
+   "name": "Trail 24",
+   "km": 7.242,
+   "gain": 152.4
+  }
+ ],
+ "cases": [
+  {
+   "wants": {
+    "level": null,
+    "band": null
+   },
+   "args": {},
+   "first": [
+    "Trail 01",
+    1,
+    24,
+    1
+   ]
+  },
+  {
+   "wants": {
+    "level": "1",
+    "band": null
+   },
+   "args": {
+    "levels": [
+     "1"
+    ]
+   },
+   "first": [
+    "Trail 21",
+    1,
+    4,
+    21
+   ]
+  },
+  {
+   "wants": {
+    "level": null,
+    "band": 1
+   },
+   "args": {
+    "min_m": 4820,
+    "max_m": 9648
+   },
+   "first": [
+    "Trail 21",
+    1,
+    4,
+    21
+   ]
+  },
+  {
+   "wants": {
+    "level": "0",
+    "band": 0
+   },
+   "args": {
+    "levels": [
+     "0"
+    ],
+    "max_m": 4820
+   },
+   "first": [
+    "Trail 01",
+    1,
+    20,
+    1
+   ]
+  },
+  {
+   "wants": {
+    "level": "0",
+    "band": 1
+   },
+   "args": {
+    "levels": [
+     "0"
+    ],
+    "min_m": 4820,
+    "max_m": 9648
+   },
+   "first": null
+  },
+  {
+   "wants": {
+    "level": "none",
+    "band": null
+   },
+   "args": {
+    "levels": [
+     "none"
+    ]
+   },
+   "first": null
+  }
+ ]
+}

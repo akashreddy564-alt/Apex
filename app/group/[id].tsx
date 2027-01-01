@@ -77,7 +77,7 @@ function StatCards({ summary }: { summary: GroupSummary }) {
       <StatCard
         label="Group favorite"
         value={summary.favorite?.name ?? null}
-        detail={summary.favorite ? `Ranked by ${summary.favorite.rankers}` : 'Needs 2 people to rank a trail'}
+        detail={summary.favorite ? `Ranked by ${summary.favorite.rankers}` : 'Needs 3 others to rank the same trail'}
       />
       <StatCard
         label="Taste match"

@@ -17,6 +17,7 @@ import Animated, {
 import Svg, { Circle } from 'react-native-svg';
 
 import { CountUp, haptics, PressScale } from '@/components/motion';
+import { AlikeReveal } from '@/components/ranking/AlikeReveal';
 import { PeakMark } from '@/components/ranking/PeakMark';
 import { useColors } from '@/hooks/useColors';
 import { DifficultyBar } from '@/components/ranking/DifficultyBar';
@@ -49,6 +50,8 @@ interface LeaderboardRevealProps {
   count: number;
   bucket: Bucket;
   trailName: string;
+  /** For its place among hikes as hard. */
+  trailId?: string | null;
   /** Back to the last pick, or to the rating when there were no picks. */
   onBack: () => void;
   onDone: () => void;
@@ -199,6 +202,7 @@ export function LeaderboardReveal({
   bucket,
   count,
   trailName,
+  trailId,
   onBack,
   onDone,
   difficulty,
@@ -285,6 +289,7 @@ export function LeaderboardReveal({
           ))}
         </View>
       )}
+      {trailId ? <AlikeReveal trailId={trailId} bucket={bucket} ordinal={ordinalRank} /> : null}
 
       </ScrollView>
       {/* Pinned, so Done never scrolls off however long the list is. */}

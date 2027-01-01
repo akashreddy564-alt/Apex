@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
+import { readFileSync } from 'node:fs';
+
 import { climbRateFtPerMile, difficultyRating, paceLabel } from './trailDifficulty.ts';
 
 describe('difficultyRating (NPS Shenandoah scale)', () => {
@@ -10,6 +12,11 @@ describe('difficultyRating (NPS Shenandoah scale)', () => {
     assert.equal(Math.round(r!.score), 100);
     assert.equal(r!.label, 'Moderately strenuous');
     assert.equal(r!.level, 2);
+  });
+
+  it('changes band exactly at 50, 100, 150 and 200, as the database does', () => {
+    const { cuts } = JSON.parse(readFileSync(new URL('./fixtures/effort-cuts.json', import.meta.url), 'utf8')) as { cuts: { miles: number; feet: number; m: number; gain_m: number; level: number }[] };
+    for (const c of cuts) assert.equal(difficultyRating(c.m / 1000, c.gain_m)!.level, c.level, `${c.miles} miles and ${c.feet} feet`);
   });
 
   it('covers every band from easiest to very strenuous', () => {

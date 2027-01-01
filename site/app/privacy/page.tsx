@@ -11,9 +11,9 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   return (
     <LegalPage
-      intro="Apex records your hikes so you can rank them and share them with friends. This page says what we keep, who can see it, and how to take it back."
+      intro="Apex records your hikes so you can rank them and share them with friends and clubs. This page says what we keep, who can see it, and how to take it back."
       title="Privacy Policy"
-      updated="December 23, 2026"
+      updated="December 31, 2026"
     >
       <Section title="What Apex keeps">
         <ul>
@@ -32,6 +32,18 @@ export default function PrivacyPage() {
             saved without the location hidden inside the file.
           </li>
           <li>
+            <b>Hikes you import on the website:</b> your files are read in your browser and are never
+            uploaded. For each hike you choose, we keep its name, day, distance and climb, which app you told
+            us it came from, the trail if you picked one, and a code that stops the same hike being added
+            twice. We don&rsquo;t get the route, the times of day, or any hike you left out.
+          </li>
+          <li>
+            <b>Clubs:</b> the clubs you&rsquo;re in or asked to join, your role and the dates, the outings you
+            answered about and what you said, notes to leaders, and the routes and searches you saved. If you
+            help run a club: its routes, outings, notes and shortlists, the invites you made, and a short
+            record of who changed what.
+          </li>
+          <li>
             <b>Social activity:</b> who you follow, friends, invites, groups and challenges you join, likes,
             comments, reports and blocks.
           </li>
@@ -47,13 +59,25 @@ export default function PrivacyPage() {
             your name, account, hikes or location.
           </li>
           <li>
+            <b>Steps on the website:</b> how many times a day people open a club link, start signing in, make
+            an account, join or ask to join, start, finish or fail an import, and come back a week or a month
+            later. We keep one number per step, day and kind of page. It never includes who you are, which
+            club it was, your hikes, or anything that tells one visitor from another.
+          </li>
+          <li>
+            <b>The Georgia ranking on the website:</b> the hikes you put in order, the day, and which kind of
+            link brought you, under a random code made in your browser. No name, email or location. If
+            you bring the list into the app, we note which account did. To stop cheating, we count new lists by a scrambled form of your internet address, kept apart from them.
+          </li>
+          <li>
             <b>School or work:</b> if you verify a school or work email, we keep only the part after the @
             (for example uw.edu) and when you verified. We never store the full address.
           </li>
         </ul>
         <p>
-          Your birth year, asked once to check you’re old enough, stays on your phone. Without an account,
-          your hikes stay on your phone too. Apex has no ads, sells nothing about you, and uses no
+          Your birth year, asked once to check you’re old enough, stays on your phone. On the website it’s
+          checked in your browser and never sent to us. Without an account, your hikes stay on your phone
+          too. Apex has no ads, sells nothing about you, and uses no
           third-party tracking or advertising SDKs.
         </p>
       </Section>
@@ -74,7 +98,8 @@ export default function PrivacyPage() {
         </ul>
         <p>
           Apex doesn’t use your location in the background unless you’re recording. You can say no and still
-          log hikes by hand, and change location access in iOS Settings at any time.
+          log hikes by hand, and change location access in iOS Settings at any time. The website never asks
+          for your location.
         </p>
       </Section>
 
@@ -104,19 +129,76 @@ export default function PrivacyPage() {
             follow and who follows you. Profile photos can be opened by anyone who has the link.
           </li>
           <li>
-            <b>Combined numbers:</b> your hikes and rankings count toward totals and averages, such as how
-            many hikers have done a trail. These don’t show names.
+            <b>Hikes you import</b> are private to you. They don&rsquo;t post to anyone&rsquo;s feed, and never
+            count on any board or in any club&rsquo;s totals. If you choose to rank one in the app, it becomes
+            one of your logged hikes, and your followers can see it in your rankings.
+          </li>
+          <li>
+            <b>Combined numbers:</b> your hikes and your rankings count toward totals and averages, such as how
+            many hikers have done a trail. These don&rsquo;t show names. Hikes you import aren&rsquo;t in them unless you rank them.
           </li>
           <li>Blocking someone hides your hikes and rankings from each other.</li>
         </ul>
       </Section>
 
+      <Section title="Clubs">
+        <p>Clubs are private. There&rsquo;s no public page for one and no list of them.</p>
+        <ul>
+          <li>
+            <b>Invite links</b> only let you ask. Before someone in the club says yes, the link doesn&rsquo;t
+            show you which club it is, and you can take the request back.
+          </li>
+          <li>
+            <b>The owner and admins</b> see who is in the club or asked to join: name, username, role and
+            dates. Other members don&rsquo;t see a list of members.
+          </li>
+          <li>
+            <b>Your answers about an outing</b> never show with your name. Members see totals, added up once a
+            week, and only when at least five people answered. Small numbers can still let someone who knows
+            the group guess. If you change your mind or leave, the totals you were part of are hidden until
+            they&rsquo;re next added up.
+          </li>
+          <li>
+            <b>A note to the leader</b> goes, with your name, to the person who led that outing and nobody else
+            in the club. If they report it to us, we read it.
+          </li>
+          <li>
+            <b>Your own hikes, rankings and imports</b> aren&rsquo;t shown to a club. When you look for a
+            route, Apex can tell you that it&rsquo;s already in your log, or how many people you follow rank it
+            high. Only you see that.
+          </li>
+          <li>
+            <b>Searching near a place:</b> the town or ZIP you type is used for that search and isn&rsquo;t
+            saved. The website never asks for your location.
+          </li>
+          <li>
+            <b>Official signup</b> opens the club&rsquo;s own website. What you enter there is between you and
+            the club.
+          </li>
+          <li>
+            <b>If you leave or are removed,</b> you lose sight of the club at once. Your answers stop counting
+            but stay yours to see, download or take back on the website. If you were removed, we keep a note of that, so asking again needs an admin to allow
+            it.
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="What the website keeps in your browser">
+        <p>
+          Your sign-in, whether you use miles or kilometers, whether sound is on, and your Georgia ranking if
+          you made one. For the step counts above, it also keeps which steps it counted today and the day you
+          first joined a club here. Those two stay in your browser and are never sent. There are no
+          advertising or tracking cookies. Clearing your browser’s data for this site removes all of it.
+        </p>
+      </Section>
+
       <Section title="Services we use">
         <p>Apex relies on a few providers to run the app:</p>
         <ul>
-          <li>Supabase: account sign-in, database and photo storage.</li>
+          <li>Supabase: account sign-in, database, and photo and picture storage.</li>
           <li>Apple and Google: sign-in, if you choose to use them.</li>
           <li>Resend: sending sign-in and verification emails.</li>
+          <li>Fontshare: the lettering on this website. Loading it shows Fontshare your internet address, as with any website you open.</li>
           <li>
             Mapbox: maps, the 3D flyover and place search. When you search for a place, Apex sends Mapbox
             what you type and a point so nearby places come first: in trail search, your rough area, to
@@ -142,15 +224,24 @@ export default function PrivacyPage() {
           <li>Expo: delivering app updates.</li>
           <li>Vercel: hosting this website.</li>
         </ul>
+        <p>
+          As with any app or website, the services your phone or browser connects to see its internet (IP)
+          address.
+        </p>
       </Section>
 
       <Section title="Your choices">
         <ul>
-          <li>Download your hikes as GPX and CSV from Settings → Delete account, before or without deleting.</li>
+          <li>Download your hikes as GPX and CSV from Settings &rarr; Delete account in the app, before or without deleting. Download your clubs, answers and imports from Settings on the website.</li>
+          <li>Delete one imported hike, or all of them, from My hikes on the website.</li>
+          <li>Take back an answer about a club outing, or leave a club, whenever you like.</li>
           <li>
-            Delete your account from Settings → Delete account. Your profile, hikes, photos, rankings, posts,
-            comments and memberships are removed from our servers. A trail you added stays if someone else has
-            hiked or ranked it, and passes to them.
+            Delete your account from Settings &rarr; Delete account in the app, or from Settings on the
+            website. If you signed up with Apple, use the app. Your profile, hikes, imports, photos, rankings,
+            posts, comments, club answers and memberships are removed from our servers. A trail you added
+            stays if someone else has hiked or ranked it, and passes to them. A club you own closes for
+            everyone, so hand it over first if it should go on. Routes and outings you added to a club stay
+            with it, without your name.
           </li>
           <li>Leave a group or a school or company board whenever you like.</li>
         </ul>
@@ -162,7 +253,8 @@ export default function PrivacyPage() {
 
       <Section title="Changes">
         <p>
-          If this policy changes in a way that matters, we’ll update the date above and tell you in the app.
+          If this policy changes in a way that matters, we’ll update the date above and tell you in
+          the app or on the website.
           Questions? Email{" "}
           <a className="link-draw font-medium" href={`mailto:${SUPPORT_EMAIL}`}>
             {SUPPORT_EMAIL}

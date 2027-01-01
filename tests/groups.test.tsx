@@ -11,7 +11,7 @@ jest.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ id: 'g1' }),
   Stack: { Screen: () => null },
 }));
-jest.mock('lucide-react-native', () => ({ ArrowDown: () => null, ArrowUp: () => null, ChevronRight: () => null }));
+jest.mock('lucide-react-native', () => ({ SlidersHorizontal: () => null, ArrowDown: () => null, ArrowUp: () => null, ChevronRight: () => null }));
 jest.mock('expo-haptics', () => ({ selectionAsync: jest.fn(), impactAsync: jest.fn(), ImpactFeedbackStyle: { Medium: 'medium' } }));
 jest.mock('expo-linking', () => ({ createURL: (path: string) => `apex://${path.replace(/^\//, '')}` }));
 jest.mock('@/components/social/SignInGate', () => ({
@@ -96,7 +96,7 @@ it('shows the together number, cards, board and code', () => {
   expect(all).toContain('7,874 ft');
   expect(all).toContain('Higher than Half Dome’s face');
   expect(all).toContain('83% same order as you');
-  expect(all).toContain('Needs 2 people to rank a trail');
+  expect(all).toContain('Needs 3 others to rank the same trail');
   expect(all).toContain('You');
   expect(all).toContain('AB3 K9Q');
 });

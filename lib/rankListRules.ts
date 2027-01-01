@@ -27,6 +27,8 @@ export interface BoardTrail {
   avgScore: number;
   rankers: number;
   place: number;
+  /** Hikes in the whole filtered list. Missing when nothing is filtered. */
+  total?: number;
 }
 
 export interface TasteMatch {
@@ -100,6 +102,7 @@ export function mapBoardTrail(row: Record<string, unknown>): BoardTrail | null {
     avgScore: num(row.avg_score) ?? 0,
     rankers: num(row.rankers) ?? 0,
     place: num(row.place) ?? 0,
+    ...(num(row.total) !== null && { total: num(row.total)! }),
   };
 }
 

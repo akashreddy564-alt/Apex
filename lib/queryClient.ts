@@ -158,8 +158,11 @@ const persister = createAsyncStoragePersister({
   throttleTime: 1_000,
 });
 
-/** Not worth keeping across launches. `trailSearch` keys hold the hiker's position, which never goes to disk. */
-const EPHEMERAL = new Set(['peopleSearch', 'unread', 'appMinBuild', 'trailSearch']);
+/**
+ * Not worth keeping across launches. `trailSearch` keys hold the hiker's position, which never goes to disk.
+ * `clubs` is members-only: it's asked for again each time, so someone removed has nothing left on the phone.
+ */
+export const EPHEMERAL: ReadonlySet<string> = new Set(['peopleSearch', 'unread', 'appMinBuild', 'trailSearch', 'clubs']);
 
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,

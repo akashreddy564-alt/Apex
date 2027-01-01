@@ -246,6 +246,13 @@ export default function RootLayout() {
               <Stack.Screen name="create-group" options={{ title: 'New group', headerBackTitle: 'Social' }} />
               <Stack.Screen name="join-group" options={{ title: 'Join a group', headerBackTitle: 'Social' }} />
               <Stack.Screen name="group/[id]" options={{ title: '', headerBackTitle: 'Social' }} />
+              <Stack.Screen name="clubs/index" options={{ title: '', headerBackTitle: 'Social' }} />
+              <Stack.Screen name="clubs/[slug]/index" options={{ title: '', headerBackTitle: 'Clubs' }} />
+              <Stack.Screen name="clubs/[slug]/find" options={{ title: '', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="clubs/[slug]/routes/[id]" options={{ title: '', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="clubs/[slug]/outings/index" options={{ title: '', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="clubs/[slug]/outings/[id]" options={{ title: '', headerBackTitle: 'Back' }} />
+              <Stack.Screen name="my-hikes" options={{ title: '', headerBackTitle: 'Back' }} />
               <Stack.Screen name="verify-org" options={{ title: 'School or work', headerBackTitle: 'Social' }} />
               <Stack.Screen name="org/[id]" options={{ title: '', headerBackTitle: 'Social' }} />
               <Stack.Screen name="notifications" options={{ title: 'Notifications', headerBackTitle: 'Home' }} />

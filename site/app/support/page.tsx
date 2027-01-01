@@ -57,6 +57,21 @@ export default function SupportPage() {
         </ul>
       </Section>
 
+      <Section title="Clubs and imports">
+        <ul>
+          <li>Open an invite link and sign in with the same account you use in the app. Someone in the club then lets you in.</li>
+          <li>
+            Used Apple and hid your email? Sign in with Apple again. Typing a different email makes a separate,
+            empty account, and we can&rsquo;t join two accounts together.
+          </li>
+          <li>
+            To bring hikes from another app, download them there as GPX or TCX, then choose the files on
+            hikeapex.com/import. FIT files don&rsquo;t work yet. Every import can be deleted again in My hikes.
+          </li>
+          <li>To book or cancel a place on an outing, use the club&rsquo;s own site. Apex doesn&rsquo;t handle sign-ups.</li>
+        </ul>
+      </Section>
+
       <Section title="Your account">
         <ul>
           <li>Download your hikes as GPX and CSV from Settings → Delete account (you don’t have to delete).</li>

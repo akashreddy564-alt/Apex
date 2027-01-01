@@ -1,0 +1,89 @@
+{
+ "about": "One foot under, exactly on and one foot over 50, 100, 150 and 200, as stored in metres with two decimals. Run by lib/trailDifficulty.test.ts and supabase/tests/boards_test.sql.",
+ "cuts": [
+  {
+   "miles": 2.5,
+   "feet": 499,
+   "m": 4023.36,
+   "gain_m": 152.1,
+   "level": 0
+  },
+  {
+   "miles": 2.5,
+   "feet": 500,
+   "m": 4023.36,
+   "gain_m": 152.4,
+   "level": 1
+  },
+  {
+   "miles": 2.5,
+   "feet": 501,
+   "m": 4023.36,
+   "gain_m": 152.7,
+   "level": 1
+  },
+  {
+   "miles": 10,
+   "feet": 499,
+   "m": 16093.44,
+   "gain_m": 152.1,
+   "level": 1
+  },
+  {
+   "miles": 10,
+   "feet": 500,
+   "m": 16093.44,
+   "gain_m": 152.4,
+   "level": 2
+  },
+  {
+   "miles": 10,
+   "feet": 501,
+   "m": 16093.44,
+   "gain_m": 152.7,
+   "level": 2
+  },
+  {
+   "miles": 22.5,
+   "feet": 499,
+   "m": 36210.24,
+   "gain_m": 152.1,
+   "level": 2
+  },
+  {
+   "miles": 22.5,
+   "feet": 500,
+   "m": 36210.24,
+   "gain_m": 152.4,
+   "level": 3
+  },
+  {
+   "miles": 22.5,
+   "feet": 501,
+   "m": 36210.24,
+   "gain_m": 152.7,
+   "level": 3
+  },
+  {
+   "miles": 40,
+   "feet": 499,
+   "m": 64373.76,
+   "gain_m": 152.1,
+   "level": 3
+  },
+  {
+   "miles": 40,
+   "feet": 500,
+   "m": 64373.76,
+   "gain_m": 152.4,
+   "level": 4
+  },
+  {
+   "miles": 40,
+   "feet": 501,
+   "m": 64373.76,
+   "gain_m": 152.7,
+   "level": 4
+  }
+ ]
+}

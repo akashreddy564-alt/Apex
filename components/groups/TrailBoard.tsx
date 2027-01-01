@@ -1,10 +1,13 @@
 import { useRouter } from 'expo-router';
+import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 
+import { BoardFilters } from '@/components/ranking/BoardFilters';
 import { Skeleton } from '@/components/motion';
 import { SecondaryButton } from '@/components/social/Buttons';
 import { useColors } from '@/hooks/useColors';
 import { useTrailBoard } from '@/hooks/useRankLists';
+import { isFiltered, NO_WANTS, placeLine, type BoardWants } from '@/lib/boardFilter';
 import { formatRankScore } from '@/lib/ranking';
 import type { TrailBoardKind } from '@/lib/rankLists';
 import { fonts, numericStyle } from '@/theme/tokens';
@@ -23,9 +26,21 @@ const FOOTNOTE: Record<TrailBoardKind, string> = {
 
 /** Trails ranked by the average score of a circle: friends, a group, or a school or company. */
 export function TrailBoard({ kind, id }: { kind: TrailBoardKind; id?: string }) {
+  const [wants, setWants] = useState<BoardWants>(NO_WANTS);
+  // Schools and companies keep the plain list: no filtered one exists for them.
+  return (
+    <View>
+      {kind === 'org' ? null : <BoardFilters wants={wants} onChange={setWants} />}
+      <BoardRows kind={kind} id={id} wants={wants} />
+    </View>
+  );
+}
+
+function BoardRows({ kind, id, wants }: { kind: TrailBoardKind; id?: string; wants: BoardWants }) {
   const c = useColors();
   const router = useRouter();
-  const { data, loading, error, refetch } = useTrailBoard(kind, id);
+  const { data, loading, error, refetch } = useTrailBoard(kind, id, wants);
+  const some = isFiltered(wants);
 
   if (loading) return <Skeleton shape="row" count={4} />;
   if (error) {
@@ -37,7 +52,7 @@ export function TrailBoard({ kind, id }: { kind: TrailBoardKind; id?: string }) 
     );
   }
   if (data.length === 0) {
-    return <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>{EMPTY[kind]}</Text>;
+    return <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, lineHeight: 20 }}>{some ? 'No trail on this list fits that.' : EMPTY[kind]}</Text>;
   }
   return (
     <View>
@@ -66,6 +81,9 @@ export function TrailBoard({ kind, id }: { kind: TrailBoardKind; id?: string }) 
             <Text numberOfLines={1} style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 12, marginTop: 1 }}>
               {[row.region, `${row.rankers} ranked`].filter(Boolean).join(' · ')}
             </Text>
+            {some ? (
+              <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 12, marginTop: 1 }}>{placeLine(row.place, row.total ?? data.length, wants)}</Text>
+            ) : null}
           </View>
           <Text style={{ ...numericStyle('semibold'), color: c.fg, fontSize: 17 }}>{formatRankScore(row.avgScore)}</Text>
         </Pressable>

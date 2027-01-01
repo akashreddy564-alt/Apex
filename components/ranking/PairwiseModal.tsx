@@ -341,6 +341,7 @@ export function PairwiseModal({ visible, comparison, onClose, logId = null, deta
               count={preview.count}
               bucket={preview.bucket}
               trailName={trailName}
+              trailId={trailId}
               onBack={undo}
               onDone={() => finish(true)}
               onDismiss={batch ? () => finish(false) : undefined}
