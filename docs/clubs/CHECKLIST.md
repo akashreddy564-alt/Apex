@@ -46,6 +46,7 @@
 | Link a trail later | Yes | My hikes on the website, `imports_test` |
 | Rank a linked import once, told what's shared first | Phone | `imports_test` proves what it reaches: no board, notice or post, and followers see only the trail's place in the ranking. The button itself is tested with stand-ins |
 | AllTrails, Garmin, Gaia GPS, HiiKER, Strava files | You | All five pending a real file: [IMPORTS.md](IMPORTS.md) |
+| A leader's corrections can't single out one member's answer | Yes | `club_figures_test` |
 | Draft, publish, close, cancel, correct | Yes | `club_hikes_test`, `clubs.mjs` |
 | Answer, change, take back. One each, older copy never wins | Yes | `club_hikes_test`, `clubs.mjs`, `tests/clubs.test.tsx` |
 | 1 outing, 5 route miles, 12 full, 1 partial, 62 participant-miles | Yes | `club_hikes_test` |

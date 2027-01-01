@@ -162,6 +162,11 @@ create table if not exists public.club_hikes (
   -- Set when a correction could change someone's answer.
   corrected_at timestamptz,
   correction text not null default '' check (char_length(correction) <= 200),
+  -- again_counted: its answers have been part of a route's published "would
+  -- repeat". If the route is changed after that, again_off stops them counting
+  -- for any route, for good: moving a hike between routes can't regroup answers.
+  again_counted boolean not null default false,
+  again_off boolean not null default false,
   led_by uuid references public.profiles (id) on delete set null,
   created_at timestamptz not null default now(),
   unique (id, club_id),
@@ -212,16 +217,25 @@ create table if not exists public.club_figures (
   about uuid not null,
   shown jsonb,
   hidden boolean not null default false,
+  -- What was last worked out from people's answers, kept so a corrected distance
+  -- can be applied without looking at anyone's answer again. Null: nothing to put back.
+  kept jsonb,
+  part_m numeric,
+  release integer not null default 0,
   made_at timestamptz,
   looked_at timestamptz not null default '-infinity',
   unique (kind, about)
 );
 create index if not exists club_figures_club on public.club_figures (club_id);
+-- Whose answers each release held, and only what they said themselves. Every
+-- release is kept: a new one must differ from all of them by three people.
+-- Empty once the answer is taken back.
 create table if not exists public.club_figure_people (
   figure_id bigint not null references public.club_figures (id) on delete cascade,
+  release integer not null,
   user_id uuid not null references public.profiles (id) on delete cascade,
   said text not null,
-  primary key (figure_id, user_id)
+  primary key (figure_id, release, user_id)
 );
 create index if not exists club_figure_people_user on public.club_figure_people (user_id);
 
@@ -297,10 +311,10 @@ $$;
 
 -- Answers that count: closed hikes, and people who are in the club now.
 create or replace function apex_private.live_answers(c uuid)
-returns table (hike_id uuid, user_id uuid, attended text, partial_m numeric, again text, felt text, answered_at timestamptz, hike_on date, done_m numeric, done_route uuid, closed_at timestamptz)
+returns table (hike_id uuid, user_id uuid, attended text, partial_m numeric, again text, felt text, answered_at timestamptz, hike_on date, done_m numeric, done_route uuid, closed_at timestamptz, said_m numeric, again_off boolean)
 language sql stable security definer set search_path = ''
 as $$
-  select a.hike_id, a.user_id, a.attended, case when a.partial_m <= h.done_distance_m then a.partial_m end, a.again, a.felt, a.answered_at, h.hike_on, h.done_distance_m, h.done_route_id, h.closed_at
+  select a.hike_id, a.user_id, a.attended, case when a.partial_m <= h.done_distance_m then a.partial_m end, a.again, a.felt, a.answered_at, h.hike_on, h.done_distance_m, h.done_route_id, h.closed_at, a.partial_m, h.again_off
   from public.club_answers a
   join public.club_hikes h on h.id = a.hike_id and h.status = 'closed'
   join public.club_people p on p.club_id = a.club_id and p.user_id = a.user_id and p.state = 'approved'
@@ -317,73 +331,95 @@ as $$
   from public.club_hikes x cross join lateral apex_private.live_answers(x.club_id) a where x.id = h and a.hike_id = h
 $$;
 
--- Each person's latest word on a route: the last time they did all of it.
+-- Each person's latest word on a route: the last outing on it they did all of.
+-- In the order outings were first closed, which no correction can change.
 create or replace function apex_private.route_again(c uuid, r uuid)
 returns table (user_id uuid, again text, closed_at timestamptz)
 language sql stable security definer set search_path = ''
 as $$
   select distinct on (a.user_id) a.user_id, a.again, a.closed_at from apex_private.live_answers(c) a
-  where a.done_route = r and a.attended = 'full' and a.again is not null
-  order by a.user_id, a.hike_on desc, a.answered_at desc, a.hike_id
+  where a.done_route = r and not a.again_off and a.attended = 'full' and a.again is not null
+  order by a.user_id, a.closed_at desc, a.hike_id
 $$;
 
+-- One at a time for a club's figures. Taken before any outing's row is locked.
+create or replace function apex_private.hold_figures(c uuid)
+returns void
+language sql security definer set search_path = ''
+as $$ select pg_advisory_xact_lock(hashtext('figures:' || c::text)) $$;
+
 -- Publishes what's due for one club. At most once a week for each figure.
+-- Only members' own answers can bring out new ones. Nothing a leader can edit is
+-- part of the comparison, or a correction could be used to single out one answer.
 create or replace function apex_private.publish_figures(c uuid)
 returns void
 language plpgsql security definer set search_path = ''
 as $$
 declare
-  release timestamptz;
+  due timestamptz;
   f record;
   now_said jsonb;
   different integer;
   people integer;
-  out_of numeric;
   result jsonb;
+  far numeric;
+  parts numeric;
 begin
-  select apex_private.last_release(k.time_zone) into release from public.clubs k where k.id = c;
+  select apex_private.last_release(k.time_zone) into due from public.clubs k where k.id = c;
   if not exists (
-    select 1 from public.club_hikes h where h.club_id = c and h.status = 'closed' and h.closed_at < release
-      and (select count(*) from public.club_figures g where g.looked_at >= release and ((g.kind in ('took', 'felt') and g.about = h.id) or (g.kind = 'again' and g.about = h.done_route_id)))
+    select 1 from public.club_hikes h where h.club_id = c and h.status = 'closed' and h.closed_at < due
+      and (select count(*) from public.club_figures g where g.looked_at >= due and ((g.kind in ('took', 'felt') and g.about = h.id) or (g.kind = 'again' and g.about = h.done_route_id)))
         < case when h.done_route_id is null then 2 else 3 end) then return; end if;
   -- Someone else is already at it: they'll see the same thing next time.
   if not pg_try_advisory_xact_lock(hashtext('figures:' || c::text)) then return; end if;
   insert into public.club_figures (club_id, kind, about)
   select distinct c, x.kind, x.about from public.club_hikes h
   cross join lateral (values ('took', h.id), ('felt', h.id), ('again', h.done_route_id)) x(kind, about)
-  where h.club_id = c and h.status = 'closed' and h.closed_at < release and x.about is not null
+  where h.club_id = c and h.status = 'closed' and h.closed_at < due and x.about is not null
   on conflict (kind, about) do nothing;
 
-  for f in select * from public.club_figures g where g.club_id = c and g.looked_at < release loop
-    now_said := null; out_of := null;
+  for f in select * from public.club_figures g where g.club_id = c and g.looked_at < due loop
+    now_said := null; far := null; parts := null;
     if f.kind = 'again' then
-      select jsonb_object_agg(r.user_id, r.again) into now_said from apex_private.route_again(c, f.about) r where r.closed_at < release;
+      select jsonb_object_agg(r.user_id, r.again) into now_said from apex_private.route_again(c, f.about) r where r.closed_at < due;
     elsif f.kind = 'felt' then
-      select jsonb_object_agg(a.user_id, a.felt) into now_said from apex_private.live_answers(c) a where a.hike_id = f.about and a.felt is not null and a.closed_at < release;
+      select jsonb_object_agg(a.user_id, a.felt) into now_said from apex_private.live_answers(c) a where a.hike_id = f.about and a.felt is not null and a.closed_at < due;
     else
-      select jsonb_object_agg(a.user_id, concat_ws(':', a.attended, case a.attended when 'full' then a.done_m else a.partial_m end)), max(a.done_m) into now_said, out_of
-      from apex_private.live_answers(c) a where a.hike_id = f.about and a.attended <> 'skipped' and a.closed_at < release;
+      select jsonb_object_agg(a.user_id, concat_ws(':', a.attended, case a.attended when 'partial' then a.said_m end)) into now_said
+      from apex_private.live_answers(c) a where a.hike_id = f.about and a.attended <> 'skipped' and a.closed_at < due;
     end if;
     now_said := coalesce(now_said, '{}');
     select count(*) into people from jsonb_object_keys(now_said);
-    select count(*) into different from (select key, value from jsonb_each_text(now_said)) n
-      full join (select p.user_id::text as key, p.said as value from public.club_figure_people p where p.figure_id = f.id) o on o.key = n.key where o.value is distinct from n.value;
+    -- The fewest people it differs by, against every release so far.
+    select min(d.n) into different from generate_series(1, f.release) v(release) cross join lateral (
+      select count(*) as n from (select key, value from jsonb_each_text(now_said)) n
+      full join (select p.user_id::text as key, p.said as value from public.club_figure_people p where p.figure_id = f.id and p.release = v.release) o on o.key = n.key
+      where o.value is distinct from n.value) d;
     -- Nothing published yet: five people are enough. After that, three answers must differ.
-    if (f.made_at is null and people >= 5) or (f.made_at is not null and different >= 3) then
+    if (f.release = 0 and people >= 5) or (f.release > 0 and different >= 3) then
       if people < 5 then result := null;
       elsif f.kind = 'took' then
-        result := (
-          select jsonb_build_object('people', people) || case when w.part = 0 or (w.part >= 3 and w.whole >= 3) then jsonb_build_object('full', w.whole, 'part', w.part, 'participant_m', w.m) else '{}' end
-          from (select count(*) filter (where v.value like 'full%') as whole, count(*) filter (where v.value like 'partial%') as part, coalesce(sum(nullif(split_part(v.value, ':', 2), '')::numeric), 0) as m from jsonb_each_text(now_said) v) w);
+        -- Part-way miles are added up only for three or more people, and only
+        -- while every one of them still fits the distance the leader gave.
+        select jsonb_build_object('people', people) || case when w.part = 0 or (w.part >= 3 and w.whole >= 3) then jsonb_build_object('full', w.whole, 'part', w.part) else '{}' end,
+          case when w.part = 0 or (w.part >= 3 and w.whole >= 3 and w.told = w.fits and (w.told = 0 or w.told >= 3)) then w.m end into result, parts
+        from (select count(*) filter (where a.attended = 'full') as whole, count(*) filter (where a.attended = 'partial') as part,
+            count(*) filter (where a.attended = 'partial' and a.said_m is not null) as told, count(*) filter (where a.attended = 'partial' and a.partial_m is not null) as fits,
+            coalesce(sum(a.said_m) filter (where a.attended = 'partial'), 0) as m
+          from apex_private.live_answers(c) a where a.hike_id = f.about and now_said ? a.user_id::text) w;
       else
         result := apex_private.careful((select jsonb_object_agg(x.value, x.n) from (select v.value, count(*) as n from jsonb_each_text(now_said) v group by 1) x));
       end if;
-      delete from public.club_figure_people p where p.figure_id = f.id;
-      insert into public.club_figure_people (figure_id, user_id, said) select f.id, v.key::uuid, v.value from jsonb_each_text(now_said) v;
-      update public.club_figures g set shown = result, hidden = false, made_at = now(), looked_at = now() where g.id = f.id;
-    else
-      update public.club_figures g set looked_at = now() where g.id = f.id;
+      insert into public.club_figure_people (figure_id, release, user_id, said) select f.id, f.release + 1, v.key::uuid, v.value from jsonb_each_text(now_said) v;
+      if f.kind = 'again' then update public.club_hikes h set again_counted = true where h.club_id = c and h.done_route_id = f.about and h.status = 'closed' and h.closed_at < due and not h.again_counted and not h.again_off; end if;
+      update public.club_figures g set kept = result, part_m = parts, hidden = false, shown = null, release = g.release + 1, made_at = now() where g.id = f.id;
     end if;
+    -- What was last released goes up, at the distance the leader has confirmed by now.
+    if f.kind = 'took' then select h.done_distance_m into far from public.club_hikes h where h.id = f.about; end if;
+    update public.club_figures g set looked_at = now(),
+      shown = case when g.kept is null then g.shown when g.kept ? 'full' and g.part_m is not null then g.kept || jsonb_build_object('participant_m', (g.kept ->> 'full')::integer * far + g.part_m) else g.kept end,
+      hidden = g.hidden and g.kept is null
+    where g.id = f.id;
   end loop;
 end;
 $$;
@@ -393,7 +429,7 @@ create or replace function apex_private.hide_figures(c uuid, person uuid, h uuid
 returns void
 language sql security definer set search_path = ''
 as $$
-  update public.club_figures g set shown = null, hidden = true
+  update public.club_figures g set shown = null, kept = null, hidden = true
   where g.club_id = c and exists (select 1 from public.club_figure_people p where p.figure_id = g.id and p.user_id = person)
     and (h is null or g.about = h or (g.kind = 'again' and g.about = (select x.done_route_id from public.club_hikes x where x.id = h)))
 $$;
@@ -404,6 +440,9 @@ language plpgsql security definer set search_path = ''
 as $$
 begin
   perform apex_private.hide_figures(old.club_id, old.user_id, old.hike_id);
+  -- That they answered stays, so the next figures can't give them away. What they said goes.
+  update public.club_figure_people p set said = '' from public.club_figures g where g.id = p.figure_id and p.user_id = old.user_id
+    and (g.about = old.hike_id or (g.kind = 'again' and g.about = (select x.done_route_id from public.club_hikes x where x.id = old.hike_id)));
   return null;
 end;
 $$;
@@ -417,7 +456,7 @@ language plpgsql security definer set search_path = ''
 as $$
 begin
   if not exists (select 1 from public.profiles p where p.id = old.user_id) then
-    update public.club_figures g set shown = null, hidden = true where g.id = old.figure_id;
+    update public.club_figures g set shown = null, kept = null, hidden = true where g.id = old.figure_id;
   end if;
   return null;
 end;
@@ -637,9 +676,11 @@ declare
   day date;
   fixing boolean;
   matters boolean;
+  moved boolean;
 begin
   perform apex_private.need_level((select x.club_id from public.club_hikes x where x.id = p_hike), 2);
   perform apex_private.hit('club_plan');
+  perform apex_private.hold_figures((select x.club_id from public.club_hikes x where x.id = p_hike));
   select * into h from public.club_hikes x where x.id = p_hike for update;
   if h.version <> p_version or h.status = 'cancelled' then raise exception 'This outing changed since you opened it. Reload and try again'; end if;
   fixing := h.status = 'closed';
@@ -652,11 +693,13 @@ begin
   if up not between 0 and least(15000, m * 0.6) then raise exception 'Check the climb'; end if;
   matters := fixing and (walked is distinct from h.done_route_id or abs(m - h.done_distance_m) > h.done_distance_m * 0.01 or day <> h.hike_on);
   if matters and char_length(apex_private.one_line(p ->> 'correction', 200)) < 2 then raise exception 'Say what you changed, so members can check their answers'; end if;
+  moved := fixing and h.again_counted and walked is distinct from h.done_route_id;
+  if moved then update public.club_figures g set kept = null where g.kind = 'again' and g.about = h.done_route_id; end if;
   if matters then
     -- Worked out from the old facts, so they come down until the next release.
     update public.club_figures g set shown = null, hidden = true where (g.kind in ('took', 'felt') and g.about = h.id) or (g.kind = 'again' and g.about in (h.done_route_id, walked));
   end if;
-  update public.club_hikes x set status = 'closed', version = x.version + 1, hike_on = day, done_distance_m = m, done_gain_m = up, done_route_id = walked,
+  update public.club_hikes x set status = 'closed', version = x.version + 1, hike_on = day, done_distance_m = m, done_gain_m = up, done_route_id = walked, again_off = x.again_off or moved,
     variation = case when planned then '' else apex_private.one_line(p ->> 'variation', 200) end, closed_at = coalesce(x.closed_at, now()),
     corrected_at = case when matters then now() else x.corrected_at end, correction = case when matters then apex_private.one_line(p ->> 'correction', 200) else x.correction end
   where x.id = p_hike returning * into h;
@@ -673,10 +716,11 @@ as $$
 declare h public.club_hikes%rowtype;
 begin
   perform apex_private.need_level((select x.club_id from public.club_hikes x where x.id = p_hike), 2);
+  perform apex_private.hold_figures((select x.club_id from public.club_hikes x where x.id = p_hike));
   select * into h from public.club_hikes x where x.id = p_hike for update;
   if h.version <> p_version or h.status = 'cancelled' then raise exception 'This outing changed since you opened it. Reload and try again'; end if;
   if h.status = 'draft' then delete from public.club_hikes x where x.id = p_hike; return; end if;
-  update public.club_figures g set shown = null, hidden = true where (g.kind in ('took', 'felt') and g.about = h.id) or (g.kind = 'again' and g.about = h.done_route_id);
+  update public.club_figures g set shown = null, kept = null, hidden = true where (g.kind in ('took', 'felt') and g.about = h.id) or (g.kind = 'again' and g.about = h.done_route_id);
   update public.club_hikes x set status = 'cancelled', version = x.version + 1 where x.id = p_hike;
 end;
 $$;
@@ -843,6 +887,6 @@ as $$
   select * from (select * from own union all select * from club) x order by 5 desc nulls last, 1 limit least(greatest(coalesce(p_limit, 50), 1), 200) offset greatest(coalesce(p_offset, 0), 0)
 $$;
 
-select apex_private.close_functions(array['clean_wants', 'last_release', 'careful', 'live_answers', 'hike_sums', 'route_again', 'publish_figures', 'hide_figures', 'answer_gone', 'figure_person_gone', 'person_out',
+select apex_private.close_functions(array['clean_wants', 'last_release', 'careful', 'live_answers', 'hike_sums', 'route_again', 'hold_figures', 'publish_figures', 'hide_figures', 'answer_gone', 'figure_person_gone', 'person_out',
   'route_json', 'save_club_route', 'club_route', 'add_route_note', 'delete_route_note', 'save_route_for_me', 'save_club_hike', 'publish_club_hike', 'close_club_hike', 'cancel_club_hike', 'hike_json',
   'club_hike', 'club_hikes_list', 'answer_club_hike', 'withdraw_answer', 'remove_hike_note', 'my_answers', 'my_history']);

@@ -166,7 +166,7 @@ export function CloseForm({ outing: o, routes, today, fixing = false, onDone }: 
       {fixing && (
         <div className="mt-5 grid max-w-2xl gap-5 sm:grid-cols-[13rem_1fr]">
           <Field id="fixed-day" label="Day" max={today} onChange={(e) => setDay(e.target.value)} type="date" value={day} />
-          <Field hint="Needed if the route, distance or day changes." id="why" label="What did you correct?" maxLength={200} onChange={(e) => setWhy(e.target.value)} value={why} />
+          <Field hint="Needed if the route, distance or day changes. Changing the route once answers have been counted takes this outing out of “Would repeat” for good." id="why" label="What did you correct?" maxLength={200} onChange={(e) => setWhy(e.target.value)} value={why} />
         </div>
       )}
       {error && (

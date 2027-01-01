@@ -20,7 +20,7 @@ select t.eq((select count(*)::int from club_tables x, unnest(array['anon', 'auth
 select t.eq((select string_agg(p.proname, ',') from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname ~ 'club|import|shortlist|hike_search|route_note|my_history|my_answers|answer|hike_note|board_by|hike_setup|hike_pref'
   and p.proname not in ('clubs_enabled') and has_function_privilege('anon', p.oid, 'execute')), null, 'signed-out visitors run nothing');
 select t.eq((select string_agg(p.proname, ',') from pg_proc p where p.pronamespace = 'apex_private'::regnamespace and p.proname = any (array['role_level', 'club_level', 'need_level', 'need_account', 'club_did', 'close_functions',
-  'publish_figures', 'hide_figures', 'live_answers', 'hike_sums', 'route_again', 'route_json', 'hike_json', 'like_hikes', 'catalog_trail', 'whole_hike', 'trail_board_by'])
+  'hold_figures', 'publish_figures', 'hide_figures', 'live_answers', 'hike_sums', 'route_again', 'route_json', 'hike_json', 'like_hikes', 'catalog_trail', 'whole_hike', 'trail_board_by'])
   and (has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute'))), null, 'nor do members run the inside ones');
 select t.eq((select string_agg(p.proname, ',') from pg_proc p where p.pronamespace in ('public'::regnamespace, 'apex_private'::regnamespace) and p.prosecdef and p.proname ~ 'club|import|shortlist|figures'
   and not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%')), null, 'every one fixes its search path');
