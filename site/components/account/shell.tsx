@@ -1,81 +1,55 @@
-"use client";
-
 import Link from "next/link";
-import { MotionConfig } from "motion/react";
-import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 
 import { Peak } from "@/components/landing/icons";
-import { SessionProvider, useAccount } from "@/lib/session";
+import { who } from "@/lib/server/apex";
 
-import { buttonClass, Face } from "./ui";
+import { Calm, Fresh, Nav, SignInLink } from "./nav";
+import { Face } from "./ui";
 
-const LINKS = [
-  { href: "/clubs", label: "Clubs" },
-  { href: "/dashboard", label: "My hikes" },
-  { href: "/import", label: "Import" },
-];
-
-function Who({ path }: { path: string }) {
-  const { state, profile } = useAccount();
-  if (state === "in" && profile)
+async function Who() {
+  const me = await who();
+  if (me.state === "in")
     return (
-      <Link aria-label="Settings" className="press flex size-11 items-center justify-center rounded-full" href="/settings">
-        <Face name={profile.display_name} path={profile.avatar_path} />
-      </Link>
-    );
-  if (state === "out" && path && path !== "/sign-in" && !path.startsWith("/join/"))
-    return (
-      <Link className={buttonClass("plain")} href={`/sign-in?next=${encodeURIComponent(path)}`}>
-        Sign in
-      </Link>
-    );
-  return <span className="size-11" />;
-}
-
-function Bar({ path }: { path: string }) {
-  return (
-    <header className="border-line border-b">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-5 sm:px-8">
-        <Link className="flex h-16 items-center gap-2 font-display font-extrabold text-[21px] tracking-[-0.03em]" href="/">
-          <Peak className="size-6" /> Apex
+      <>
+        <Fresh me={me.profile.id} />
+        <Link className="press flex size-11 items-center justify-center rounded-full" href="/settings">
+          <Face name={me.profile.display_name} path={me.profile.avatar_path} />
+          <span className="sr-only">Settings</span>
         </Link>
-        <nav aria-label="Main" className="order-last -mx-3 flex basis-full sm:order-none sm:mx-0 sm:basis-auto">
-          {LINKS.map((l) => (
-            <Link
-              aria-current={path === l.href || path.startsWith(`${l.href}/`) ? "page" : undefined}
-              className="-mb-px flex h-12 items-center border-transparent border-b-2 px-3 font-medium text-[15px] text-muted-ink hover:text-ink aria-[current]:border-climb aria-[current]:text-ink sm:h-16"
-              href={l.href}
-              key={l.href}
-            >
-              {l.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="ml-auto">
-          <Who path={path} />
-        </div>
-      </div>
-    </header>
+      </>
+    );
+  return (
+    <>
+      <Fresh me={null} />
+      {me.state === "out" && <SignInLink />}
+    </>
   );
 }
 
-/** The address is only known per visit; the bar itself is ready before that. */
-function HereBar() {
-  return <Bar path={usePathname()} />;
-}
-
+/** The bar is the same for everyone and ready at once; who's signed in arrives after it. */
 export function Shell({ children }: { children: ReactNode }) {
   return (
-    <SessionProvider>
-      <MotionConfig reducedMotion="user">
+    <Calm>
       <div className="flex min-h-svh flex-col bg-paper text-ink">
         <a className="skip-link" href="#main">
           Skip to content
         </a>
-        <Suspense fallback={<Bar path="" />}>
-          <HereBar />
-        </Suspense>
+        <header className="border-line border-b">
+          <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-5 sm:px-8">
+            <Link className="flex h-16 items-center gap-2 font-display font-extrabold text-[21px] tracking-[-0.03em]" href="/">
+              <Peak className="size-6" /> Apex
+            </Link>
+            <Suspense fallback={<span className="order-last h-12 basis-full sm:order-none sm:h-16 sm:basis-auto" />}>
+              <Nav />
+            </Suspense>
+            <div className="ml-auto flex h-16 items-center">
+              <Suspense fallback={<span className="size-11" />}>
+                <Who />
+              </Suspense>
+            </div>
+          </div>
+        </header>
         <main className="w-full flex-1" id="main">
           {children}
         </main>
@@ -87,8 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
           </nav>
         </footer>
       </div>
-      </MotionConfig>
-    </SessionProvider>
+    </Calm>
   );
 }
 

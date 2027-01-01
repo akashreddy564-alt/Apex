@@ -1,31 +1,13 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useState, type FormEvent } from "react";
 
-import { displayNameProblem, normalizeUsername, oldEnough, suggestUsername, TERMS_VERSION, usernameProblem } from "@/lib/account";
+import { agree, checkCode, goTo, saveProfile, sendCode, type Wrong } from "@/app/(clubs)/actions";
+import { suggestUsername } from "@/lib/account";
 import { countStep } from "@/lib/count";
-import { PROFILE_COLUMNS, useAccount, type Profile } from "@/lib/session";
-import { plain, supabase } from "@/lib/supabase";
+import { plain } from "@/lib/plain";
 
-import { Bones, Button, Check, Field, Notice } from "./ui";
-
-/**
- * Shows its children to someone signed in. Everyone else signs in or finishes
- * their account right here, so an invite is still on the screen afterwards.
- */
-export function Gate({ children, why }: { children: ReactNode; why?: string }) {
-  const { state, profile, retry } = useAccount();
-  if (state === "loading") return <Bones />;
-  if (state === "broken")
-    return (
-      <Notice action={<Button look="plain" onClick={retry}>Try again</Button>} tone="bad">
-        Apex can’t load your account right now.
-      </Notice>
-    );
-  if (state === "out") return <SignIn why={why} />;
-  if (state === "setup") return profile?.terms_accepted_at ? <NewTerms /> : <FinishAccount />;
-  return children;
-}
+import { Button, Check, Field, Notice } from "./ui";
 
 function GoogleMark() {
   return (
@@ -40,8 +22,15 @@ function GoogleMark() {
 
 const APPLE = process.env.NEXT_PUBLIC_APPLE_SIGN_IN === "1";
 
-export function SignIn({ why }: { why?: string }) {
-  const { notice } = useAccount();
+/** Why someone came back from Google, Apple or an emailed link without being signed in. */
+const BACK: Record<string, string> = {
+  stopped: "You came back without signing in. Try again when you’re ready.",
+  link: "That sign-in link was already used, has expired, or was opened in another browser. Ask for a new code.",
+  offline: "Apex couldn’t be reached. Try again.",
+};
+
+/** `next` is where to go afterwards: this same page, so an invite is still on the screen. */
+export function SignIn({ why, next, back }: { why?: string; next: string; back?: string }) {
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -49,19 +38,15 @@ export function SignIn({ why }: { why?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [sentAt, setSentAt] = useState(0);
 
-  // Come back to this very page, so an invite isn't lost.
-  const here = () => window.location.origin + window.location.pathname + window.location.search;
-
   async function send(to: string) {
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(to)) return setError("That doesn’t look like an email address.");
     const wait = Math.ceil((60_000 - (Date.now() - sentAt)) / 1000);
     if (wait > 0) return setError(`You can ask for another code in ${wait} seconds.`);
     setBusy(true);
     setError(null);
     countStep("sign_in_started");
     try {
-      const { error: failed } = await supabase().auth.signInWithOtp({ email: to, options: { emailRedirectTo: here() } });
-      if (failed) return setError(plain(failed));
+      const sent = await sendCode(to, next);
+      if (!sent.ok) return setError(sent.message);
       setSentTo(to);
       setSentAt(Date.now());
       setCode("");
@@ -74,13 +59,11 @@ export function SignIn({ why }: { why?: string }) {
 
   async function check(e: FormEvent) {
     e.preventDefault();
-    const token = code.replace(/\D/g, "");
-    if (token.length < 6) return setError("Type the whole code from the email.");
     setBusy(true);
     setError(null);
     try {
-      const { error: failed } = await supabase().auth.verifyOtp({ email: sentTo!, token, type: "email" });
-      if (failed) setError(failed.code === "otp_expired" || failed.status === 403 ? "That code isn’t right, or it has expired. Check it, or ask for a new one." : plain(failed));
+      const got = await checkCode(sentTo!, code);
+      if (!got.ok) setError(got.message);
     } catch (err) {
       setError(plain(err));
     } finally {
@@ -93,12 +76,13 @@ export function SignIn({ why }: { why?: string }) {
     setError(null);
     countStep("sign_in_started");
     try {
-      const { error: failed } = await supabase().auth.signInWithOAuth({ provider, options: { redirectTo: here() } });
-      if (failed) throw failed;
+      const to = await goTo(provider, next);
+      if (to.ok) return window.location.assign(to.data);
+      setError(to.message);
     } catch (e) {
       setError(plain(e));
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   if (sentTo)
@@ -137,9 +121,9 @@ export function SignIn({ why }: { why?: string }) {
     <div className="max-w-md">
       <h2 className="font-display font-bold text-[1.5rem] tracking-[-0.02em]">{why ?? "Sign in or make an account"}</h2>
       <p className="mt-2 text-muted-ink leading-relaxed">It’s the same account as the Apex app. No iPhone needed.</p>
-      {notice && !error && (
+      {back && BACK[back] && !error && (
         <div className="mt-5">
-          <Notice tone="bad">{notice}</Notice>
+          <Notice tone="bad">{BACK[back]}</Notice>
         </div>
       )}
       <form
@@ -164,7 +148,8 @@ export function SignIn({ why }: { why?: string }) {
         </Button>
       )}
       <p className="mt-5 text-[14px] text-muted-ink leading-relaxed">
-        Already on Apex? Use the same email{APPLE ? " or button" : ""} you signed up with, so your hikes are here.
+        Already on Apex? Use the same email{APPLE ? " or button" : ""} you signed up with, so your hikes are here.{" "}
+        {!APPLE && "If you used Sign in with Apple and hid your email, use the address ending in privaterelay.appleid.com. It’s on your iPhone in Settings, your name, Sign in with Apple, Apex."}
       </p>
     </div>
   );
@@ -194,8 +179,7 @@ function Agree({ agreed, error, onChange }: { agreed: boolean; error?: string | 
 }
 
 /** Someone whose account is older than today's terms agrees once more. Nothing else is asked. */
-function NewTerms() {
-  const { session, setProfile } = useAccount();
+export function NewTerms() {
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -206,18 +190,12 @@ function NewTerms() {
     setBusy(true);
     setError(null);
     try {
-      const { data, error: failed } = await supabase()
-        .from("profiles")
-        .update({ terms_accepted_at: new Date().toISOString(), terms_version: TERMS_VERSION, updated_at: new Date().toISOString() })
-        .eq("id", session!.user.id)
-        .select(PROFILE_COLUMNS)
-        .single();
-      if (failed) throw failed;
-      setProfile(data as Profile);
+      const done = await agree();
+      if (!done.ok) setError(done.message);
     } catch (err) {
       setError(plain(err));
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   return (
@@ -237,61 +215,35 @@ function NewTerms() {
 }
 
 /** The app's own rules for a new account: 13 or older, a name, a username, and the terms. */
-function FinishAccount() {
-  const { session, profile, setProfile } = useAccount();
-  const given = String(session?.user.user_metadata?.full_name ?? "").slice(0, 40);
-  const [name, setName] = useState(profile?.display_name ?? given);
-  const [username, setUsername] = useState(profile?.username ?? "");
-  const [touched, setTouched] = useState(!!profile);
+export function FinishAccount({ name: given, username: had }: { name: string; username: string }) {
+  const [name, setName] = useState(given);
+  const [username, setUsername] = useState(had);
+  const [touched, setTouched] = useState(!!had);
   const [year, setYear] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [errors, setErrors] = useState<{ name?: string | null; username?: string | null; year?: string | null; terms?: string | null; all?: string }>({});
+  const [errors, setErrors] = useState<Wrong>({});
   const shown = touched ? username : suggestUsername(name);
 
   async function save(e: FormEvent) {
     e.preventDefault();
-    const thisYear = new Date().getFullYear();
-    const next = {
-      name: displayNameProblem(name),
-      username: usernameProblem(shown),
-      year: !/^\d{4}$/.test(year) || Number(year) > thisYear || Number(year) < thisYear - 100 ? "Type the year you were born, like 1998." : oldEnough(Number(year), thisYear) ? null : "You can’t make an Apex account right now.",
-      terms: agreed ? null : "Agree to the terms to continue.",
-    };
-    setErrors(next);
-    if (Object.values(next).some(Boolean)) return;
     setBusy(true);
     try {
-      const { data, error } = await supabase()
-        .from("profiles")
-        .upsert({
-          id: session!.user.id,
-          username: normalizeUsername(shown),
-          display_name: name.trim(),
-          terms_accepted_at: new Date().toISOString(),
-          terms_version: TERMS_VERSION,
-          updated_at: new Date().toISOString(),
-        })
-        .select(PROFILE_COLUMNS)
-        .single();
-      if (error) setErrors(error.code === "23505" ? { username: "That username is taken. Try another." } : { all: plain(error) });
-      else {
-        // Someone who hadn't agreed to any terms yet already had one.
-        if (!profile) countStep("account_made");
-        setProfile(data as Profile);
-      }
+      const done = await saveProfile({ name, username: shown, year, agreed });
+      setErrors(done.wrong);
+      // Someone who hadn't agreed to any terms yet already had one.
+      if (done.ok && !had) countStep("account_made");
     } catch (err) {
       setErrors({ all: plain(err) });
-    } finally {
-      setBusy(false);
     }
+    setBusy(false);
   }
 
   return (
     <form className="max-w-md space-y-6" noValidate onSubmit={save}>
       <div>
         <h2 className="font-display font-bold text-[1.5rem] tracking-[-0.02em]">Finish your account</h2>
-        <p className="mt-2 text-muted-ink leading-relaxed">This is how other hikers know you. You can change it later.</p>
+        <p className="mt-2 text-muted-ink leading-relaxed">This is how other hikers know you. Anyone on Apex can search for your name and username. The clubs you’re in, and what you answer there, never show on your profile.</p>
       </div>
       <Field autoComplete="name" error={errors.name} id="name" label="Name" maxLength={40} onChange={(e) => setName(e.target.value)} value={name} />
       <Field

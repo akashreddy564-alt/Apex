@@ -1,13 +1,13 @@
 export type PlatformId = "alltrails" | "garmin" | "gaia" | "hiiker" | "strava" | "apple" | "other";
 
-/** How to get your own files out of each app. What was checked, and where: docs/clubs/INTEGRATIONS.md. */
+/** How to get your own files out of each app. What was checked, and where: docs/clubs/IMPORTS.md. */
 export const PLATFORMS: { id: PlatformId; name: string; short: string; steps: string[]; note?: string; help?: string }[] = [
   {
     id: "alltrails",
     name: "AllTrails",
     short: "One hike at a time",
     steps: ["Sign in at alltrails.com on a computer.", "Open one of your recorded hikes.", "Open the menu with three dots and download it as GPX.", "Do the same for each hike you want, then choose all the files here at once."],
-    note: "AllTrails has no button to download every hike together. Routes you only planned aren’t hikes, so Apex leaves them out.",
+    note: "AllTrails has no button to download every hike together. A route you only planned starts unticked, and never counts as a hike.",
   },
   {
     id: "garmin",

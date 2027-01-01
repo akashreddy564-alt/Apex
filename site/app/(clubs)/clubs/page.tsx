@@ -1,13 +1,12 @@
-import type { Metadata } from "next";
+import { Later, quiet } from "@/components/account/later";
+import { Clubs } from "@/components/club/clubs-page";
 
-import { ClubsHome } from "@/components/club/home";
+export const metadata = { ...quiet("Hiking clubs on Apex"), description: "One place for your club’s routes, outings and what members thought of them." };
 
-export const metadata: Metadata = {
-  title: "Hiking clubs on Apex",
-  description: "One page for everything your hiking club climbs, whichever app each person tracks with.",
-  alternates: { canonical: "/clubs" },
-};
-
-export default function ClubsPage() {
-  return <ClubsHome />;
+export default function Page() {
+  return (
+    <Later>
+      <Clubs />
+    </Later>
+  );
 }

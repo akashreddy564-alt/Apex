@@ -7,7 +7,7 @@
 -- Anyone can call it, so a determined person could push a number up. It feeds
 -- the owner's report and nothing in the product, so that is all they'd get.
 --
--- Read it with supabase/checks/club_funnel.sql.
+-- Read it with: select * from public.web_steps order by day desc, step;
 -- To take it out: drop function public.count_web_step(text, text);
 --                 drop table public.web_steps;
 -- Safe to run more than once. Needs nothing from 066 to 068.

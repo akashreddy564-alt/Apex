@@ -43,11 +43,14 @@ export function GateCard({ eyebrow, title, body, children }: { eyebrow: string; 
 export function SignInGate({
   why,
   title = 'Sign in to follow hikers',
+  comeBack = false,
   children,
 }: {
   why: string;
   /** The signed-out card's heading. */
   title?: string;
+  /** Close the sign-in screen once they're in, back to this one. */
+  comeBack?: boolean;
   children: (profile: Profile) => ReactNode;
 }) {
   const router = useRouter();
@@ -78,7 +81,7 @@ export function SignInGate({
         title={title}
         body={`Sign in to ${why}. Your hikes upload when you do, and Log keeps working signed out.`}
       >
-        <PrimaryButton tone="ink" label="Sign in" onPress={() => router.push('/account')} />
+        <PrimaryButton tone="ink" label="Sign in" onPress={() => router.push(comeBack ? { pathname: '/account', params: { back: '1' } } : '/account')} />
       </GateCard>
     );
   }

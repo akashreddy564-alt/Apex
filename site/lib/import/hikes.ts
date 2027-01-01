@@ -1,14 +1,14 @@
 /** Turns files into hikes ready to review. Everything here runs on the hiker's own device. */
 import { gunzipSync, strFromU8, unzipSync } from "fflate";
 
-import { measure, thin, type LonLat } from "./measure.ts";
+import { measure, shapeOf, thin, type LonLat } from "./measure.ts";
 import { parse } from "./parse.ts";
 
 export const MAX_FILE_BYTES = 60 * 1024 * 1024;
 /** All a ZIP may unpack to. */
 export const MAX_UNPACKED_BYTES = 400 * 1024 * 1024;
 export const MAX_ENTRIES = 12_000;
-/** Kept per hike: enough to draw it, small enough to store years of them. */
+/** Enough to draw a hike on this page while it is reviewed. The line is never sent or saved. */
 export const LINE_POINTS = 160;
 
 export type Doubt =
@@ -17,7 +17,9 @@ export type Doubt =
   /** Too fast to be on foot. */
   | "too-fast"
   /** No times in the file, so it may be a plan, not a hike. */
-  | "no-date";
+  | "no-date"
+  /** A route drawn beforehand. */
+  | "planned";
 
 export interface FoundHike {
   key: string;
@@ -26,14 +28,18 @@ export interface FoundHike {
   km: number;
   gainM: number | null;
   movingS: number;
-  startedAt: string | null;
-  endedAt: string | null;
+  /** The day it started, where it was. Null when the file doesn't say. */
+  day: string | null;
+  planned: boolean;
+  shape: "loop" | "out-and-back" | "point-to-point";
+  /** Points left out because nobody could have got there. */
+  jumps: number;
   line: LonLat[];
   doubt: Doubt | null;
   sport: string;
 }
 
-export type Problem = "not-gps" | "broken" | "too-many-points" | "too-big" | "too-short" | "route" | "fit";
+export type Problem = "not-gps" | "broken" | "too-many-points" | "too-many-tracks" | "too-big" | "too-short" | "fit";
 export interface FileProblem {
   file: string;
   why: Problem;
@@ -46,6 +52,15 @@ async function fingerprint(parts: (string | number | null)[]): Promise<string> {
   return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * The day it was at that place. A file's times are in UTC, so a hike that ended
+ * at 8 in the evening in Georgia would otherwise land on the next day. The sun's
+ * own hour is within an hour or two of any clock there, and the day can be changed.
+ */
+export function dayAt(ms: number, lon: number): string {
+  return new Date(ms + Math.round(lon / 15) * 3_600_000).toISOString().slice(0, 10);
+}
+
 function plainName(file: string): string {
   return (file.split("/").pop() ?? "").replace(/\.(gpx|tcx)(\.gz)?$/i, "").replace(/[_-]+/g, " ").trim().slice(0, 80);
 }
@@ -56,7 +71,7 @@ export async function hikesIn(file: string, xml: string): Promise<{ hikes: Found
   const hikes: FoundHike[] = [];
   const problems: FileProblem[] = [];
   for (const activity of read.activities) {
-    const m = measure(activity.segments);
+    const m = measure(activity.segments, activity.planned);
     if (m.km < 0.2) {
       problems.push({ file, why: "too-short" });
       continue;
@@ -73,14 +88,16 @@ export async function hikesIn(file: string, xml: string): Promise<{ hikes: Found
       km: m.km,
       gainM: m.gainM,
       movingS: m.movingS,
-      startedAt,
-      endedAt: m.endedAt === null ? null : new Date(m.endedAt).toISOString(),
+      day: m.startedAt === null || activity.planned ? null : dayAt(m.startedAt, a.lon),
+      planned: activity.planned,
+      shape: shapeOf(points),
+      jumps: m.jumps,
       line: thin(points, LINE_POINTS),
-      doubt: !ON_FOOT.test(activity.sport) ? "other-sport" : kmh > 9 ? "too-fast" : startedAt === null ? "no-date" : null,
+      doubt: activity.planned ? "planned" : !ON_FOOT.test(activity.sport) ? "other-sport" : kmh > 9 ? "too-fast" : startedAt === null ? "no-date" : null,
       sport: activity.sport,
     });
   }
-  if (read.activities.length === 0) problems.push({ file, why: read.routes > 0 ? "route" : "not-gps" });
+  if (read.activities.length === 0) problems.push({ file, why: "not-gps" });
   return { hikes, problems };
 }
 

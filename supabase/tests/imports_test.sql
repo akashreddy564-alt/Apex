@@ -1,139 +1,105 @@
-\o /dev/null
-select t.person(1, 'importer'), t.person(2, 'friend'), t.person(3, 'stranger');
-insert into public.friendships (requester_id, addressee_id, status, accepted_at)
-values ('00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002', 'accepted', now());
-
--- A catalog trail, 5 km due north from (-83.9, 34.7), and a road beside it.
-insert into public.trails (id, name, region, distance_km, elevation_gain_m, source, path, trailhead) values
-  ('aaaaaaaa-0000-4000-8000-000000000001', 'Test Ridge', 'Somewhere, GA', 5, 300, 'catalog',
-   'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)', 'SRID=4326;POINT(-83.9 34.7)'),
-  ('aaaaaaaa-0000-4000-8000-000000000002', 'Test Road', 'Somewhere, GA', 5, 300, 'catalog',
-   'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)', 'SRID=4326;POINT(-83.9 34.7)');
-insert into apex_private.trail_audit values ('aaaaaaaa-0000-4000-8000-000000000002', 'road');
-
-create function t.k(n integer) returns text language sql immutable as $$ select encode(sha256(n::text::bytea), 'hex') $$;
-create function t.hike(n integer, at timestamptz, lon float8, trail uuid default null, nm text default 'Quiet Loop') returns jsonb language sql stable as $$
-  select jsonb_build_object('key', t.k(n), 'name', nm, 'started_at', at, 'ended_at', at + interval '3 hours', 'km', 5.1, 'gain_m', 320,
-    'moving_s', 9000, 'trail_id', trail, 'line', jsonb_build_array(jsonb_build_array(lon, 34.7), jsonb_build_array(lon, 34.745))) $$;
-
--- Boards before: a group with both, and a real recorded hike by the friend.
-select t.as_user('00000000-0000-4000-8000-000000000001');
-create temp table grp as select public.create_group('Crew') as id;
-grant select on grp to public;
-select set_config('t.code', (select code from public.groups limit 1), false);
-select t.as_user('00000000-0000-4000-8000-000000000002');
-select public.join_group(current_setting('t.code'));
-insert into public.hike_logs (user_id, trail_id, duration_seconds, recorded_path, elevation_gain_m)
-values (auth.uid(), 'aaaaaaaa-0000-4000-8000-000000000001', 4000, 'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)', 290);
+-- Hikes brought in from files: private, never counted twice, never public.
+\i club_kit.sql
+insert into public.trails (id, name, region, distance_km, elevation_gain_m, source, path, trailhead, owner_id) values
+  ('aaaaaaaa-0000-4000-8000-000000000001', 'Kettle Park Trail', 'Somewhere, GA', 5, 300, 'catalog', 'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)', 'SRID=4326;POINT(-83.9 34.7)', null),
+  ('aaaaaaaa-0000-4000-8000-000000000002', 'Secret Spot', 'Somewhere, GA', 5, 300, 'user', 'SRID=4326;LINESTRING(-84.9 34.7, -84.9 34.745)', 'SRID=4326;POINT(-84.9 34.7)', t.id(3));
+create function t.row(n integer, extra jsonb default '{}') returns jsonb language sql immutable as $$
+  select jsonb_build_object('fingerprint', encode(sha256(('f' || n)::bytea), 'hex'), 'provider', 'garmin', 'kind', 'hike', 'title', 'Morning hike', 'hiked_on', '2026-10-0' || n, 'distance_m', 6000 + 2000 * n, 'gain_m', 200) || extra $$;
+create function t.save(variadic r jsonb[]) returns text language sql as $$ select string_agg(x ->> 'status', ',') from jsonb_array_elements(public.save_imports(to_jsonb(r))) x $$;
+select t.me(4);
+select t.eq(t.save(t.row(1), t.row(1)), 'added,already', 'the same file twice in one go');
+select t.eq(t.save(t.row(1)), 'already', 'and again later');
+select t.eq(t.save(t.row(2, '{"hiked_on": "2026-10-01", "distance_m": 8100, "provider": "strava"}')), 'like', 'the same hike from another app is pointed out');
+select t.eq((select count(*)::int from public.hike_imports), 1, 'and not saved');
+select t.eq(t.save(t.row(2, '{"hiked_on": "2026-10-01", "distance_m": 8100, "provider": "strava", "keep_both": true}')), 'added', 'unless they want both');
+select t.eq(t.save(t.row(3, '{"distance_m": "far"}'), t.row(4), t.row(5, '{"fingerprint": "x"}'), t.row(6, '{"provider": "evil"}'), t.row(7, '{"hiked_on": "2126-10-01"}'), t.row(8, '{"distance_m": "NaN"}')), 'invalid,added,invalid,invalid,invalid,invalid', 'a bad row never stops the rest');
+select t.eq(t.save(t.row(9, '{"kind": "plan", "hiked_on": "2026-10-09"}')), 'added', 'a planned route');
+select t.ok((select hiked_on is null from public.hike_imports where kind = 'plan'), 'never has a day it happened');
+select t.refused($$select public.save_imports((select jsonb_agg(t.row(1)) from generate_series(1, 51)))$$, '50 hikes at a time');
+select t.refused($$insert into public.hike_imports (user_id, fingerprint, provider, kind, title, distance_m) values (t.id(4), repeat('a', 64), 'garmin', 'hike', 'x', 5000)$$, 'permission denied');
+select t.refused($$update public.hike_imports set title = 'x'$$, 'permission denied');
+-- Text is text, and a stranger's trail is never attached.
+select t.eq(t.save(t.row(5, jsonb_build_object('title', E'<img src=x>\n\u202e =HYPERLINK', 'trail_id', 'aaaaaaaa-0000-4000-8000-000000000002'))), 'added', 'odd title');
+select t.ok((select title = '<img src=x> =HYPERLINK' and trail_id is null from public.hike_imports where hiked_on = '2026-10-05'), 'kept as plain text, on one line');
+-- What was saved is only the summary.
 reset role;
-create function t.boards() returns jsonb language sql as $$
-  select jsonb_build_object(
-    'group', (select jsonb_agg(b order by b.user_id) from public.group_board((select id from grp), 'year') b),
-    'friends', (select jsonb_agg(b order by b.user_id) from public.friend_board('year', 'UTC') b),
-    'challenge', (select jsonb_agg(b) from public.challenge_board(to_char(now(), 'YYYY-MM'), 'UTC') b),
-    'feed', (select count(*) from public.feed_posts()),
-    'invites', to_jsonb(public.my_invite_progress()),
-    'bell', (select count(*) from public.my_notifications())) $$;
-select t.as_user('00000000-0000-4000-8000-000000000002');
-create temp table before_friend as select t.boards() as j;
-select t.as_user('00000000-0000-4000-8000-000000000001');
-create temp table before_me as select t.boards() as j;
-
--- Matching finds the trail, not the road.
-select t.eq((select string_agg(m.name, ',') from public.match_hikes(jsonb_build_array(t.hike(1, now(), -83.9))) m), 'Test Ridge', 'match');
-select t.ok((select m.along > 0.95 and m.covered > 0.95 from public.match_hikes(jsonb_build_array(t.hike(1, now(), -83.9))) m), 'match is close');
-select t.eq((select count(*)::int from public.match_hikes(jsonb_build_array(t.hike(1, now(), -80)))), 0, 'no match far away');
-
--- 529 hikes over seven years, the newest an hour ago, in lots of 50.
-create temp table mine as
-  select n, t.hike(n, now() - interval '4 hours' - (n - 1) * interval '4.8 days',
-    case when n % 3 = 0 then -83.9 else -83.5 - (n % 40) * 0.02 end,
-    case when n % 3 = 0 then 'aaaaaaaa-0000-4000-8000-000000000001'::uuid end,
-    'Loop ' || (n % 40)) as h
-  from generate_series(1, 529) n;
-create temp table answers as
-  select r.* from (select (n - 1) / 50 as lot, jsonb_agg(h order by n) as hikes from mine group by 1) x,
-    public.import_hikes('bbbbbbbb-0000-4000-8000-000000000001', 'alltrails', x.hikes) r;
-select t.eq((select count(*)::int from answers where status = 'added'), 529, 'all added');
-select t.eq((select (public.my_hiking_summary() ->> 'hikes')::int), 529, 'summary counts them');
-select t.eq((select (public.my_hiking_summary() ->> 'km')::numeric), 529 * 5.1, 'summary distance');
-select t.eq((select count(*)::int from public.my_hikes(200, 400)), 129, 'paging');
-
--- Nothing anyone else sees moved, and neither did their own boards.
-select t.eq((select t.boards()), (select j from before_me), 'my boards');
-select t.as_user('00000000-0000-4000-8000-000000000002');
-select t.eq((select t.boards()), (select j from before_friend), 'friend boards');
-
--- Friends, strangers and visitors can't read any of it.
-select t.eq((select count(*)::int from public.hike_sources), 0, 'friend reads no sources');
-select t.eq((select count(*)::int from public.trails_api where name like 'Loop %'), 0, 'friend reads no imported trail names');
-select t.eq((select count(*)::int from public.trails where name like 'Loop %'), 0, 'friend reads no imported trails');
-select t.eq(public.undo_import('bbbbbbbb-0000-4000-8000-000000000001'), 0, 'friend cannot undo');
-select t.refused($$select * from public.import_hikes('bbbbbbbb-0000-4000-8000-000000000001', 'garmin', '[]')$$, 'start the import again');
-select t.refused($$insert into public.hike_sources (log_id, user_id, platform, activity_key, km, track) values (gen_random_uuid(), auth.uid(), 'x', repeat('a', 64), 1, null)$$, 'permission denied');
-select t.as_user(null);
-select t.refused('select * from public.hike_sources', 'permission denied');
-select t.refused('select * from public.my_hiking_summary()', 'permission denied');
-select t.refused($$select * from public.import_hikes(gen_random_uuid(), 'other', '[]')$$, 'permission denied');
-select t.refused('select apex_private.hikes_of(null)', 'permission denied');
-
--- Sending it all again adds nothing.
-select t.as_user('00000000-0000-4000-8000-000000000001');
-select t.eq((select count(*)::int from (select (n - 1) / 50 as lot, jsonb_agg(h) as hikes from mine group by 1) x,
-  public.import_hikes('bbbbbbbb-0000-4000-8000-000000000002', 'alltrails', x.hikes) r where r.status = 'duplicate'), 529, 'all duplicates');
--- The same outing from another app: a different file, much the same hours.
-select t.eq((select r.status from public.import_hikes('bbbbbbbb-0000-4000-8000-000000000002', 'garmin',
-  jsonb_build_array(t.hike(9001, now() - interval '3 hours 50 minutes', -83.5, null, 'Morning Hike'))) r), 'overlap', 'second app');
--- Two hikes on one day that don't overlap are both kept.
-select t.eq((select r.status from public.import_hikes('bbbbbbbb-0000-4000-8000-000000000002', 'garmin',
-  jsonb_build_array(t.hike(9002, now() - interval '9 hours', -83.5))) r), 'added', 'same day, another hike');
--- Recorded in Apex and also in another app.
-insert into public.hike_logs (user_id, trail_id, duration_seconds, recorded_path, elevation_gain_m, created_at)
-values (auth.uid(), 'aaaaaaaa-0000-4000-8000-000000000001', 9000, 'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)', 290, now() - interval '60 days');
-select t.eq((select r.status from public.import_hikes('bbbbbbbb-0000-4000-8000-000000000002', 'garmin',
-  jsonb_build_array(t.hike(9003, now() - interval '60 days 3 hours', -83.9))) r), 'overlap', 'recorded in Apex too');
-
--- Bad hikes are refused one at a time.
-select t.eq((select string_agg(r.status, ',') from public.import_hikes('bbbbbbbb-0000-4000-8000-000000000002', 'other', jsonb_build_array(
-  t.hike(9101, now() + interval '3 days', -83.5),                                      -- in the future
-  t.hike(9102, now() - interval '100.5 days', -83.5) || '{"line": [[0, 0]]}',          -- no line
-  t.hike(9103, now() - interval '100.5 days', -83.5) || '{"line": [[0, 95], [1, 2]]}', -- off the globe
-  t.hike(9104, now() - interval '100.5 days', -83.5) || '{"started_at": "soon"}',
-  t.hike(9105, now() - interval '100.5 days', -83.5) || '{"ended_at": null}',
-  '{"key": "short"}'::jsonb, '7'::jsonb,
-  t.hike(9106, now() - interval '100.5 days', -83.5) || '{"km": 900, "gain_m": 90000}'  -- silly numbers are measured again
-)) r), 'invalid,invalid,invalid,invalid,invalid,invalid,invalid,added', 'bad hikes');
-select t.ok((select s.km between 4.9 and 5.1 and s.gain_m <= 2300 from public.hike_sources s where s.activity_key = t.k(9106)), 'silly numbers cut down');
-
--- No times: kept, undated, never this week.
-select t.eq((select r.status from public.import_hikes('bbbbbbbb-0000-4000-8000-000000000002', 'other', jsonb_build_array(
-  t.hike(9201, now(), -82, null, 'Old Paper Map') || '{"started_at": null, "ended_at": null}')) r), 'added', 'undated');
-select t.ok((select l.date_unknown and l.created_at < date_trunc('year', now()) from public.hike_logs l join public.hike_sources s on s.log_id = l.id where s.activity_key = t.k(9201)), 'undated is marked');
-
--- Undoing the first import leaves every other hike, and no private trails behind it.
-select t.eq(public.undo_import('bbbbbbbb-0000-4000-8000-000000000001'), 529, 'undo');
+select t.eq((select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'hike_imports'), 'id,user_id,fingerprint,provider,kind,title,hiked_on,distance_m,gain_m,trail_id,log_id,created_at', 'no place for a track, a time or a start');
+select t.eq((select count(*)::int from public.hike_logs) + (select count(*)::int from public.posts) + (select count(*)::int from public.trail_rankings), 0, 'nothing reached logs, posts or rankings');
+-- Nobody else, the club's owner included.
+select t.join(t.club(), 4);
+select t.me(1);
+select t.eq((select count(*)::int from public.hike_imports), 0, 'an owner sees no member''s imports');
+select t.eq(public.delete_imports((select id from (values ('aaaaaaaa-0000-4000-8000-000000000001'::uuid)) x(id))), 0, 'nor deletes one');
+select t.eq(jsonb_array_length(public.my_club_data() -> 'imports'), 0, 'nor downloads one');
+select t.eq((public.club_home(current_setting('t.slug')) #>> '{sums,all,hikes}')::int, 0, 'and it isn''t a club hike');
+-- Editing and history.
+select t.me(4);
+select set_config('t.one', (select id::text from public.hike_imports where hiked_on = '2026-10-04'), false);
+select public.change_import(current_setting('t.one')::uuid, '{"title": "Kettle loop", "trail_id": "aaaaaaaa-0000-4000-8000-000000000001"}');
+select t.eq((select count(*)::int from public.my_history()), 4, 'each once, and no plans');
+select t.eq((select string_agg(distinct source, ',') from public.my_history()), 'import', 'called imports');
+select t.eq((select trail_id from public.my_history() where title = 'Kettle loop'), 'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'with the trail they picked');
+select t.me(5);
+select t.refused($$select public.change_import(current_setting('t.one')::uuid, '{"title": "Mine"}')$$, 'one of your imports');
+select t.refused($$select public.rank_import(current_setting('t.one')::uuid, gen_random_uuid(), '2026-10-04 16:00Z')$$, 'one of your hikes');
+-- Ranking one makes one hike, not two, and posts nothing.
+select t.me(4);
+select t.refused($$select public.rank_import((select id from public.hike_imports where trail_id is null and kind = 'hike' limit 1), gen_random_uuid(), now())$$, 'Pick its trail first');
+select t.refused($$select public.rank_import(current_setting('t.one')::uuid, gen_random_uuid(), '2026-10-09 16:00Z')$$, 'day doesn''t match');
+select t.eq(public.rank_import(current_setting('t.one')::uuid, 'ffffffff-0000-4000-8000-000000000001', '2026-10-04 16:00Z'), 'ffffffff-0000-4000-8000-000000000001'::uuid, 'logged');
+select t.eq(public.rank_import(current_setting('t.one')::uuid, 'ffffffff-0000-4000-8000-000000000009', '2026-10-04 16:00Z'), 'ffffffff-0000-4000-8000-000000000001'::uuid, 'a second try gives the same hike');
+select t.eq((select count(*)::int from public.hike_logs where user_id = auth.uid()), 1, 'one hike');
+select t.ok((select recorded_path is null and notes is null from public.hike_logs where id = 'ffffffff-0000-4000-8000-000000000001'), 'nothing made up about it');
+select t.eq((select count(*)::int from public.posts where id = 'ffffffff-0000-4000-8000-000000000001'), 0, 'not on the feed');
+select t.eq((select count(*)::int from public.my_history() where hiked_on = '2026-10-04'), 1, 'still one hike that day');
+select t.eq(t.save(t.row(6, '{"hiked_on": "2026-10-04", "distance_m": 14050}')), 'like', 'a recording in Apex counts as the same hike');
+-- What a ranked import reaches, with one from today, for someone with a group,
+-- a school and a follower who just recorded a smaller climb. A recorded hike
+-- the same size goes in last, to show these checks would notice.
 reset role;
-select t.eq((select count(*)::int from public.hike_logs where user_id = '00000000-0000-4000-8000-000000000001'), 4, 'others stay');
-select t.eq((select count(*)::int from public.trails x where x.private and not exists (select 1 from public.hike_logs l where l.trail_id = x.id)), 0, 'no orphan trails');
-
--- The account can still be deleted, and takes all of it along.
-select t.as_user('00000000-0000-4000-8000-000000000001');
-select public.delete_own_account();
+insert into public.follows (follower_id, followee_id) values (t.id(1), t.id(4)), (t.id(4), t.id(1)) on conflict do nothing;
+insert into public.groups (id, name, owner_id, code, time_zone) values ('eeeeeeee-0000-4000-8000-000000000009', 'Casual', t.id(1), 'CASUAL', 'UTC');
+insert into public.group_members (group_id, user_id) select 'eeeeeeee-0000-4000-8000-000000000009', t.id(u) from unnest(array[1, 4]) u on conflict do nothing;
+insert into public.hike_logs (user_id, trail_id, duration_seconds, distance_km, elevation_gain_m, recorded_path, created_at)
+  values (t.id(1), 'aaaaaaaa-0000-4000-8000-000000000001', 3600, 5, 50, 'SRID=4326;LINESTRING(-78 38, -78.01 38.01)', now());
+insert into public.organizations (id, name, kind) values ('dddddddd-0000-4000-8000-000000000009', 'Made-up College', 'school');
+insert into public.organization_members (organization_id, user_id, domain) select 'dddddddd-0000-4000-8000-000000000009', t.id(u), 'college.test' from unnest(array[1, 4]) u;
+create function t.reach() returns text language sql security definer as $$
+  select coalesce((select sum(gain_m) from public.group_hikes('eeeeeeee-0000-4000-8000-000000000009', now() - interval '8 days', 'infinity') where user_id = t.id(4)), 0)
+    || '/' || (select count(*) from public.notifications n where n.actor_id = t.id(4) and n.kind = 'passed')
+    || '/' || (select count(*) from public.posts where user_id = t.id(4)) $$;
+grant execute on function t.reach() to authenticated;
+select t.eq(t.reach(), '0/0/0', 'nothing to begin with');
+select t.me(4);
+select t.eq(t.save(t.row(7, jsonb_build_object('hiked_on', (now() at time zone 'UTC')::date, 'distance_m', 21000, 'gain_m', 900, 'trail_id', 'aaaaaaaa-0000-4000-8000-000000000001'))), 'added', 'one from today');
+select public.rank_import((select id from public.hike_imports where distance_m = 21000), 'ffffffff-0000-4000-8000-000000000007', now());
+select t.eq((select elevation_gain_m from public.hike_logs where id = 'ffffffff-0000-4000-8000-000000000007'), 900, 'its climb is on your own log');
+select t.eq(t.reach(), '0/0/0', 'but on no board, in no notice and in no post');
+select t.ok(not exists (select 1 from public.friend_board('week') where user_id = auth.uid() and gain_m > 0), 'nor on the friends board');
+select t.ok(not exists (select 1 from public.organization_board('dddddddd-0000-4000-8000-000000000009', 'week') where user_id = auth.uid() and gain_m > 0), 'nor the school''s');
+insert into public.trail_rankings (user_id, trail_id, hike_type, bucket, score, position) values (auth.uid(), 'aaaaaaaa-0000-4000-8000-000000000001', 'hike', 'loved', 9.1, 'a0');
+select t.me(1);
+select t.ok(not exists (select 1 from public.friend_board('week') where user_id = t.id(4) and gain_m > 0), 'as a follower sees it too');
+select t.eq((select count(*)::int from public.hike_logs_api where user_id = t.id(4)), 0, 'a follower can''t read the hike: no day, distance or climb');
+select t.eq((select count(*)::int from public.hike_imports), 0, 'nor the import');
+select t.eq((select string_agg(trail_id::text, ',') from public.person_rankings(t.id(4))), 'aaaaaaaa-0000-4000-8000-000000000001', 'only where the trail sits in the ranking');
 reset role;
-select t.eq((select count(*)::int from public.hike_sources) + (select count(*)::int from public.trails where private) + (select count(*)::int from public.import_batches), 0, 'nothing left');
-
--- ---------------- phones, lost answers, missing heights -------------------
-select t.as_user('00000000-0000-4000-8000-000000000003');
-insert into public.hike_logs (user_id, trail_id, duration_seconds, recorded_path) values (auth.uid(), 'aaaaaaaa-0000-4000-8000-000000000001', 4000, 'SRID=4326;LINESTRING(-83.9 34.7, -83.9 34.745)');
-create temp table flat as select t.hike(9900, now() - interval '30 days', -82.1) - 'gain_m' as h;
-select t.eq((select r.status from flat, public.import_hikes('bbbbbbbb-0000-4000-8000-000000000099', 'garmin', jsonb_build_array(h)) r), 'added', 'no heights');
-select t.eq((select r.status from flat, public.import_hikes('bbbbbbbb-0000-4000-8000-000000000099', 'garmin', jsonb_build_array(h)) r), 'added', 'the same import asking again hears the same answer');
-select t.eq((select r.status from flat, public.import_hikes('bbbbbbbb-0000-4000-8000-000000000098', 'garmin', jsonb_build_array(h)) r), 'duplicate', 'another import does not');
-select t.ok((select s.gain_m is null from public.hike_sources s), 'unknown climb stays unknown');
-select t.eq((select count(*)::int from public.hike_logs), 2, 'both hikes are there');
-select t.eq((select count(*)::int from public.hike_logs_api where user_id = auth.uid()), 1, 'phones get only the recorded one');
-select t.eq((select count(*)::int from public.trails_api where owner_id = auth.uid()), 0, 'and no imported trails');
-select t.as_user(null);
-select t.eq((select count(*)::int from public.hike_logs_api), 0, 'signed out reads nothing, without an error');
-select t.refused('select track from public.hike_sources', 'permission denied');
+insert into public.hike_logs (user_id, trail_id, duration_seconds, distance_km, elevation_gain_m, recorded_path, created_at)
+  values (t.id(4), 'aaaaaaaa-0000-4000-8000-000000000001', 3600, 9, 900, 'SRID=4326;LINESTRING(-78 38, -78.01 38.01)', now());
+select t.eq(t.reach(), '450/1/0', 'a recorded one does reach the board (one hike''s climb is capped), and says who was passed');
+select t.me(4);
+select t.eq((select gain_m::int from public.organization_board('dddddddd-0000-4000-8000-000000000009', 'week') where user_id = auth.uid()), 450, 'and the school''s');
 reset role;
+delete from public.hike_logs where recorded_path is not null;
+select t.me(4);
+select public.delete_imports((select id from public.hike_imports where distance_m = 21000));
+-- Off: no more in, but still theirs to read, take and delete.
+reset role;
+update apex_private.features set enabled = false;
+select t.me(4);
+select t.refused($$select t.save(t.row(8))$$, 'switched off');
+select t.ok(jsonb_array_length(public.my_club_data() -> 'imports') = 5, 'download still works');
+select t.eq(public.delete_imports(current_setting('t.one')::uuid), 1, 'deletes one');
+select t.eq(public.delete_imports(), 4, 'deletes the rest');
+reset role;
+select t.eq((select count(*)::int from public.hike_imports), 0, 'gone');

@@ -3,9 +3,9 @@ export type Via = "invite" | "outing" | "club" | "other";
 
 /** What kind of page this is. The address itself, with its code or club, is never sent. */
 export function viaOf(path: string): Via {
-  if (path.startsWith("/join/")) return "invite";
-  if (path.startsWith("/outing/")) return "outing";
-  return /^\/clubs\/(?!create(\/|$))[^/]+\/?$/.test(path) ? "club" : "other";
+  if (path.startsWith("/clubs/join")) return "invite";
+  if (path.startsWith("/clubs/new")) return "other";
+  return /^\/clubs\/[^/]+\/outings\/./.test(path) ? "outing" : /^\/clubs\/[^/]/.test(path) ? "club" : "other";
 }
 
 function read(saved: string | null): Record<string, unknown> {

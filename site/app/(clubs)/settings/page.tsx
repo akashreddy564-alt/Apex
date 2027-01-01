@@ -1,17 +1,18 @@
-import type { Metadata } from "next";
+import { Door } from "@/components/account/door";
+import { Later, quiet } from "@/components/account/later";
+import { Page as Frame } from "@/components/account/shell";
+import { Settings } from "@/components/me/settings";
 
-import { Gate } from "@/components/account/gate";
-import { Page } from "@/components/account/shell";
-import { Settings } from "@/components/account/settings";
+export const metadata = quiet("Your Apex account");
 
-export const metadata: Metadata = { title: "Settings on Apex", robots: { index: false } };
-
-export default function SettingsPage() {
+export default function Page() {
   return (
-    <Page narrow title="Settings">
-      <Gate>
-        <Settings />
-      </Gate>
-    </Page>
+    <Later>
+      <Frame narrow title="Account">
+        <Door evenOff here="/settings">
+          {(me) => <Settings me={me} />}
+        </Door>
+      </Frame>
+    </Later>
   );
 }

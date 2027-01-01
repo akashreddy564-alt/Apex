@@ -2,17 +2,15 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { displayNameProblem, initials, MIN_AGE, oldEnough, safeNext, suggestUsername, termsCurrent, TERMS_VERSION, usernameProblem } from '../site/lib/account.ts';
-import { amount, whoCame } from '../site/lib/outingRules.ts';
+import { EFFORTS, type Found, type Outing } from '../site/lib/club.ts';
 import { comingBack, countOnce, viaOf } from '../site/lib/countRules.ts';
-import { fromShare, slugFrom, toShare } from '../site/lib/clubRules.ts';
-import type { FoundHike } from '../site/lib/import/hikes.ts';
-import { isSure, matchAll, saveAll, steady, type Match, type Saved } from '../site/lib/import/send.ts';
+import { address, modeOf, same, textOf, wantsOf } from '../site/lib/finder.ts';
+import { saveAll, type Row, type Saved } from '../site/lib/import/send.ts';
+import { EFFORT_WORDS, factsLine, missingWords, outingText, tellAgain, offDescription, tellFelt, wantsLine, whyWords } from '../site/lib/words.ts';
 import * as age from './age.ts';
 import * as legal from './legal.ts';
+import { difficultyRating } from './trailDifficulty.ts';
 import * as username from './username.ts';
-
-const now = async () => {};
-const hikes = (n: number) => Array.from({ length: n }, (_, i) => ({ key: `k${i}`, name: `Hike ${i}`, line: [] }) as unknown as FoundHike);
 
 test('signing in only ever leads to a page of this site', () => {
   for (const bad of ['//evil.test', '/.//evil.test', '/x/..//evil.test', '/./sign-in', '/\\evil.test', 'https://evil.test', 'javascript:alert(1)', '/a\nb', '', null, '/sign-in?next=/x']) assert.equal(safeNext(bad), '/dashboard', String(bad));
@@ -37,24 +35,8 @@ test('a web account follows the app’s rules', () => {
   assert.ok(displayNameProblem('  '));
 });
 
-test('sharing choices survive a round trip, and nothing shared means nothing', () => {
-  assert.deepEqual(toShare({ how: 'off', past: false, imports: true, delay: 24 }), { hikes: false, named: false, trails: false, imports: false, since: 'now', delay_hours: 24 });
-  assert.equal(toShare({ how: 'quiet', past: true, imports: true, delay: 0 }).trails, false);
-  assert.deepEqual(fromShare(null), { how: 'off', past: false, imports: false, delay: 24 });
-});
-
-test('typed distances, and who came', () => {
-  assert.deepEqual(['8.5', '8,5', '1,200', '1,234.5', ' ', '12'].map(amount), [8.5, 8.5, 1200, 1234.5, null, 12]);
-  for (const bad of ['eight', '-3', '1.2.3', '8 mi']) assert.ok(Number.isNaN(amount(bad)), bad);
-  assert.equal(whoCame([], 3), '');
-  assert.equal(whoCame(['Bo'], 1), 'Bo');
-  assert.equal(whoCame(['Bo', 'Cam', 'Dee', 'Eli'], 4), 'Bo, Cam, Dee and Eli');
-  assert.equal(whoCame(['Bo', 'Cam'], 3), 'Bo, Cam and 1 other');
-  assert.equal(whoCame(['Bo', 'Cam', 'Dee', 'Eli', 'Fern'], 7), 'Bo, Cam, Dee and 4 others');
-});
-
 test('counting steps: the kind of page only, and once a day', () => {
-  assert.deepEqual(['/join/ABCDEFGH23', '/outing/ABCDEFGH23', '/clubs/a-club', '/clubs/a-club/manage', '/clubs/create', '/clubs', '/sign-in'].map(viaOf), ['invite', 'outing', 'club', 'other', 'other', 'other', 'other']);
+  assert.deepEqual(['/clubs/join', '/clubs/a-club/outings/x', '/clubs/a-club', '/clubs/a-club/people', '/clubs/new', '/clubs', '/sign-in'].map(viaOf), ['invite', 'outing', 'club', 'club', 'other', 'other', 'other']);
   const one = countOnce(null, '2026-12-26', 'opened', 'invite');
   assert.equal(one, '{"day":"2026-12-26","seen":["opened/invite"]}');
   assert.equal(countOnce(one, '2026-12-26', 'opened', 'invite'), null);
@@ -75,40 +57,60 @@ test('coming back counts once at a week and once at a month', () => {
   assert.deepEqual(comingBack(joined, '2027-03-01')?.due, ['back_7', 'back_30']);
 });
 
-test('club addresses', () => {
-  assert.equal(slugFrom('Königssee & Blue Ridge Club'), 'konigssee-blue-ridge-club');
-  assert.ok(slugFrom('x'.repeat(39) + ' yy').length <= 40);
-  assert.equal(slugFrom('李'), '');
+test('a search survives its address, and junk in an address is dropped', () => {
+  const w = { levels: ['1', '0'], min_m: 4820, max_m: 9648, paces: ['social' as const], avoid: ['crossings' as const] };
+  const back = wantsOf(Object.fromEntries(new URLSearchParams(address(w, 'rested', ' ridge '))));
+  assert.ok(same(w, back));
+  assert.equal(address(w, 'rested', ' ridge '), 'effort=0,1&min=4820&max=9648&pace=social&avoid=crossings&sort=rested&q=ridge');
+  assert.deepEqual(wantsOf({ effort: '9,x', min: '-4', max: 'lots', pace: 'sprint', avoid: 'bears', near: '38,-78' }), {});
+  assert.equal(modeOf({ sort: 'constructor' }), 'best');
+  assert.equal(textOf({ q: 'x'.repeat(90) }).length, 60);
 });
 
-test('tries again for a lost connection, not for a no', async () => {
-  let n = 0;
-  assert.equal(await steady(async () => { if (++n < 3) throw new Error('offline'); return 'ok'; }, now), 'ok');
-  n = 0;
-  await assert.rejects(steady(async () => { n++; throw Object.assign(new Error('no'), { code: 'P0001' }); }, now));
-  assert.equal(n, 1);
+test('effort has one set of names in the app and on the website', () => {
+  assert.deepEqual([...EFFORTS], [...EFFORT_WORDS]);
+  // 250 ft of climb over more and more miles: one from the middle of each band.
+  assert.deepEqual([...EFFORTS], [1, 15, 40, 60, 200].map((k) => difficultyRating(1.609344 * k, 76.2)?.label));
 });
 
-test('an import cut off partway reports what is in, and sends in fifties', async () => {
+test('reasons say only what is so', () => {
+  const r = { why: ['distance', 'pace', 'level', 'place', 'again', 'mine'], lovers: 0, led: 2, again: null, away_m: null, level: null, pace: 'social' } as unknown as Found;
+  assert.deepEqual(whyWords(r, { min_m: 6437, max_m: 9656 }, 'mi'), ['Matches your 4–6 mi range', 'Social pace, as you asked', 'You said you’d do it again']);
+  assert.equal(missingWords(['pace', 'climb']), 'Nobody has added the pace or the climb yet');
+  assert.equal(wantsLine({}, 'mi'), 'Every route');
+  assert.equal(factsLine({ distance_m: 7242, gain_m: null, shape: 'loop' }, 'mi'), '4.5 mi, climb not known, loop');
+});
+
+test('a told figure never says more than was published', () => {
+  assert.equal(tellAgain(null), null);
+  assert.equal(tellAgain({ n: 19, counts: { yes: 14, maybe: 5 } }), '14 of 19 would do it again, 5 said maybe');
+  assert.equal(tellAgain({ n: 9, most: 'yes' }), 'Almost everyone who answered (9) would do it again');
+  assert.equal(tellAgain({ n: 5, mixed: true }), 'Mixed answers from 5 people');
+  assert.ok(!tellFelt({ n: 8, counts: { right: 6 }, others: 2 })!.includes('harder'));
+});
+
+test('a leader is asked to look again only when half or more disagreed one way', () => {
+  for (const calm of [null, { n: 9, most: 'right' }, { n: 6, mixed: true }, { n: 9, counts: { right: 5, harder: 4 } }, { n: 8, counts: { right: 6 }, others: 2 }]) assert.equal(offDescription(calm), null);
+  assert.match(offDescription({ n: 8, counts: { harder: 4, right: 4 } })!, /harder than described.*Nothing changes unless you change it/);
+  assert.match(offDescription({ n: 7, most: 'easier' })!, /easier than described/);
+});
+
+test('a pasted summary carries the warning, the signup and a members-only link', () => {
+  const o = { title: 'Wednesday walk', hike_on: '2027-01-06', route_name: 'Short loop', area: 'Park', distance_m: 7242, gain_m: 152.4, shape: 'loop', pace: 'social', level: 1, terrain: ['rocky'], warnings: 'Icy steps', note: '', signup_url: 'https://club.example/w' } as unknown as Outing;
+  const text = outingText(o, 'mi', 'https://hikeapex.com/clubs/a/outings/b');
+  for (const has of ['Wednesday, January 6', '4.5 mi, 500 ft of climb, loop', 'Estimated effort: Moderate', 'Heads up: Icy steps', 'https://club.example/w', '(members only)']) assert.ok(text.includes(has), has);
+});
+
+test('an import cut off partway keeps what is in, and sends in fifties', async () => {
   const sizes: number[] = [];
-  const answered: string[] = [];
-  const call = async (_: string, args: Record<string, unknown>) => {
-    const part = args.p_hikes as { key: string }[];
-    if (sizes.length === 2) throw Object.assign(new Error('no'), { code: 'P0001' });
+  const answered = new Set<string>();
+  const rows = Array.from({ length: 130 }, (_, i) => ({ fingerprint: `k${i}` }) as Row);
+  const send = async (part: Row[]) => {
+    if (sizes.length === 2) return { ok: false as const, message: 'Cut off.' };
     sizes.push(part.length);
-    return part.map((h) => ({ key: h.key, status: 'added' as Saved })) as never;
+    return { ok: true as const, data: part.map((r): Saved => ({ fingerprint: r.fingerprint, status: 'added', id: r.fingerprint, like: null })) };
   };
-  const all = hikes(130).map((hike) => ({ hike, trail: null }));
-  await assert.rejects(saveAll(call, 'b', 'strava', all, (a) => answered.push(...a.map((x) => x.key)), () => false));
-  assert.deepEqual(sizes, [50, 50]);
-  assert.equal(new Set(answered).size, 100);
-});
-
-test('a batch that finds no trails does not stop the rest', async () => {
-  let n = 0;
-  const seen: number[] = [];
-  const missed = await matchAll(async () => { if (n++ === 0) throw Object.assign(new Error('x'), { code: 'P0001' }); return [] as never; }, hikes(60), (_, done) => seen.push(done), () => false);
-  assert.equal(missed, 25);
-  assert.deepEqual(seen, [25, 50, 60]);
-  assert.equal(isSure({ along: 0.8, covered: 0.4 } as Match), false);
+  assert.equal(await saveAll(send, rows, (got) => got.forEach((g) => answered.add(g.fingerprint)), () => false), 'Cut off.');
+  assert.deepEqual([sizes, answered.size], [[50, 50], 100]);
+  assert.equal(await saveAll(send, rows, () => assert.fail('stopped'), () => true), null);
 });

@@ -55,6 +55,27 @@ export function distanceValue(km: number, u: Units) {
 }
 export const distance = (km: number, u: Units) => `${distanceValue(km, u)} ${u}`;
 
+/** From metres, as routes and outings are kept. */
+export const length = (m: number, u: Units) => distance(m / 1000, u);
+/** What someone typed, in metres, or null if it isn't a number that makes sense. */
+export function typedLength(text: string, u: Units): number | null {
+  const n = Number(text.trim().replace(",", "."));
+  return text.trim() && Number.isFinite(n) && n > 0 ? Math.round(n * (u === "mi" ? 1609.344 : 1000) * 100) / 100 : null;
+}
+export function typedClimb(text: string, u: Units): number | null {
+  const n = Number(text.trim().replace(/,(?=\d{3}$)/, ""));
+  return text.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * (u === "mi" ? 0.3048 : 1) * 100) / 100 : null;
+}
+/** For a field: 7242.05 m is "4.5". */
+export const lengthText = (m: number | null | undefined, u: Units) => (m == null ? "" : String(Math.round((m / (u === "mi" ? 1609.344 : 1000)) * 100) / 100));
+export const climbText = (m: number | null | undefined, u: Units) => (m == null ? "" : String(Math.round(u === "mi" ? m / 0.3048 : m)));
+
+/** "Wed, Jan 6", with the year when it isn't this one. */
+export function dayName(day: string): string {
+  const d = new Date(`${day}T12:00:00`);
+  return d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
+}
+
 /** "Dec 19", or "Dec 19, 2024" when it wasn't this year. `day` is a date, or a moment. */
 export function shortDate(day: string): string {
   const plain = /^\d{4}-\d{2}-\d{2}$/.test(day);

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 
-import { hikesIn, LINE_POINTS, open } from '../site/lib/import/hikes.ts';
-import { ALTITUDE_BLEND, CLIMB_STEP_M, JITTER_FLOOR_M, measure, thin, type Point } from '../site/lib/import/measure.ts';
+import { dayAt, hikesIn, LINE_POINTS, open } from '../site/lib/import/hikes.ts';
+import { ALTITUDE_BLEND, CLIMB_STEP_M, JITTER_FLOOR_M, measure, shapeOf, thin, type Point } from '../site/lib/import/measure.ts';
 import { parse } from '../site/lib/import/parse.ts';
 import { gpsBlendCorrector } from './altitude.ts';
 import { applyAltitudeStep, JITTER_FLOOR_M as APP_JITTER } from './hikeStats.ts';
@@ -22,7 +22,7 @@ test('a hike comes out with its name, day, distance and climb', async () => {
   const { hikes: [h], problems } = await hikesIn('a.gpx', file(trk()));
   assert.deepEqual(problems, []);
   assert.equal(h!.name, 'Blood Mountain');
-  assert.equal(h!.startedAt, '2024-06-01T14:00:00.000Z');
+  assert.equal(h!.day, '2024-06-01');
   assert.ok(h!.km > 4.9 && h!.km < 5.6, `${h!.km}`);
   assert.ok(h!.gainM! > 220 && h!.gainM! < 240, `${h!.gainM}`);
   assert.equal(h!.doubt, null);
@@ -40,13 +40,13 @@ test('one file with many hikes gives many hikes (Gaia), and pauses do not split 
 test('nothing is made up: no heights, no times, no hike from a plan', async () => {
   const bare = (await hikesIn('b.gpx', file(trk({ ele: false, times: false })))).hikes[0]!;
   assert.equal(bare.gainM, null);
-  assert.equal(bare.startedAt, null);
+  assert.equal(bare.day, null);
   assert.equal(bare.movingS, 0);
   assert.equal(bare.doubt, 'no-date');
   const same = (await hikesIn('s.gpx', file(trk({ stepS: 0 })))).hikes[0]!;
-  assert.equal(same.startedAt, null, 'one stamp on every point is not a time');
-  const plan = await hikesIn('r.gpx', file('<rte><name>Plan</name><rtept lat="1" lon="1"/><rtept lat="2" lon="2"/></rte>'));
-  assert.deepEqual([plan.hikes.length, plan.problems[0]!.why], [0, 'route']);
+  assert.equal(same.day, null, 'one stamp on every point is not a time');
+  const plan = (await hikesIn('r.gpx', file('<rte><name>Plan</name><rtept lat="34.7" lon="-83.9"><name>Home</name></rtept><rtept lat="34.72" lon="-83.9"/></rte>'))).hikes[0]!;
+  assert.deepEqual([plan.name, plan.planned, plan.doubt, plan.day, plan.km > 2.2], ['Plan', true, 'planned', null, true]);
 });
 
 test('rides, runs and drives are set aside', async () => {
@@ -134,4 +134,60 @@ test('a ZIP that lies about its size or holds too much is refused', () => {
   assert.equal(open('bad.zip', new Uint8Array([0x50, 0x4b, 3, 4, 0, 0])).problems[0]!.why, 'broken');
   const big = gzipSync(new Uint8Array(70 * 1024 * 1024));
   assert.throws(() => open('bomb.gpx.gz', big).files[0]!.read(), /too big/);
+});
+
+test('GPX 1.0, prefixes, extensions and comments', async () => {
+  const p = (pre: string) => Array.from({ length: 60 }, (_, i) => `<${pre}trkpt lat="${34.7 + i * 0.0003}" lon="-83.9"><${pre}ele>${500 + i}</${pre}ele><${pre}time>${new Date(START + i * 3e4).toISOString()}</${pre}time><${pre}extensions><gpxtpx:TrackPointExtension><gpxtpx:hr>120</gpxtpx:hr></gpxtpx:TrackPointExtension></${pre}extensions></${pre}trkpt>`).join('');
+  for (const xml of [
+    `<gpx version="1.0" xmlns="http://www.topografix.com/GPX/1/0"><name>f</name><trk><name>A</name><trkseg>${p('')}</trkseg></trk></gpx>`,
+    `<g:gpx version="1.1" xmlns:g="http://www.topografix.com/GPX/1/1"><!-- <g:trk><g:name>no</g:name></g:trk> --><g:trk><g:name>A</g:name><g:link href="https://x.test/y"><g:text>z</g:text></g:link><g:trkseg>${p('g:')}</g:trkseg></g:trk></g:gpx>`,
+  ]) {
+    const { hikes, problems } = await hikesIn('a.gpx', xml);
+    assert.deepEqual([hikes.length, problems.length, hikes[0]!.name, hikes[0]!.doubt], [1, 0, 'A', null]);
+    assert.ok(hikes[0]!.km > 1.9 && hikes[0]!.km < 2.1);
+  }
+});
+
+test('a track and a plan in one file are two choices', async () => {
+  const both = await hikesIn('b.gpx', file(trk({ name: 'Walked' }), '<rte><name>Drawn</name><rtept lat="34.7" lon="-83.9"/><rtept lat="34.75" lon="-83.9"/></rte>'));
+  assert.deepEqual(both.hikes.map((h) => [h.name, h.planned]), [['Walked', false], ['Drawn', true]]);
+});
+
+test('the ground and the climb between two stretches are not counted', () => {
+  const at = (i: number, ele: number, lat = 34.7): Point => ({ lon: -83.9, lat: lat + i * 1e-4, ele, time: START + i * 1e4 });
+  const one = Array.from({ length: 50 }, (_, i) => at(i, 500));
+  const two = Array.from({ length: 50 }, (_, i) => at(i + 100, 900, 34.75));
+  const m = measure([one, two]);
+  assert.equal(m.gainM, 0);
+  assert.ok(m.km > 1 && m.km < 1.15, `${m.km}`);
+});
+
+test('a watch that loses itself does not add miles, and repeated points add nothing', () => {
+  const line = Array.from({ length: 200 }, (_, i): Point => ({ lon: -83.9, lat: 34.7 + i * 1e-4, ele: 500, time: START + i * 1e4 }));
+  const clean = measure([line]);
+  const odd = measure([line.toSpliced(100, 0, { lon: -80, lat: 30, ele: 500, time: START + 100 * 1e4 })]);
+  assert.deepEqual([odd.km, odd.jumps], [clean.km, 1]);
+  assert.equal(measure([line.flatMap((p) => [p, p, p])]).km, clean.km);
+  const moved = line.map((p, i) => (i < 100 ? p : { ...p, lat: p.lat + 1, time: null }));
+  assert.ok(measure([moved]).km < clean.km + 0.1, 'a jump that lasts is a gap, not a hike');
+});
+
+test('the day is the one at the trail, either side of midnight UTC', () => {
+  assert.equal(dayAt(Date.UTC(2026, 6, 5, 1, 30), -83.9), '2026-07-04');
+  assert.equal(dayAt(Date.UTC(2026, 6, 4, 22), 151), '2026-07-05');
+  assert.equal(dayAt(Date.UTC(2026, 2, 8, 12), -83.9), '2026-03-08', 'the day the clocks change');
+});
+
+test('loops, there-and-back and one way', () => {
+  const go = (f: (i: number) => [number, number]) => Array.from({ length: 400 }, (_, i): Point => { const [x, y] = f(i); return { lon: -83.9 + x, lat: 34.7 + y, ele: null, time: null }; });
+  assert.equal(shapeOf(go((i) => [0.01 * Math.sin((i / 399) * 2 * Math.PI), 0.01 * Math.cos((i / 399) * 2 * Math.PI)])), 'loop');
+  assert.equal(shapeOf(go((i) => [0, 0.02 * (i < 200 ? i : 399 - i) / 200])), 'out-and-back');
+  assert.equal(shapeOf(go((i) => [0, 0.0001 * i])), 'point-to-point');
+});
+
+test('too many points or tracks stop before they are measured', () => {
+  const r = parse(`<gpx>${'<trk><trkseg><trkpt lat="1" lon="1"/><trkpt lat="1.1" lon="1"/></trkseg></trk>'.repeat(5_001)}</gpx>`);
+  assert.deepEqual(r, { ok: false, why: 'too-many-tracks' });
+  const p = parse(`<gpx><trk><trkseg>${'<trkpt lat="1" lon="1"/>'.repeat(400_001)}</trkseg></trk></gpx>`);
+  assert.deepEqual(p, { ok: false, why: 'too-many-points' });
 });

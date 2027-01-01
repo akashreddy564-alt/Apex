@@ -1,4 +1,5 @@
 import { apiError } from '@/lib/apiError';
+import { boardArgs, isFiltered, NO_WANTS, type BoardWants } from '@/lib/boardFilter';
 import {
   mapBoardTrail,
   mapRankedRow,
@@ -31,8 +32,14 @@ export async function fetchPersonRankings(person: string): Promise<RankedRow[]> 
   return rows(data, mapRankedRow);
 }
 
-/** Top trails for your friends, a group, or a school or company. */
-export async function fetchTrailBoard(kind: TrailBoardKind, id?: string): Promise<BoardTrail[]> {
+/** Top trails for your friends, a group, or a school or company. Filtered lists are placed again by the server. */
+export async function fetchTrailBoard(kind: TrailBoardKind, id?: string, wants: BoardWants = NO_WANTS): Promise<BoardTrail[]> {
+  if (isFiltered(wants) && kind !== 'org') {
+    const p = { ...boardArgs(wants), limit: 50 };
+    const { data, error } = await (kind === 'friends' ? client().rpc('friends_trail_board_by', { p }) : client().rpc('group_trail_board_by', { g: id, p }));
+    if (error) throw apiError(error);
+    return rows(data, mapBoardTrail);
+  }
   const call =
     kind === 'friends'
       ? client().rpc('friends_trail_board')

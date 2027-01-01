@@ -1,0 +1,20 @@
+{
+  "about": "Run through planTrail (lib/wholeHikes.test.ts) and apex_private.whole_hike (supabase/tests/boards_test.sql). Change both together. gap is how far the line's end is north of its start, in degrees. want is [km, metres, level, shape], or null when the numbers can't be trusted.",
+  "trails": [
+    { "case": "a curated loop is whole", "name": "Lower Loop", "source": "catalog", "osm_ref": null, "shape": "loop", "km": 7.242048, "gain": 152.4, "ends": [300, 300], "gap": 0, "want": [7.242048, 152.4, 1, "loop"] },
+    { "case": "2.5 miles and 500 feet sits on the line and is Moderate", "name": "On the line", "source": "catalog", "osm_ref": null, "shape": "out-and-back", "km": 4.02336, "gain": 152.4, "ends": [300, 300], "gap": 0, "want": [4.02336, 152.4, 1, "out-and-back"] },
+    { "case": "a mapped line is doubled", "name": "Ridge Trail", "source": "catalog", "osm_ref": "way/1", "shape": null, "km": 5, "gain": 300, "ends": [200, 450], "gap": 0.04, "want": [10, 350, 2, "out-and-back"] },
+    { "case": "a climb smaller than the rise is raised to it", "name": "Steady Climb", "source": "catalog", "osm_ref": "way/2", "shape": null, "km": 3, "gain": 180, "ends": [100, 300], "gap": 0.02, "want": [6, 200, 1, "out-and-back"] },
+    { "case": "a line that ends where it began is a loop", "name": "Lake Path", "source": "catalog", "osm_ref": "way/3", "shape": null, "km": 4, "gain": 20, "ends": [100, 103], "gap": 0.001, "want": [4, 20, 0, "loop"] },
+    { "case": "switchbacks end close by but far up", "name": "Staircase", "source": "catalog", "osm_ref": "way/4", "shape": null, "km": 4, "gain": 400, "ends": [100, 490], "gap": 0.001, "want": [8, 410, 2, "out-and-back"] },
+    { "case": "called a loop, and nearly closes", "name": "Mill Loop Trail", "source": "catalog", "osm_ref": "way/5", "shape": null, "km": 5, "gain": 60, "ends": [100, 105], "gap": 0.008, "want": [5, 60, 0, "loop"] },
+    { "case": "called a loop, with part missing", "name": "Big Loop", "source": "catalog", "osm_ref": "way/6", "shape": null, "km": 5, "gain": 60, "ends": [100, 105], "gap": 0.03, "want": null },
+    { "case": "looped isn't loop", "name": "Looped Ridge", "source": "catalog", "osm_ref": "way/7", "shape": null, "km": 5, "gain": 100, "ends": [100, 200], "gap": 0.03, "want": [10, 100, 1, "out-and-back"] },
+    { "case": "a park isn't a hike", "name": "Kettle State Park", "source": "catalog", "osm_ref": "park/9", "shape": "loop", "km": 5, "gain": 100, "ends": [100, 100], "gap": 0, "want": null },
+    { "case": "not known to be a whole line", "name": "Old Trail", "source": "catalog", "osm_ref": null, "shape": null, "km": 5, "gain": 100, "ends": [100, 200], "gap": 0.03, "want": null },
+    { "case": "past 15 miles stays one way", "name": "Long Trail", "source": "catalog", "osm_ref": "way/8", "shape": null, "km": 30, "gain": 900, "ends": [100, 400], "gap": 0.2, "want": [30, 900, 4, "point-to-point"] },
+    { "case": "no climb measured: no difficulty", "name": "Unknown Climb", "source": "catalog", "osm_ref": "way/10", "shape": null, "km": 5, "gain": null, "ends": null, "gap": 0.03, "want": [10, null, null, "out-and-back"] },
+    { "case": "someone's own trail is as they walked it", "name": "My Walk", "source": "user", "osm_ref": null, "shape": null, "km": 3, "gain": 0, "ends": [100, 100], "gap": 0.01, "want": [3, 0, 0, null] },
+    { "case": "no length", "name": "Blank", "source": "catalog", "osm_ref": "way/11", "shape": "loop", "km": null, "gain": 100, "ends": [100, 100], "gap": 0, "want": null }
+  ]
+}

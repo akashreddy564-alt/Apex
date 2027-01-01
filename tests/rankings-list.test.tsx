@@ -12,7 +12,7 @@ import { unrankedHikes } from '@/lib/unrankedHikes';
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('lucide-react-native', () => ({ ChevronRight: () => null, MapPin: () => null, Mountain: () => null, Trophy: () => null }));
+jest.mock('lucide-react-native', () => ({ ChevronRight: () => null, MapPin: () => null, Mountain: () => null, SlidersHorizontal: () => null, Trophy: () => null }));
 jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
 
 function ranking(trailId: string, bucket: Bucket, position: string) {
@@ -252,4 +252,37 @@ it('lists every logged trail: ranked ones in order, the rest under Not ranked ye
   const rank = tree.root.findAll((n) => n.props.accessibilityLabel === `Rank ${trails[2]!.name}` && typeof n.props.onPress === 'function')[0]!;
   act(() => rank.props.onPress());
   expect(onRank).toHaveBeenCalledWith(expect.objectContaining({ trailId: trails[2]!.id, logId: 'log-2' }));
+});
+
+it('places hikes again under a filter without moving a score, and says the overall place', () => {
+  const some = useTrailCache.getState().trails.slice(0, 5);
+  const before = useTrailCache.getState().trails;
+  // Two easy ones first, then three moderate.
+  const sized = before.map((t) => {
+    const i = some.findIndex((s) => s.id === t.id);
+    return i < 0 ? t : { ...t, route_type: 'loop' as const, distance_km: i < 2 ? 2 : 7.242, elevation_gain_m: i < 2 ? 10 : 152.4 };
+  });
+  act(() => {
+    useTrailCache.setState({ trails: sized });
+    useRankingStore.getState().setRankings(some.map((t, i) => ranking(t.id, 'loved', `a${i}`)));
+  });
+  let tree!: ReactTestRenderer;
+  act(() => {
+    tree = create(
+      <QueryClientProvider client={new QueryClient()}>
+        <RankingsList onOpenTrail={() => {}} startLevel="1" startKey="1" />
+      </QueryClientProvider>,
+    );
+  });
+  const shown = () => tree.root.findAllByType(Text).map((n) => String([n.props.children].flat().join('')));
+  const scores = () => shown().filter((t) => /^\d+\.\d\d$/.test(t));
+  expect(shown()).toContain('#1 of 3 moderate hikes, #3 overall');
+  // The cards at the top never change; the easy ones have no row below.
+  expect(tree.root.findAll((n) => String(n.props.accessibilityLabel).includes('easiest')).length).toBe(0);
+  const filtered = scores().slice(3);
+  act(() => tree.root.findAll((n) => n.props.accessibilityLabel === 'Clear the filter' && n.props.onPress)[0]!.props.onPress());
+  expect(shown().some((t) => / overall$/.test(t))).toBe(false);
+  expect(scores()).toHaveLength(5);
+  expect(scores().slice(2)).toEqual(filtered);
+  act(() => useTrailCache.setState({ trails: before }));
 });

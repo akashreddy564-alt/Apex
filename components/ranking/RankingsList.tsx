@@ -1,20 +1,23 @@
 import { useRouter } from 'expo-router';
 import { MapPin } from 'lucide-react-native';
 import { GoatSays } from '@/components/brand/GoatSays';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import Animated, { FadeIn, LinearTransition, useReducedMotion } from 'react-native-reanimated';
 
 import { haptics, PressScale, riseIn } from '@/components/motion';
+import { BoardFilters } from '@/components/ranking/BoardFilters';
 import { PeakMark } from '@/components/ranking/PeakMark';
 import { clearRankArrival, useRankArrival } from '@/components/ranking/rankArrival';
 import { TopThree } from '@/components/ranking/TopThree';
 import { useRankReveal } from '@/components/ranking/useRankReveal';
 import { ScoreBadge } from '@/components/score/ScoreBadge';
 import { useColors } from '@/hooks/useColors';
+import { useSizeOf } from '@/hooks/useAlike';
 import { useRankings, type BucketSection } from '@/hooks/useRankings';
 import { useYourTrailStats } from '@/hooks/useYourTrailStats';
 import { RatingTag } from '@/components/trail/RatingTag';
+import { isFiltered, narrow, NO_WANTS, placeLine, type BoardWants } from '@/lib/boardFilter';
 import { trailNumbers } from '@/lib/trailPlan';
 import { formatOptionalDistance, formatOptionalElevation } from '@/lib/format';
 import type { Bucket } from '@/lib/ranking';
@@ -35,6 +38,12 @@ interface RankingsListProps {
   room?: number;
   /** Shown right under the top three (the journal preview). */
   underTop?: ReactNode;
+  /** Opens already filtered to one effort, from a "#2 of 14 moderate hikes" link. */
+  startLevel?: string | null;
+  /** New for each such link, so a second tap works after the filter was cleared. */
+  startKey?: string;
+  /** Where the filters sit inside this list, when a link opened it filtered: scroll there. */
+  onStart?: (y: number) => void;
 }
 
 /** Logged, not ranked: the trail, where it is, and one tap to rank it. */
@@ -130,6 +139,7 @@ function RankRow({
   divider,
   arriving,
   onPress,
+  among,
 }: {
   placed: Placed;
   reason: string | null;
@@ -138,6 +148,8 @@ function RankRow({
   divider: boolean;
   arriving: boolean;
   onPress: () => void;
+  /** Its place in a filtered list, and the line that says so. */
+  among?: { place: number; line: string };
 }) {
   const c = useColors();
   const { entry, section, rank } = placed;
@@ -152,7 +164,7 @@ function RankRow({
       <PressScale
         to={0.985}
         accessibilityRole="button"
-        accessibilityLabel={`Number ${rank}, ${entry.trail.name}`}
+        accessibilityLabel={among ? `${entry.trail.name}, ${among.line}` : `Number ${rank}, ${entry.trail.name}`}
         onPress={onPress}
         style={{
           flexDirection: 'row',
@@ -178,14 +190,15 @@ function RankRow({
             fontVariant: ['tabular-nums'],
           }}
         >
-          {rank}
+          {among?.place ?? rank}
         </Text>
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ color: c.fg, fontFamily: fonts.uiSemibold, fontSize: 16 }}>
             {entry.trail.name}
           </Text>
           <Meta trail={entry.trail} />
-          {reason ? (
+          {among ? <Text style={{ marginTop: 4, fontFamily: fonts.ui, fontSize: 13, color: c.fgMuted }}>{among.line}</Text> : null}
+          {reason && !among ? (
             <Text numberOfLines={1} style={{ marginTop: 4, fontFamily: fonts.ui, fontSize: 13, color: c.fgMuted }}>
               {reason}
             </Text>
@@ -235,13 +248,35 @@ function FilterChip({ label, count, tone, on, onPress }: { label: string; count?
  * trail with its place, route and score. Loved, Fine and Didn't like each keep
  * their color all the way down.
  */
-export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, underTop }: RankingsListProps) {
+export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, underTop, startLevel = null, startKey, onStart }: RankingsListProps) {
   const c = useColors();
   const router = useRouter();
   const reduceMotion = useReducedMotion();
   const arrivedId = useRankArrival();
   const { sections } = useRankings();
   const [filter, setFilter] = useState<Filter>('all');
+  const [wants, setWants] = useState<BoardWants>({ ...NO_WANTS, level: startLevel });
+  const link = `${startLevel ?? ''}:${startKey ?? ''}`;
+  const [started, setStarted] = useState(link);
+  if (started !== link) {
+    setStarted(link);
+    if (startLevel !== null) {
+      setWants({ ...NO_WANTS, level: startLevel });
+      setFilter('all');
+    }
+  }
+  const sizeOf = useSizeOf();
+  const filterY = useRef(0);
+  const start = useRef(onStart);
+  useEffect(() => {
+    start.current = onStart;
+  }, [onStart]);
+  useEffect(() => {
+    if (startLevel === null) return;
+    // Once the filtered rows are laid out.
+    const wait = setTimeout(() => start.current?.(filterY.current), 120);
+    return () => clearTimeout(wait);
+  }, [startLevel, startKey]);
 
   const placed: Placed[] = useMemo(() => {
     let rank = 0;
@@ -268,7 +303,7 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, u
   useEffect(() => {
     if (!arrivedId) return;
     const row = placed.find((p) => p.entry.trail.id === arrivedId);
-    const shown = row != null && (row.rank <= 3 || filter === 'all' || row.section.bucket === filter);
+    const shown = row != null && !isFiltered(wants) && (row.rank <= 3 || filter === 'all' || row.section.bucket === filter);
     // A filter (or a missing row) must not leave the flag stuck for the next rank.
     if (!shown) {
       clearRankArrival(arrivedId);
@@ -280,7 +315,7 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, u
       clearRankArrival(arrivedId);
     }, delay);
     return () => clearTimeout(timer);
-  }, [arrivedId, filter, placed, reduceMotion]);
+  }, [arrivedId, filter, placed, reduceMotion, wants]);
 
   if (placed.length === 0 && unranked.length > 0) {
     return (
@@ -315,7 +350,11 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, u
 
   // The top three stay up whichever bucket is picked, so the chips never jump.
   const top = placed.slice(0, 3).map((p) => ({ trail: p.entry.trail, bucket: p.section.bucket, score: p.entry.score }));
-  const rows = placed.filter((p) => (filter === 'all' ? p.rank > 3 : p.section.bucket === filter));
+  const some = isFiltered(wants);
+  // Effort and distance place the hikes again among themselves, top three included. Scores never move.
+  const alike = some ? narrow(placed.filter((p) => filter === 'all' || p.section.bucket === filter), (p) => sizeOf(p.entry.trail), wants) : [];
+  const among = new Map(alike.map((a) => [a.row.entry.trail.id, { place: a.place, line: `${placeLine(a.place, a.total, wants)}, #${a.row.rank} overall` }]));
+  const rows = some ? alike.map((a) => a.row) : placed.filter((p) => (filter === 'all' ? p.rank > 3 : p.section.bucket === filter));
 
   return (
     <View>
@@ -336,7 +375,14 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, u
         ))}
       </View>
 
-      <View style={{ marginTop: 14 }}>
+      <View onLayout={(e) => (filterY.current = e.nativeEvent.layout.y)} style={{ paddingHorizontal: 16, marginTop: 6 }}>
+        <BoardFilters key={started} wants={wants} onChange={setWants} />
+        {some && rows.length === 0 ? (
+          <Text accessibilityRole="alert" style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 14, paddingVertical: 12 }}>No hike you’ve ranked fits that.</Text>
+        ) : null}
+      </View>
+
+      <View style={{ marginTop: 6 }}>
         {rows.map((p, index) => {
           const firstOfBucket = index === 0 || rows[index - 1]!.section.bucket !== p.section.bucket;
           return (
@@ -357,15 +403,16 @@ export function RankingsList({ onOpenTrail, unranked = [], onRank, room = 360, u
                 divider={!firstOfBucket}
                 arriving={p.entry.trail.id === arrivedId}
                 onPress={() => onOpenTrail(p.entry.trail.id)}
+                among={among.get(p.entry.trail.id)}
               />
             </View>
           );
         })}
       </View>
-      {placed.length === 3 && filter === 'all' && unranked.length === 0 ? (
+      {placed.length === 3 && !some && filter === 'all' && unranked.length === 0 ? (
         <Text style={{ color: c.fgMuted, fontFamily: fonts.ui, fontSize: 13, paddingHorizontal: 16 }}>Hike number four starts your list here.</Text>
       ) : null}
-      {filter === 'all' ? <NotRankedYet hikes={unranked} onRank={onRank} onOpen={onOpenTrail} /> : null}
+      {filter === 'all' && !some ? <NotRankedYet hikes={unranked} onRank={onRank} onOpen={onOpenTrail} /> : null}
     </View>
   );
 }

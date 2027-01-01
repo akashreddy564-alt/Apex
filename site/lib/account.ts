@@ -1,6 +1,6 @@
 /** The app's own account rules (lib/age.ts, lib/username.ts, lib/legal.ts), so a web account is the same account. */
 export const MIN_AGE = 13;
-export const TERMS_VERSION = "2026-12-26";
+export const TERMS_VERSION = "2026-12-31";
 
 /** Whether someone has agreed to these terms or newer ones. The app can be ahead of the site. */
 export function termsCurrent(p: { terms_accepted_at: string | null; terms_version: string | null } | null | undefined): boolean {

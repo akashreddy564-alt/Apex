@@ -8,9 +8,6 @@ import { Face } from "@/components/account/ui";
 import { count } from "@/lib/units";
 import { cn } from "@/lib/utils";
 
-export const HEAD = "font-display font-extrabold text-[clamp(1.8rem,3.4vw,2.5rem)] leading-[1.02] tracking-[-0.035em]";
-export const CARD = "rounded-2xl bg-white ring-1 ring-line";
-
 /** Overlapping faces, and how many more there are. */
 export function Faces({ people, more = 0, ring = "ring-white", className }: { people: { name: string; path: string | null }[]; more?: number; ring?: string; className?: string }) {
   if (!people.length && !more) return null;

@@ -13,7 +13,7 @@ export default function TermsPage() {
     <LegalPage
       intro="By creating an account in Apex you agree to these terms. They’re short: share your hikes, be decent to other hikers, and stay safe outside."
       title="Terms of Use"
-      updated="December 26, 2026"
+      updated="December 31, 2026"
     >
       <Section title="What you can’t post">
         <p>Apex has zero tolerance for objectionable content or abusive users. Don’t post or send:</p>
@@ -65,8 +65,12 @@ export default function TermsPage() {
             Make a club for a real organization, or use its name or logo, only if you have its permission.
           </li>
           <li>
-            If you lead a club, add only hikes the club really did, invite only people who’d expect it, and use
-            what you see about members only to run the club.
+            If you help run a club, say only what you know about a route or outing, invite only people who&rsquo;d
+            expect it, and use what you see about members only to run the club.
+          </li>
+          <li>
+            The club&rsquo;s own sign-up, waiver, calendar and safety rules still apply. Apex doesn&rsquo;t sign
+            you up for an outing, and an answer here isn&rsquo;t an attendance record.
           </li>
           <li>
             Leaders can turn down or remove members. We can remove a club, or anything in it, that breaks these
@@ -78,8 +82,7 @@ export default function TermsPage() {
       <Section title="Leaderboards and verification">
         <p>
           Weekly, group, school and company boards count recorded hikes only, with limits on what one hike can
-          add. Club boards also count hikes imported with times. A club hike you say you were on counts as a
-          hike and a trail, never as distance or climb. Don’t fake recordings or files, say you were on a hike
+          add. Hikes you import or say you did with a club never count on them. Don’t fake recordings or files, say you were on a hike
           you weren’t, or use someone else’s school or work email. We may remove anyone who does.
         </p>
       </Section>

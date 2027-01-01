@@ -20,6 +20,9 @@ export const ALTITUDE_BLEND = 0.3;
 const MOVING_MPS = 0.2;
 /** A longer silence than this is a pause, whatever the distance. */
 const PAUSE_S = 300;
+/** A point this far off can't have been walked to: the watch lost itself. */
+const JUMP_M = 1000;
+const JUMP_MPS = 40;
 
 export function metersBetween(a: { lon: number; lat: number }, b: { lon: number; lat: number }): number {
   const rad = Math.PI / 180;
@@ -37,22 +40,36 @@ export interface Measured {
   movingS: number;
   startedAt: number | null;
   endedAt: number | null;
+  /** Points left out because nobody could have got there. */
+  jumps: number;
 }
 
 /** Segments are the stretches between pauses; the ground between two of them isn't counted. */
-export function measure(segments: Point[][]): Measured {
+export function measure(segments: Point[][], planned = false): Measured {
   let meters = 0;
   let moving = 0;
   let gain = 0;
   let heights = 0;
-  let smooth: number | null = null;
-  let base: number | null = null;
+  let jumps = 0;
   let first: number | null = null;
   let last: number | null = null;
   for (const segment of segments) {
     let kept: Point | null = null;
     let prev: Point | null = null;
+    let lost = 0;
+    // A new stretch starts at its own height: the climb during the pause wasn't measured.
+    let smooth: number | null = null;
+    let base: number | null = null;
     for (const p of segment) {
+      // A plan has far-apart points on purpose. Three in a row over there means that's where they went.
+      if (!planned && prev !== null && lost < 3 && jumped(prev, p)) {
+        lost++;
+        jumps++;
+        continue;
+      }
+      // The ground between the last good point and a new place isn't counted.
+      if (lost === 3) kept = null;
+      lost = 0;
       if (kept === null) kept = p;
       else {
         const d = metersBetween(kept, p);
@@ -90,7 +107,26 @@ export function measure(segments: Point[][]): Measured {
     movingS: timed ? Math.round(moving) : 0,
     startedAt: timed ? first : null,
     endedAt: timed ? last : null,
+    jumps,
   };
+}
+
+function jumped(a: Point, b: Point): boolean {
+  const m = metersBetween(a, b);
+  const s = a.time !== null && b.time !== null ? (b.time - a.time) / 1000 : null;
+  return m > JUMP_M && (s === null || s <= 0 || m / s > JUMP_MPS);
+}
+
+/** Where it starts and ends, as a first guess for whoever is filling in a route. */
+export function shapeOf(points: readonly Point[]): "loop" | "out-and-back" | "point-to-point" {
+  const n = points.length;
+  if (metersBetween(points[0]!, points[n - 1]!) > 300) return "point-to-point";
+  const few = (from: number, to: number, count: number) => Array.from({ length: count }, (_, i) => points[from + Math.floor((i * (to - from - 1)) / (count - 1))]!);
+  const half = Math.floor(n / 2);
+  const out = few(0, half, Math.min(half, 200));
+  const back = few(half, n, Math.min(n - half, 60));
+  const near = back.filter((p) => out.some((q) => metersBetween(p, q) < 60)).length;
+  return near / back.length > 0.8 ? "out-and-back" : "loop";
 }
 
 /**

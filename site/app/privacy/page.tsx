@@ -13,7 +13,7 @@ export default function PrivacyPage() {
     <LegalPage
       intro="Apex records your hikes so you can rank them and share them with friends and clubs. This page says what we keep, who can see it, and how to take it back."
       title="Privacy Policy"
-      updated="December 26, 2026"
+      updated="December 31, 2026"
     >
       <Section title="What Apex keeps">
         <ul>
@@ -32,17 +32,16 @@ export default function PrivacyPage() {
             saved without the location hidden inside the file.
           </li>
           <li>
-            <b>Hikes you import on the website:</b> your files are read on your own device and are never
-            uploaded. To find the trails, the website sends our server a simplified line of every hike in
-            them, including ones you then leave out. We don’t save those lines. For each hike you do import,
-            we keep its name, distance, climb and moving time, when it started and ended if the file says,
-            which app you told us it came from, a simplified line of the route (160 points at most), and a
-            code that stops the same hike being added twice.
+            <b>Hikes you import on the website:</b> your files are read in your browser and are never
+            uploaded. For each hike you choose, we keep its name, day, distance and climb, which app you told
+            us it came from, the trail if you picked one, and a code that stops the same hike being added
+            twice. We don&rsquo;t get the route, the times of day, or any hike you left out.
           </li>
           <li>
-            <b>Clubs:</b> the clubs you’re in or asked to join, when you joined and by which invite link, any
-            note you wrote to the leaders, what you chose to share, and the club hikes you said you were on.
-            If you run a club: its name, description, area, website and pictures, and the club hikes you add.
+            <b>Clubs:</b> the clubs you&rsquo;re in or asked to join, your role and the dates, the outings you
+            answered about and what you said, notes to leaders, and the routes and searches you saved. If you
+            help run a club: its routes, outings, notes and shortlists, the invites you made, and a short
+            record of who changed what.
           </li>
           <li>
             <b>Social activity:</b> who you follow, friends, invites, groups and challenges you join, likes,
@@ -130,71 +129,56 @@ export default function PrivacyPage() {
             follow and who follows you. Profile photos can be opened by anyone who has the link.
           </li>
           <li>
-            <b>Hikes you import</b> are private. They don’t post to anyone’s feed or count on weekly, group,
-            school or company boards. A club counts them only if you say so.
+            <b>Hikes you import</b> are private to you. They don&rsquo;t post to anyone&rsquo;s feed, and never
+            count on any board or in any club&rsquo;s totals. If you choose to rank one in the app, it becomes
+            one of your logged hikes, and your followers can see it in your rankings.
           </li>
           <li>
-            <b>Combined numbers:</b> your hikes, imported ones too, and your rankings count toward totals and averages, such as how
-            many hikers have done a trail. These don’t show names.
+            <b>Combined numbers:</b> your hikes and your rankings count toward totals and averages, such as how
+            many hikers have done a trail. These don&rsquo;t show names. Hikes you import aren&rsquo;t in them unless you rank them.
           </li>
           <li>Blocking someone hides your hikes and rankings from each other.</li>
         </ul>
       </Section>
 
       <Section title="Clubs">
-        <p>
-          When you join a club, you choose what it gets: your hikes with your name, your hikes without it, or
-          nothing. You choose for each club, and can change it any time in Settings on the website.
-        </p>
+        <p>Clubs are private. There&rsquo;s no public page for one and no list of them.</p>
         <ul>
           <li>
-            <b>A club never gets</b> your routes, where you started, the time of day you were out, your photos
-            or notes, or the name of a trail only you have. Hikes from before you joined, and imported ones,
-            count only if you say so.
+            <b>Invite links</b> only let you ask. Before someone in the club says yes, the link doesn&rsquo;t
+            show you which club it is, and you can take the request back.
           </li>
           <li>
-            <b>Whatever you choose,</b> other members can see you’re in the club: your name, username, photo
-            and when you joined.
+            <b>The owner and admins</b> see who is in the club or asked to join: name, username, role and
+            dates. Other members don&rsquo;t see a list of members.
           </li>
           <li>
-            <b>With your name:</b> members see your totals and place on the club’s board, and for each recent
-            hike on a trail Apex lists, the trail, day, distance and climb. Your rankings count toward the
-            club’s favorite trails, which never show names.
+            <b>Your answers about an outing</b> never show with your name. Members see totals, added up once a
+            week, and only when at least five people answered. Small numbers can still let someone who knows
+            the group guess. If you change your mind or leave, the totals you were part of are hidden until
+            they&rsquo;re next added up.
           </li>
           <li>
-            <b>Without your name:</b> your distance and climb join the club’s totals, only in months when at
-            least three people sharing this way recorded or imported a hike. Your trails aren’t shown. People
-            who know you may still guess.
+            <b>A note to the leader</b> goes, with your name, to the person who led that outing and nobody else
+            in the club. If they report it to us, we read it.
           </li>
           <li>
-            <b>Never live:</b> a hike shows up in a club the next day at the earliest. You can make that 3 or
-            7 days.
+            <b>Your own hikes, rankings and imports</b> aren&rsquo;t shown to a club. When you look for a
+            route, Apex can tell you that it&rsquo;s already in your log, or how many people you follow rank it
+            high. Only you see that.
           </li>
           <li>
-            <b>Club hikes:</b> a leader can add a hike the club did. When you say you were there, members see
-            your name on it right away if you share your name. Otherwise you’re only part of how many came.
-            Anyone with the hike’s link sees the club’s name and the hike’s name, day, trail, distance and
-            climb, but not who came.
+            <b>Searching near a place:</b> the town or ZIP you type is used for that search and isn&rsquo;t
+            saved. The website never asks for your location.
           </li>
           <li>
-            <b>Visitors to a public club</b>, with or without an account, see its name, description, area,
-            website, pictures and number of members. They also see rounded totals once at least five people who
-            share their name make them up, and trails that at least three people hiked. They never see
-            members’ names or single hikes. A private club’s page shows visitors only its name and area.
+            <b>Official signup</b> opens the club&rsquo;s own website. What you enter there is between you and
+            the club.
           </li>
           <li>
-            <b>Invite links:</b> anyone with a club’s invite link sees its name, description, area, pictures
-            and number of members, even if the club is private. Club pictures can be opened by anyone who has
-            the picture’s own link.
-          </li>
-          <li>
-            <b>Leaders</b> also see who asked to join, with their name and note, and how many people each
-            invite link brought. They see every member, including someone who blocked them.
-          </li>
-          <li>
-            <b>If you leave,</b> your hikes leave the club’s totals at once. Club hikes you said you were on
-            stay in your own list until you take them back in My hikes. If a leader removes you, we keep a note of that so
-            you can’t rejoin that club.
+            <b>If you leave or are removed,</b> you lose sight of the club at once. Your answers stop counting
+            but stay yours to see, download or take back on the website. If you were removed, we keep a note of that, so asking again needs an admin to allow
+            it.
           </li>
         </ul>
       </Section>
@@ -248,15 +232,16 @@ export default function PrivacyPage() {
 
       <Section title="Your choices">
         <ul>
-          <li>Download your hikes as GPX and CSV from Settings → Delete account, before or without deleting. Hikes you imported on the website aren’t in it yet, so keep your original files.</li>
-          <li>Take back an import on the website’s Import page. Its hikes are deleted.</li>
-          <li>Keep any single hike out of every club from My hikes on the website, or leave a club in Settings.</li>
+          <li>Download your hikes as GPX and CSV from Settings &rarr; Delete account in the app, before or without deleting. Download your clubs, answers and imports from Settings on the website.</li>
+          <li>Delete one imported hike, or all of them, from My hikes on the website.</li>
+          <li>Take back an answer about a club outing, or leave a club, whenever you like.</li>
           <li>
-            Delete your account from Settings → Delete account in the app, or from Settings on the website. If
-            you signed up with Apple, use the app. Your profile, hikes, imports, photos, rankings, posts,
-            comments and memberships are removed from our servers. A trail you added stays if someone else has
-            hiked or ranked it, and passes to them. A club you own passes to another member, or is deleted if
-            you’re the only one. Club hikes you added stay with the club, without your name.
+            Delete your account from Settings &rarr; Delete account in the app, or from Settings on the
+            website. If you signed up with Apple, use the app. Your profile, hikes, imports, photos, rankings,
+            posts, comments, club answers and memberships are removed from our servers. A trail you added
+            stays if someone else has hiked or ranked it, and passes to them. A club you own closes for
+            everyone, so hand it over first if it should go on. Routes and outings you added to a club stay
+            with it, without your name.
           </li>
           <li>Leave a group or a school or company board whenever you like.</li>
         </ul>

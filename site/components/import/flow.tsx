@@ -1,409 +1,146 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 
-import { History, type Summary } from "@/components/account/history";
-import { Button, buttonClass, Check, Notice, Tabs } from "@/components/account/ui";
-import { Confirm } from "@/components/club/invite";
-import { myClubs, type MyClub, type Share } from "@/lib/clubs";
+import { Button, Choice, Field, Notice, Tabs } from "@/components/account/ui";
+import { CatalogSearch } from "@/components/club/catalog-search";
+import { celebrate } from "@/components/club/parts/bits";
+import { Pines } from "@/components/club/parts/poster";
+import { carry } from "@/lib/carry";
+import type { ClubRef } from "@/lib/club";
 import { countStep } from "@/lib/count";
-import type { Doubt, FileProblem, FoundHike, Problem } from "@/lib/import/hikes";
+import type { Doubt, FileProblem, FoundHike } from "@/lib/import/hikes";
 import { PLATFORMS, type PlatformId } from "@/lib/import/platforms";
-import { isSure, matchAll, saveAll, type Match, type Saved } from "@/lib/import/send";
-import type { ReadNews } from "@/lib/import/worker";
-import { useAccount } from "@/lib/session";
-import { plain, rpc, supabase } from "@/lib/supabase";
-import { climb, count, distance, plural, shortDate, useUnits } from "@/lib/units";
-import { useLoad } from "@/lib/useLoad";
+import { readFiles, WHY } from "@/lib/import/reader";
+import { saveAll, type Row, type Saved } from "@/lib/import/send";
+import { buttonClass, HEAD } from "@/lib/look";
+import { climb, count, length, plural, shortDate, useUnits } from "@/lib/units";
+import { askFor } from "@/lib/useDo";
 import { cn } from "@/lib/utils";
 
-import { celebrate, HEAD } from "@/components/club/parts/bits";
-import { Pines } from "@/components/club/parts/poster";
 import { Climbing } from "./climbing";
+import { FileInput } from "./file-input";
+import { Outline } from "./outline";
 
-type Step = "choose" | "reading" | "matching" | "review" | "saving" | "stopped" | "done";
-type Edit = { on: boolean; trail: string | null };
-const PAGE = 60;
+interface Edit {
+  on: boolean;
+  kind: "hike" | "plan";
+  title: string;
+  day: string;
+  trail: { id: string; name: string } | null;
+}
+type Step = { name: "choose" | "reading" | "review" | "done" } | { name: "saving"; done: number; total: number };
+const PAGE = 40;
 
-export function ImportFlow() {
-  const [step, setStep] = useState<Step>("choose");
-  const [platform, setPlatform] = useState<PlatformId | null>(null);
+export function ImportFlow({ leads }: { leads: ClubRef[] }) {
+  const [step, setStep] = useState<Step>({ name: "choose" });
+  const [platform, setPlatform] = useState<PlatformId>("other");
+  const [progress, setProgress] = useState({ done: 0, total: 1 });
   const [hikes, setHikes] = useState<FoundHike[]>([]);
   const [problems, setProblems] = useState<FileProblem[]>([]);
-  const [repeats, setRepeats] = useState(0);
-  const [progress, setProgress] = useState({ done: 0, total: 1 });
-  const [matches, setMatches] = useState<Map<string, Match[]>>(new Map());
-  const [unmatched, setUnmatched] = useState(0);
-  const [edits, setEdits] = useState<Map<string, Edit>>(new Map());
-  const [answers, setAnswers] = useState<Map<string, Saved>>(new Map());
+  const [twice, setTwice] = useState(0);
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [answers, setAnswers] = useState<Record<string, Saved>>({});
   const [error, setError] = useState<string | null>(null);
-  const [clubs, setClubs] = useState<Map<string, boolean>>(new Map());
-  const batch = useRef("");
-  const worker = useRef<Worker | null>(null);
-  // Each start or stop gets a new number; work for an old number is ignored.
-  const run = useRef(0);
-  // The save on its way, if any: undoing or carrying on waits for its answer.
-  const saving = useRef<Promise<void>>(Promise.resolve());
-  const { profile } = useAccount();
-  const past = useLoad(`imports:${profile?.id}`, () => rpc<PastImport[]>("my_imports"));
-  const mine = useLoad(`import-clubs:${profile?.id}`, async () => {
-    const [list, shares] = await Promise.all([myClubs(), supabase().from("club_shares").select("*")]);
-    if (shares.error) throw shares.error;
-    return list.flatMap((club) => {
-      const share = (shares.data as (Share & { club_id: string })[]).find((s) => s.club_id === club.id && s.hikes);
-      return share ? [{ club, share }] : [];
-    });
-  });
+  const stop = useRef<() => void>(() => undefined);
+  const halted = useRef(false);
+  const saving = step.name === "saving";
 
   useEffect(
     () => () => {
-      run.current++;
-      worker.current?.terminate();
+      stop.current();
+      halted.current = true;
     },
     [],
   );
   useEffect(() => {
-    if (step !== "saving") return;
+    if (!saving) return;
     const warn = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [step]);
+  }, [saving]);
 
-  const reset = useCallback(() => {
-    run.current++;
-    worker.current?.terminate();
-    setStep("choose");
+  function reset() {
+    stop.current();
     setHikes([]);
     setProblems([]);
-    setRepeats(0);
-    setMatches(new Map());
-    setUnmatched(0);
-    setEdits(new Map());
-    setAnswers(new Map());
+    setEdits({});
+    setAnswers({});
     setError(null);
-  }, []);
+    setStep({ name: "choose" });
+  }
 
   function read(files: File[]) {
     if (!files.length) return;
     reset();
-    const me = run.current;
-    batch.current = crypto.randomUUID();
     countStep("import_started");
-    setStep("reading");
     setProgress({ done: 0, total: files.length });
-    const found = new Map<string, FoundHike>();
-    const bad: FileProblem[] = [];
-    let twice = 0;
-    const w = new Worker(new URL("../../lib/import/worker.ts", import.meta.url), { type: "module" });
-    worker.current = w;
-    w.onmessage = ({ data }: MessageEvent<ReadNews>) => {
-      if (run.current !== me) return;
-      for (const h of data.hikes) {
-        if (found.has(h.key)) twice++;
-        else found.set(h.key, h);
-      }
-      bad.push(...data.problems);
-      setProgress({ done: data.done, total: data.total });
-      if (!data.finished) return;
-      w.terminate();
-      const all = [...found.values()].sort((a, b) => (b.startedAt ?? "").localeCompare(a.startedAt ?? ""));
-      setHikes(all);
-      setProblems(bad);
-      setRepeats(twice);
-      setEdits(new Map(all.map((h) => [h.key, { on: h.doubt === null, trail: null }])));
-      if (all.length) void match(all);
-      else {
-        countStep("import_failed");
-        setStep("review");
-      }
-    };
-    w.onerror = () => {
-      if (run.current !== me) return;
-      w.terminate();
-      countStep("import_failed");
-      setError("Your browser stopped reading the files. Try fewer at a time.");
-      setStep("choose");
-    };
-    w.postMessage(files);
-  }
-
-  async function match(all: FoundHike[]) {
-    const me = run.current;
-    setStep("matching");
-    setProgress({ done: 0, total: all.length });
-    const missed = await matchAll(
-      rpc,
-      all,
-      (found, done) => {
-        setProgress({ done, total: all.length });
-        setMatches((was) => {
-          const next = new Map(was);
-          for (const m of found) next.set(m.key, [...(next.get(m.key) ?? []).filter((x) => x.trail_id !== m.trail_id), m]);
-          return next;
-        });
-        setEdits((was) => {
-          const next = new Map(was);
-          for (const m of found) {
-            const e = next.get(m.key);
-            if (e && !e.trail && isSure(m)) next.set(m.key, { ...e, trail: m.trail_id });
-          }
-          return next;
-        });
+    setStep({ name: "reading" });
+    stop.current = readFiles(files, {
+      news: (done, total) => setProgress({ done, total }),
+      done: (found, bad, copies) => {
+        setHikes(found);
+        setProblems(bad);
+        setTwice(copies);
+        setEdits(Object.fromEntries(found.map((h) => [h.key, { on: h.doubt === null, kind: h.planned ? "plan" : "hike", title: h.name, day: h.day ?? "", trail: null }])));
+        setStep({ name: "review" });
+        if (!found.length) countStep("import_failed");
       },
-      () => run.current !== me,
-    );
-    if (run.current !== me) return;
-    setUnmatched(missed);
-    setStep("review");
+      failed: () => {
+        countStep("import_failed");
+        setError("Your browser stopped reading the files. Try fewer at a time.");
+        setStep({ name: "choose" });
+      },
+    });
   }
 
-  /** Clubs whose choice about imports was changed on this page. */
-  async function shareWith(on: boolean) {
-    for (const { club, share } of mine.data ?? []) {
-      const want = clubs.get(club.id);
-      if (want !== on || want === countsAll(share)) continue;
-      await rpc("set_club_imports", { p_club: club.id, p_on: on });
-    }
-  }
+  const row = (h: FoundHike, both: boolean): Row => {
+    const e = edits[h.key]!;
+    return { fingerprint: h.key, provider: platform, kind: e.kind, title: e.title, hiked_on: e.kind === "hike" ? e.day || null : null, distance_m: Math.round(h.km * 1000), gain_m: h.gainM, trail_id: e.trail?.id ?? null, ...(both && { keep_both: true }) };
+  };
 
-  async function save() {
-    const me = ++run.current;
+  /** Sends what's chosen and has no final answer yet, so pressing it again carries on. */
+  async function save(only?: FoundHike[], both = false) {
+    const left = only ?? hikes.filter((h) => edits[h.key]!.on && !answers[h.key]);
     setError(null);
-    setStep("saving");
-    await saving.current;
-    if (run.current !== me) return;
-    saving.current = send(me);
-  }
-
-  async function send(me: number) {
-    const left = hikes.filter((h) => edits.get(h.key)?.on && !answers.has(h.key));
-    const got = new Map(answers);
-    setProgress({ done: got.size, total: got.size + left.length });
-    try {
-      // Off before saving, on after, so a club never counts a hike it shouldn't.
-      await shareWith(false);
-      await saveAll(
-        rpc,
-        batch.current,
-        platform ?? "other",
-        left.map((hike) => ({ hike, trail: edits.get(hike.key)?.trail ?? null })),
-        (some) => {
-          for (const a of some) got.set(a.key, a.status);
-          setAnswers(new Map(got));
-          if (run.current === me) setProgress({ done: got.size, total: answers.size + left.length });
-        },
-        () => run.current !== me,
-      );
-      if (run.current !== me) return;
-      await shareWith(true);
-      // Hikes that were here already are fine; none that could be saved isn't.
-      countStep([...got.values()].some((s) => s !== "invalid") ? "import_done" : "import_failed");
-      setStep("done");
-    } catch (e) {
-      if (run.current !== me) return;
+    halted.current = false;
+    let done = 0;
+    setStep({ name: "saving", done, total: left.length });
+    const wrong = await saveAll(
+      (rows) => askFor<Saved[]>("save_imports", { p_rows: rows }),
+      left.map((h) => row(h, both)),
+      (some) => {
+        done += some.length;
+        setAnswers((was) => ({ ...was, ...Object.fromEntries(some.map((a) => [a.fingerprint, a])) }));
+        setStep({ name: "saving", done, total: left.length });
+      },
+      () => halted.current,
+    );
+    if (wrong || halted.current) {
+      setError(wrong ?? "You stopped it. What’s in stays in, and you can carry on.");
       countStep("import_failed");
-      setError(plain(e));
-      setStep("stopped");
+      return setStep({ name: "review" });
     }
-    past.reload();
-    mine.reload();
+    countStep("import_done");
+    setStep({ name: "done" });
   }
 
-  function stop() {
-    run.current++;
-    setStep("stopped");
-    past.reload();
-  }
-
-  async function undo(id: string) {
-    setError(null);
-    await saving.current;
-    try {
-      await rpc("undo_import", { p_batch: id });
-      if (id === batch.current) reset();
-      past.reload();
-    } catch (e) {
-      setError(plain(e));
-    }
-  }
-
-  if (step === "reading" || step === "matching" || step === "saving")
-    return (
-      <Working
-        cancel={step === "saving" ? stop : reset}
-        cancelLabel={step === "saving" ? "Stop here" : "Cancel"}
-        done={progress.done}
-        note={
-          step === "reading"
-            ? "This happens on your own device. The files aren’t uploaded."
-            : step === "matching"
-              ? "Comparing the shape of each hike with trails Apex knows."
-              : "Keep this page open. Nothing is lost if it stops: you can carry on."
-        }
-        title={step === "reading" ? "Reading your files" : step === "matching" ? "Finding the trails" : "Importing"}
-        total={progress.total}
-        unit={step === "reading" ? "file" : "hike"}
-      />
-    );
-
-  if (step === "stopped") {
-    const left = hikes.filter((h) => edits.get(h.key)?.on && !answers.has(h.key)).length;
-    const added = [...answers.values()].filter((a) => a === "added").length;
-    return (
-      <div className="max-w-2xl space-y-6">
-        <h2 className="font-display font-bold text-[1.7rem] tracking-[-0.025em]">The import stopped</h2>
-        {error && <Notice tone="bad">{error}</Notice>}
-        <p className="text-[1.05rem] leading-relaxed">
-          {plural(added, "hike is", "hikes are")} in. {left > 0 ? `${plural(left, "is", "are")} left.` : "Your club choice wasn’t saved yet."}
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Button onClick={() => void save()}>Carry on</Button>
-          {added > 0 && (
-            <Confirm ask={`Take back ${plural(added, "hike")} from this import?`} onYes={() => undo(batch.current)} yes="Take them back">
-              Undo what’s in
-            </Confirm>
-          )}
-          <Button look="plain" onClick={reset}>
-            {added > 0 ? "Leave it there" : "Start over"}
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
-  if (step === "done") return <Done answers={answers} batch={batch.current} clubs={(mine.data ?? []).filter((m) => m.share.imports).map((m) => m.club)} error={error} more={reset} undo={undo} />;
-
-  if (step === "review")
-    return (
-      <Review
-        clubChoice={
-          <ClubChoice
-            chosen={clubs}
-            list={mine.data ?? []}
-            onChange={(id, on) => setClubs(new Map(clubs).set(id, on))}
-          />
-        }
-        edits={edits}
-        hikes={hikes}
-        matches={matches}
-        problems={problems}
-        repeats={repeats}
-        reset={reset}
-        rematch={() => void match(hikes)}
-        save={() => void save()}
-        setEdits={setEdits}
-        unmatched={unmatched}
-      />
-    );
-
-  return (
-    <>
-      <Choose error={error} onFiles={read} pick={setPlatform} platform={platform} />
-      {!!past.data?.length && <Past list={past.data} undo={undo} />}
-    </>
-  );
-}
-
-function Choose({ platform, pick, onFiles, error }: { platform: PlatformId | null; pick: (p: PlatformId | null) => void; onFiles: (f: File[]) => void; error: string | null }) {
-  const [over, setOver] = useState(false);
-  const chosen = PLATFORMS.find((p) => p.id === platform);
-  return (
-    <div>
-      <p className="-mt-4 max-w-[60ch] text-[1.06rem] text-muted-ink leading-relaxed">
-        Bring in the hikes you’ve already done. They stay private to you, and they don’t post to anyone’s feed or change this week’s boards. For now you’ll see them here on the web, not in the iPhone app.
-      </p>
-      {error && (
-        <div className="mt-6">
-          <Notice tone="bad">{error}</Notice>
-        </div>
-      )}
-      <div className="mt-9 grid gap-x-14 gap-y-10 lg:grid-cols-[1fr_1.35fr]">
-        <fieldset>
-          <legend className="font-display font-bold text-[1.4rem] tracking-[-0.02em]">Where are they now?</legend>
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            {PLATFORMS.map((p) => (
-              <label className="press flex min-h-20 cursor-pointer flex-col justify-end rounded-2xl bg-white/45 px-4 py-3.5 ring-1 ring-line transition-[background-color,box-shadow] duration-200 last:odd:col-span-2 hover:bg-white/80 has-checked:bg-forest has-checked:text-paper has-checked:ring-forest has-focus-visible:outline-2 has-focus-visible:outline-climb has-focus-visible:outline-offset-2" key={p.id}>
-                <input checked={platform === p.id} className="peer sr-only" name="platform" onChange={() => pick(p.id)} type="radio" />
-                <span className="font-display font-bold text-[1.12rem] leading-tight tracking-[-0.01em]">{p.name}</span>
-                <span className="mt-0.5 text-[14px] text-muted-ink peer-checked:hidden">{p.short}</span>
-                <span className="mt-0.5 hidden text-[14px] text-paper/85 peer-checked:block">{p.short}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        <div>
-          {chosen ? (
-            <>
-              <h2 className="font-display font-bold text-[1.4rem] tracking-[-0.02em]">Get your files from {chosen.id === "other" ? "it" : chosen.name}</h2>
-              <ol className="mt-4 list-decimal space-y-2.5 pl-5 leading-relaxed marker:font-semibold">
-                {chosen.steps.map((s) => (
-                  <li className="pl-1.5" key={s}>
-                    {s}
-                  </li>
-                ))}
-              </ol>
-              {chosen.note && <p className="mt-4 text-[15px] text-muted-ink leading-relaxed">{chosen.note}</p>}
-              {chosen.help && (
-                <p className="mt-2 text-[15px]">
-                  <a className="underline underline-offset-4" href={chosen.help} rel="noreferrer" target="_blank">
-                    {chosen.name}’s own help
-                  </a>
-                </p>
-              )}
-              <label
-                className={cn(
-                  "relative isolate mt-7 flex min-h-60 cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[28px] border-2 border-ink/35 border-dashed bg-[linear-gradient(180deg,#f6ecd8,#f0dcb8)] px-6 pt-8 pb-16 text-center transition-colors hover:border-ink/60 has-focus-visible:outline-2 has-focus-visible:outline-climb",
-                  over && "border-climb bg-[linear-gradient(180deg,#fff,#f6ecd8)]",
-                )}
-                onDragLeave={() => setOver(false)}
-                onDragOver={(e) => {
-                  e.preventDefault();
-                  setOver(true);
-                }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  setOver(false);
-                  onFiles([...e.dataTransfer.files]);
-                }}
-              >
-                <Pines className="absolute -bottom-px left-0 -z-10 h-20 text-forest" count={26} seed="files" />
-                <span className={cn(buttonClass(), "transition-transform duration-200", over && "scale-110")}>{over ? "Drop them" : "Choose files"}</span>
-                <span className="mt-3 max-w-[40ch] text-[15px] text-ink/80">GPX, TCX, or a ZIP of them. On a computer you can also drop them here.</span>
-                <input
-                  className="sr-only"
-                  multiple
-                  onChange={(e) => {
-                    const files = [...(e.target.files ?? [])];
-                    e.target.value = "";
-                    onFiles(files);
-                  }}
-                  type="file"
-                />
-              </label>
-              <p className="mt-3 text-[15px] text-muted-ink leading-relaxed">
-                Your files are read on this device and never uploaded. To find the trails, Apex gets a simplified line of every hike in them, and saves only the ones you import.{" "}
-                <a className="underline underline-offset-4" href="/privacy" rel="noreferrer" target="_blank">
-                  Privacy Policy
-                </a>
-              </p>
-            </>
-          ) : (
-            <p className="rounded-2xl bg-raised/60 px-6 py-6 text-muted-ink leading-relaxed">Pick the app or watch you’ve been using, and the steps to get your files show up here.</p>
-          )}
-        </div>
-      </div>
-    </div>
-  );
+  if (step.name === "reading") return <Working cancel={reset} cancelLabel="Cancel" done={progress.done} note="This happens on your own device. The files aren’t uploaded." title="Reading your files" total={progress.total} unit="file" />;
+  if (step.name === "saving") return <Working cancel={() => void (halted.current = true)} cancelLabel="Stop here" done={step.done} note="Keep this page open. If it stops, nothing is lost: you can carry on." title="Saving" total={step.total} unit="hike" />;
+  if (step.name === "done") return <Done answers={answers} again={(h) => void save([h], true)} hikes={hikes} reset={reset} skip={(h) => setAnswers({ ...answers, [h.key]: { ...answers[h.key]!, status: "already" } })} />;
+  if (step.name === "review")
+    return <Review answers={answers} edits={edits} error={error} hikes={hikes} leads={leads} platform={platform} problems={problems} reset={reset} save={() => void save()} setEdit={(key, more) => setEdits({ ...edits, [key]: { ...edits[key]!, ...more } })} setEdits={setEdits} setPlatform={setPlatform} twice={twice} />;
+  return <Choose error={error} onFiles={read} pick={setPlatform} platform={platform} />;
 }
 
 function Working({ title, note, done, total, unit, cancel, cancelLabel }: { title: string; note: string; done: number; total: number; unit: string; cancel: () => void; cancelLabel: string }) {
-  const share = total ? Math.min(1, done / total) : 0;
   return (
     <div className="max-w-2xl">
       <h2 className={HEAD}>{title}</h2>
       <div aria-label={title} aria-valuemax={total} aria-valuemin={0} aria-valuenow={done} className="mt-6" role="progressbar">
-        <Climbing share={share} />
+        <Climbing share={total ? Math.min(1, done / total) : 0} />
       </div>
       <p className="mt-3 font-semibold tabular-nums">
         {count(done)} of {plural(total, unit)}
@@ -416,279 +153,352 @@ function Working({ title, note, done, total, unit, cancel, cancelLabel }: { titl
   );
 }
 
-const DOUBTS: Record<Doubt, string> = {
-  "other-sport": "The file says this wasn’t a hike",
-  "too-fast": "Faster than walking, so it may be a ride or a drive",
-  "no-date": "No date in the file, so it may be a plan. It won’t count in clubs",
-};
-const PROBLEMS: Record<Problem, (n: number) => string> = {
-  fit: (n) => `${plural(n, "FIT file")}. Apex can’t read these yet. If the app lets you, export the same hikes as GPX.`,
-  route: (n) => `${plural(n, "planned route")}. Only hikes you recorded come in.`,
-  "not-gps": (n) => `${plural(n, "file")} with no hike inside.`,
-  broken: (n) => `${plural(n, "file")} that can’t be opened. Download ${n === 1 ? "it" : "them"} again and retry.`,
-  "too-short": (n) => `${plural(n, "recording")} too short to be a hike.`,
-  "too-big": (n) => `${plural(n, "file")} too big to read here. Try a smaller one.`,
-  "too-many-points": (n) => `${plural(n, "file")} with too many points to read.`,
-};
+function Choose({ platform, pick, onFiles, error }: { platform: PlatformId; pick: (p: PlatformId) => void; onFiles: (f: File[]) => void; error: string | null }) {
+  const [over, setOver] = useState(false);
+  const chosen = PLATFORMS.find((p) => p.id === platform)!;
+  return (
+    <div>
+      <p className="-mt-4 max-w-[60ch] text-[1.06rem] text-muted-ink leading-relaxed">Bring in hikes you’ve already done. Only you see them. They don’t post anywhere or change anyone’s boards.</p>
+      {error && (
+        <div className="mt-6">
+          <Notice tone="bad">{error}</Notice>
+        </div>
+      )}
+      <label
+        className={cn(
+          "relative isolate mt-8 flex min-h-64 max-w-3xl cursor-pointer flex-col items-center justify-center overflow-hidden rounded-[28px] border-2 border-ink/35 border-dashed bg-[#f4e6ca] px-6 pt-8 pb-16 text-center transition-colors hover:border-ink/60 has-focus-visible:outline-2 has-focus-visible:outline-climb",
+          over && "border-climb bg-white",
+        )}
+        onDragLeave={() => setOver(false)}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          onFiles([...e.dataTransfer.files]);
+        }}
+      >
+        <Pines className="absolute -bottom-px left-0 -z-10 h-20 text-forest" count={26} seed="files" />
+        <span className={buttonClass("main", "min-h-12 px-7 text-[16px]")}>{over ? "Drop them" : "Choose files"}</span>
+        <span className="mt-3 max-w-[40ch] text-[15px] text-ink/80">GPX, TCX, or a ZIP of them. On a computer you can drop them here.</span>
+        <FileInput multiple onFiles={onFiles} />
+      </label>
+      <p className="mt-4 max-w-[62ch] text-[15px] text-muted-ink leading-relaxed">
+        Files are read on this device and never uploaded. Apex saves only the name, day, distance and climb of the hikes you pick, not where you walked.{" "}
+        <a className="underline underline-offset-4" href="/privacy" rel="noreferrer" target="_blank">
+          Privacy Policy
+        </a>
+      </p>
+      <section aria-labelledby="how" className="mt-14 border-line border-t pt-8">
+        <h2 className="font-display font-bold text-[1.5rem] tracking-[-0.025em]" id="how">
+          How to get your files
+        </h2>
+        <p className="mt-1 text-[15.5px] text-muted-ink">Apex can’t fetch them for you. You download them from the other app, then choose them here.</p>
+        <div className="mt-4">
+          <Tabs label="App" onChange={pick} options={PLATFORMS.map((p) => ({ id: p.id, label: p.name }))} value={platform} />
+        </div>
+        <ol className="mt-5 max-w-[62ch] list-decimal space-y-2 pl-5 leading-relaxed marker:font-semibold">
+          {chosen.steps.map((s) => (
+            <li className="pl-1.5" key={s}>
+              {s}
+            </li>
+          ))}
+        </ol>
+        {chosen.note && <p className="mt-4 max-w-[62ch] text-[15px] text-muted-ink leading-relaxed">{chosen.note}</p>}
+        {chosen.help && (
+          <p className="mt-2 text-[15px]">
+            <a className="inline-flex min-h-11 items-center underline underline-offset-4" href={chosen.help} rel="noreferrer" target="_blank">
+              {chosen.name}’s own help
+            </a>
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
 
-type Filter = "all" | "in" | "check";
+const DOUBTS: Record<Doubt, string> = {
+  "other-sport": "The file says this wasn’t a hike.",
+  "too-fast": "Faster than walking, so it may be a ride or a drive.",
+  "no-date": "No day in the file. Was it a hike you did, or a plan?",
+  planned: "A planned route. It only counts as a hike if you walked it.",
+};
 
 function Review(p: {
   hikes: FoundHike[];
   problems: FileProblem[];
-  repeats: number;
-  matches: Map<string, Match[]>;
-  unmatched: number;
-  edits: Map<string, Edit>;
-  setEdits: (f: (was: Map<string, Edit>) => Map<string, Edit>) => void;
+  twice: number;
+  edits: Record<string, Edit>;
+  answers: Record<string, Saved>;
+  setEdit: (key: string, more: Partial<Edit>) => void;
+  setEdits: (e: Record<string, Edit>) => void;
   save: () => void;
   reset: () => void;
-  rematch: () => void;
-  clubChoice: ReactNode;
+  error: string | null;
+  leads: ClubRef[];
+  platform: PlatformId;
+  setPlatform: (p: PlatformId) => void;
 }) {
-  const units = useUnits();
-  const { hikes, edits, matches } = p;
-  const [filter, setFilter] = useState<Filter>("all");
+  const u = useUnits();
+  const [open, setOpen] = useState<string | null>(p.hikes.length === 1 ? p.hikes[0]!.key : null);
   const [shown, setShown] = useState(PAGE);
-  const chosen = hikes.filter((h) => edits.get(h.key)?.on);
-  const unsure = useMemo(() => new Set(hikes.filter((h) => h.doubt || (matches.get(h.key)?.length && !matches.get(h.key)!.some(isSure))).map((h) => h.key)), [hikes, matches]);
-  const list = filter === "in" ? chosen : filter === "check" ? hikes.filter((h) => unsure.has(h.key)) : hikes;
-  const matched = chosen.filter((h) => edits.get(h.key)?.trail).length;
-  const kinds = new Map<Problem, string[]>();
-  for (const x of p.problems) kinds.set(x.why, [...(kinds.get(x.why) ?? []), x.file]);
-  const change = (key: string, part: Partial<Edit>) => p.setEdits((was) => new Map(was).set(key, { ...was.get(key)!, ...part }));
-
-  const left = kinds.size > 0 && (
-    <section className="mt-8">
-      <h3 className="font-semibold text-[17px]">Left out</h3>
-      <ul className="mt-2 space-y-2">
-        {[...kinds].map(([why, files]) => (
-          <li className="leading-relaxed" key={why}>
-            {PROBLEMS[why](files.length)}
-            <details className="text-[14px] text-muted-ink">
-              <summary className="inline-block min-h-8 cursor-pointer py-1 underline underline-offset-4">Which</summary>
-              <ul className="mt-1 max-h-48 overflow-y-auto break-all">
-                {files.slice(0, 500).map((f, i) => (
-                  <li key={`${f}-${i}`}>{f}</li>
-                ))}
-              </ul>
-            </details>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-
-  if (!hikes.length)
+  const left = p.hikes.filter((h) => p.edits[h.key]!.on && !p.answers[h.key]);
+  const saved = Object.keys(p.answers).length;
+  if (!p.hikes.length)
     return (
       <div className="max-w-2xl">
-        <h2 className="font-display font-bold text-[1.7rem] tracking-[-0.025em]">No hikes in there</h2>
-        {left}
+        <h2 className={HEAD}>No hikes in there</h2>
+        <LeftOut problems={p.problems} />
         <Button className="mt-7" onClick={p.reset}>
           Choose other files
         </Button>
       </div>
     );
-
+  const all = (on: boolean) => p.setEdits(Object.fromEntries(Object.entries(p.edits).map(([k, e]) => [k, { ...e, on }])));
   return (
-    <div>
-      <h2 className="font-display font-bold text-[1.7rem] tracking-[-0.025em]">
-        We found {plural(hikes.length, "activity", "activities")}
-      </h2>
-      <p className="mt-2 max-w-[62ch] text-[1.05rem] text-muted-ink leading-relaxed">
-        {plural(matched, "is", "are")} on trails Apex knows. The rest keep the name from your file and stay visible only to you.
-        {p.repeats > 0 && ` ${plural(p.repeats, "copy", "copies")} of the same hike left out.`}
+    <div className="max-w-3xl">
+      <h2 className={HEAD}>{p.hikes.length === 1 ? "Is this right?" : `${count(p.hikes.length)} in your files`}</h2>
+      <p className="mt-2 text-[16px] text-muted-ink leading-relaxed">
+        Nothing is saved yet. Check each one, and untick what you don’t want.{p.twice > 0 && ` ${plural(p.twice, "copy", "copies")} of the same hike left out.`}
       </p>
-      {p.unmatched > 0 && (
+      {p.error && (
         <div className="mt-5">
-          <Notice action={<Button look="plain" onClick={p.rematch}>Look again</Button>} tone="bad">
-            Apex couldn’t look up trails for {plural(p.unmatched, "hike")}. You can still import them.
+          <Notice tone="bad">
+            {p.error} {saved > 0 && `${plural(saved, "hike is", "hikes are")} in so far.`}
           </Notice>
         </div>
       )}
-      <div className="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-line border-b">
-        <Tabs
-          label="Show"
-          onChange={(f) => {
-            setFilter(f);
-            setShown(PAGE);
-          }}
-          options={[
-            { id: "all", label: `All ${count(hikes.length)}` },
-            { id: "in", label: `Chosen ${count(chosen.length)}` },
-            ...(unsure.size ? [{ id: "check" as const, label: `Worth a look ${count(unsure.size)}` }] : []),
-          ]}
-          value={filter}
-        />
-        <div className="flex gap-4 text-[15px]">
-          {(["Choose all", "Choose none"] as const).map((label) => (
-            <button
-              className="min-h-11 underline underline-offset-4"
-              key={label}
-              onClick={() =>
-                p.setEdits((was) => {
-                  const next = new Map(was);
-                  for (const h of list) next.set(h.key, { ...next.get(h.key)!, on: label === "Choose all" });
-                  return next;
-                })
-              }
-              type="button"
-            >
-              {label}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <label className="flex items-center gap-3 text-[15px]">
+          From
+          <select className="min-h-11 rounded-xl border border-ink/30 bg-white px-3 text-[16px]" onChange={(e) => p.setPlatform(e.target.value as PlatformId)} value={p.platform}>
+            {PLATFORMS.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {p.hikes.length > 1 && (
+          <div className="flex gap-5 text-[15px]">
+            <button className="min-h-11 underline underline-offset-4" onClick={() => all(true)} type="button">
+              Tick all
             </button>
-          ))}
-        </div>
+            <button className="min-h-11 underline underline-offset-4" onClick={() => all(false)} type="button">
+              Untick all
+            </button>
+          </div>
+        )}
       </div>
-      <ul>
-        {list.slice(0, shown).map((h) => {
-          const e = edits.get(h.key)!;
-          const options = matches.get(h.key) ?? [];
-          const name = options.find((m) => m.trail_id === e.trail)?.name ?? h.name ?? "Imported hike";
+      <ul className="mt-3 divide-y divide-line border-line border-y">
+        {p.hikes.slice(0, shown).map((h) => {
+          const e = p.edits[h.key]!;
+          const name = e.title || "No name";
+          const isIn = !!p.answers[h.key];
           return (
-            <li className={cn("grid grid-cols-[auto_1fr] items-start gap-x-3.5 border-line border-b py-3 sm:grid-cols-[auto_1fr_17rem]", !e.on && "text-muted-ink")} key={h.key}>
-              <label className="flex size-11 cursor-pointer items-center justify-center">
-                <span className="sr-only">Import {name}</span>
-                <input checked={e.on} className="size-[18px] accent-ink" onChange={(x) => change(h.key, { on: x.target.checked })} type="checkbox" />
-              </label>
-              <div className="min-w-0 py-1">
-                <p className="break-words font-semibold">{h.name || "Imported hike"}</p>
-                <p className="text-[14px] text-muted-ink tabular-nums">
-                  {[h.startedAt ? shortDate(h.startedAt) : "No date", distance(h.km, units), h.gainM === null ? "no climb in the file" : climb(h.gainM, units)].join(", ")}
-                </p>
-                {h.doubt && <p className="mt-0.5 font-medium text-[14px] text-climb">{DOUBTS[h.doubt]}.</p>}
-              </div>
-              <div className="col-start-2 sm:col-start-3 sm:pt-0">
-                {options.length > 0 ? (
-                  <select
-                    aria-label={`Trail for ${h.name || "this hike"}`}
-                    className="min-h-11 w-full min-w-0 rounded-lg border border-ink/30 bg-white px-3 text-[16px] text-ink sm:text-[15px]"
-                    onChange={(x) => change(h.key, { trail: x.target.value || null })}
-                    value={e.trail ?? ""}
-                  >
-                    {options.map((m) => (
-                      <option key={m.trail_id} value={m.trail_id}>
-                        {m.name}
-                      </option>
-                    ))}
-                    <option value="">Not a listed trail</option>
-                  </select>
-                ) : (
-                  <p className="pb-1 text-[14px] text-muted-ink sm:py-2.5">No trail match</p>
+            <li className={cn("py-3.5", isIn && "opacity-55")} key={h.key}>
+              <div className="flex items-center gap-2 sm:gap-4">
+                <label className="-ml-2.5 flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                  <span className="sr-only">Save {name}</span>
+                  <input checked={e.on || isIn} className="size-5 accent-forest" disabled={isIn} onChange={(x) => p.setEdit(h.key, { on: x.target.checked })} type="checkbox" />
+                </label>
+                <Outline className="hidden size-14 shrink-0 min-[380px]:block" line={h.line} />
+                <div className="min-w-0 flex-1">
+                  <p className="break-words font-semibold text-[16.5px] leading-snug">{name}</p>
+                  <p className="text-[15px] tabular-nums">{[e.kind === "plan" ? "Plan" : e.day ? shortDate(e.day) : "No day", length(h.km * 1000, u), h.gainM === null ? "no heights" : `↑ ${climb(h.gainM, u)}`].join(", ")}</p>
+                  {e.trail && <p className="break-words text-[14.5px] text-muted-ink">On {e.trail.name}</p>}
+                  {h.doubt && <p className="text-[14.5px] text-climb">{DOUBTS[h.doubt]}</p>}
+                  {h.jumps > 0 && <p className="text-[14.5px] text-muted-ink">{plural(h.jumps, "GPS jump")} left out of the distance.</p>}
+                </div>
+                {!isIn && (
+                  <Button aria-expanded={open === h.key} look="plain" onClick={() => setOpen(open === h.key ? null : h.key)}>
+                    {open === h.key ? "Done" : "Edit"}
+                    <span className="sr-only"> {name}</span>
+                  </Button>
                 )}
               </div>
+              {open === h.key && !isIn && <EditOne e={e} h={h} leads={p.leads} set={(more) => p.setEdit(h.key, more)} />}
             </li>
           );
         })}
       </ul>
-      {list.length > shown && (
+      {p.hikes.length > shown && (
         <Button className="mt-5" look="plain" onClick={() => setShown(shown + PAGE * 2)}>
-          Show more ({count(list.length - shown)} left)
+          Show more ({count(p.hikes.length - shown)} left)
         </Button>
       )}
-      {left}
-      {p.clubChoice}
-      <div className="sticky bottom-0 z-10 -mx-5 mt-8 flex flex-wrap items-center gap-3 border-line border-t bg-paper px-5 py-4 sm:mx-0 sm:px-0">
-        <Button disabled={!chosen.length} onClick={p.save}>
-          Import {plural(chosen.length, "hike")}
+      <LeftOut problems={p.problems} />
+      <div className="sticky bottom-0 z-10 -mx-5 mt-8 flex flex-wrap items-center gap-3 border-line border-t bg-paper px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:mx-0 sm:px-0">
+        <Button disabled={!left.length} onClick={p.save}>
+          {saved ? "Carry on, " : "Save "}
+          {saved ? `${count(left.length)} left` : `${count(left.length)} just for me`}
         </Button>
         <Button look="plain" onClick={p.reset}>
-          Cancel
+          {saved ? "Leave it there" : "Cancel"}
         </Button>
-        <p className="basis-full text-[14px] text-muted-ink sm:basis-auto">You can undo the whole import later.</p>
       </div>
     </div>
   );
 }
 
-/** Whether a whole history would count, not only hikes since joining. */
-const countsAll = (s: Share) => s.imports && s.since === null;
-
-function ClubChoice({ list, chosen, onChange }: { list: { club: MyClub; share: Share }[]; chosen: Map<string, boolean>; onChange: (id: string, on: boolean) => void }) {
+function EditOne({ h, e, set, leads }: { h: FoundHike; e: Edit; set: (more: Partial<Edit>) => void; leads: ClubRef[] }) {
+  const router = useRouter();
+  const [club, setClub] = useState(leads[0]?.slug ?? "");
+  const use = (what: "routes" | "outings") => {
+    carry({ name: e.title, distance_m: Math.round(h.km * 1000), gain_m: h.gainM, shape: h.shape, day: e.kind === "hike" ? e.day || null : null });
+    router.push(`/clubs/${club}/${what}/new`);
+  };
   return (
-    <section className="mt-9">
-      <h3 className="font-display font-bold text-[1.3rem] tracking-[-0.02em]">Who sees them</h3>
-      <p className="mt-1 max-w-[60ch] text-[15px] text-muted-ink leading-relaxed">Only you{list.length > 0 && ", unless you pick a club here"}. Friends, feeds and weekly boards in the app don’t change.</p>
-      {list.map(({ club, share }) => (
-        <Check checked={chosen.get(club.id) ?? countsAll(share)} key={club.id} onChange={(on) => onChange(club.id, on)}>
-          Count imported hikes in <strong className="font-semibold">{club.name}</strong>
-          {share.since !== null && <span className="text-muted-ink">, along with your other hikes from before you joined{share.imports && ". Newer ones count already"}</span>}
-        </Check>
-      ))}
+    <div className="mt-4 mb-2 space-y-6 rounded-2xl bg-white p-4 ring-1 ring-line sm:p-5">
+      <div className="flex gap-5">
+        <Outline className="size-28 shrink-0 rounded-xl bg-paper" line={h.line} />
+        <dl className="min-w-0 space-y-1 text-[15px]">
+          <div>
+            <dt className="inline text-muted-ink">File: </dt>
+            <dd className="inline break-all">{h.file}</dd>
+          </div>
+          <div>
+            <dt className="inline text-muted-ink">Shape: </dt>
+            <dd className="inline">{{ loop: "loop", "out-and-back": "out and back", "point-to-point": "one way" }[h.shape]}, a guess</dd>
+          </div>
+        </dl>
+      </div>
+      <fieldset className="grid gap-2.5 sm:grid-cols-2">
+        <legend className="sr-only">What is it?</legend>
+        <Choice checked={e.kind === "hike"} name={`kind-${h.key}`} onChange={() => set({ kind: "hike" })} title="A hike I did" value="hike" />
+        <Choice checked={e.kind === "plan"} name={`kind-${h.key}`} onChange={() => set({ kind: "plan" })} title="Only a plan" value="plan" />
+      </fieldset>
+      <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
+        <Field id={`title-${h.key}`} label="Name" maxLength={80} onChange={(x) => set({ title: x.target.value })} value={e.title} />
+        {e.kind === "hike" && <Field hint={h.day ? "Worked out from the file’s clock." : undefined} id={`day-${h.key}`} label="Day" onChange={(x) => set({ day: x.target.value })} type="date" value={e.day} />}
+      </div>
+      {e.trail ? (
+        <p className="text-[15px]">
+          Trail: <strong className="font-semibold">{e.trail.name}</strong>{" "}
+          <button className="min-h-11 px-1 underline underline-offset-4" onClick={() => set({ trail: null })} type="button">
+            Take it off
+          </button>
+        </p>
+      ) : (
+        <CatalogSearch hint="Link it and you can rank it in the app. Apex won’t guess." id={`find-${h.key}`} label="Which trail was it? (optional)" onPick={(t) => set({ trail: { id: t.id, name: t.name } })} />
+      )}
+      {leads.length > 0 && (
+        <div className="border-line border-t pt-5">
+          <p className="font-semibold text-[15px]">Or use it for a club you lead</p>
+          <p className="mt-1 text-[14.5px] text-muted-ink leading-snug">Only its name, distance, climb and shape go into the form. You check it there before anyone sees it.</p>
+          <div className="mt-3 flex flex-wrap gap-2.5">
+            {leads.length > 1 && (
+              <select aria-label="Club" className="min-h-11 max-w-full rounded-xl border border-ink/30 bg-white px-3 text-[16px]" onChange={(x) => setClub(x.target.value)} value={club}>
+                {leads.map((c) => (
+                  <option key={c.id} value={c.slug}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
+            <Button look="plain" onClick={() => use("routes")}>
+              Make a route
+            </Button>
+            <Button look="plain" onClick={() => use("outings")}>
+              Make an outing
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LeftOut({ problems }: { problems: FileProblem[] }) {
+  if (!problems.length) return null;
+  const kinds = [...new Set(problems.map((p) => p.why))];
+  return (
+    <section aria-labelledby="left" className="mt-8">
+      <h3 className="font-semibold text-[17px]" id="left">
+        {plural(problems.length, "file")} left out
+      </h3>
+      <ul className="mt-2 space-y-3">
+        {kinds.map((why) => {
+          const files = problems.filter((p) => p.why === why).map((p) => p.file);
+          return (
+            <li className="text-[15.5px] leading-relaxed" key={why}>
+              {WHY[why]}
+              <span className="block break-all text-[14.5px] text-muted-ink">
+                {files.slice(0, 5).join(", ")}
+                {files.length > 5 && `, and ${count(files.length - 5)} more`}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }
 
-function Done({ answers, batch, clubs, undo, more, error }: { answers: Map<string, Saved>; batch: string; clubs: MyClub[]; undo: (id: string) => Promise<void>; more: () => void; error: string | null }) {
-  const summary = useLoad(`after:${batch}`, () => rpc<Summary>("my_hiking_summary"));
-  const n = { added: 0, duplicate: 0, overlap: 0, invalid: 0 };
-  for (const a of answers.values()) n[a]++;
-  const some = n.added > 0;
+function Done({ answers, hikes, again, skip, reset }: { answers: Record<string, Saved>; hikes: FoundHike[]; again: (h: FoundHike) => void; skip: (h: FoundHike) => void; reset: () => void }) {
+  const u = useUnits();
+  const of = (s: Saved["status"]) => hikes.filter((h) => answers[h.key]?.status === s);
+  const [added, already, like, invalid] = [of("added"), of("already"), of("like"), of("invalid")];
+  const some = added.length > 0;
   useEffect(() => {
     if (some) void celebrate(null);
   }, [some]);
   return (
-    <div>
-      <p className="mb-6 text-[1.05rem] text-muted-ink leading-relaxed" role="status">
-        {n.added ? `${plural(n.added, "hike")} added.` : "Nothing new to add."}
-        {n.duplicate > 0 && ` ${count(n.duplicate)} ${n.duplicate === 1 ? "was" : "were"} already here.`}
-        {n.overlap > 0 && ` ${count(n.overlap)} matched a hike you already have from the same time.`}
-        {n.invalid > 0 && ` ${count(n.invalid)} couldn’t be saved, because the file’s times or distances don’t add up.`}
-      </p>
-      {error && <Notice tone="bad">{error}</Notice>}
-      {summary.data && summary.data.hikes > 0 && <History summary={summary.data} />}
-      <div className="mt-10 flex flex-wrap items-start gap-3">
-        {clubs[0] ? (
-          <Link className={buttonClass()} href={`/clubs/${clubs[0].slug}`}>
-            See {clubs[0].name}
-          </Link>
-        ) : (
-          <Link className={buttonClass()} href="/dashboard">
-            See all your hikes
-          </Link>
-        )}
-        <Button look="plain" onClick={more}>
+    <div className="max-w-3xl">
+      <h2 className={HEAD} role="status">
+        {added.length ? `${plural(added.length, "hike")} saved` : like.length ? "One thing to sort out" : "Nothing new to save"}
+      </h2>
+      {already.length > 0 && <p className="mt-2 text-[16px] text-muted-ink">{plural(already.length, "was", "were")} here already.</p>}
+      {invalid.length > 0 && (
+        <p className="mt-2 text-[16px] text-d5">
+          {plural(invalid.length, "one", "ones")} couldn’t be saved, because the day, distance or climb can’t be right: {invalid.map((h) => h.name || h.file).join(", ")}.
+        </p>
+      )}
+      {like.length > 0 && (
+        <section aria-labelledby="like" className="mt-8">
+          <h3 className="font-display font-bold text-[1.5rem] tracking-[-0.025em]" id="like">
+            The same hike twice?
+          </h3>
+          <p className="mt-1 max-w-[60ch] text-[15.5px] text-muted-ink leading-relaxed">You already have a hike around that day and about that long. These aren’t saved unless you say they’re different.</p>
+          <ul className="mt-4 space-y-3">
+            {like.map((h) => {
+              const was = answers[h.key]!.like!;
+              return (
+                <li className="rounded-2xl bg-white p-4 ring-1 ring-line sm:p-5" key={h.key}>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <p className="text-[15.5px]">
+                      <span className="block text-[14px] text-muted-ink">In this file</span>
+                      <strong className="break-words font-semibold">{h.name || "No name"}</strong>
+                      <span className="block">{[h.day && shortDate(h.day), length(h.km * 1000, u)].filter(Boolean).join(", ")}</span>
+                    </p>
+                    <p className="text-[15.5px]">
+                      <span className="block text-[14px] text-muted-ink">{was.kind === "import" ? "Already imported" : "Already in Apex"}</span>
+                      <strong className="break-words font-semibold">{was.title}</strong>
+                      <span className="block">{[was.hiked_on && shortDate(was.hiked_on), was.distance_m !== null && length(was.distance_m, u)].filter(Boolean).join(", ")}</span>
+                    </p>
+                  </div>
+                  <div className="mt-4 flex flex-wrap gap-2.5">
+                    <Button onClick={() => skip(h)}>Same hike, skip it</Button>
+                    <Button look="plain" onClick={() => again(h)}>
+                      Different, keep both
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      <div className="mt-9 flex flex-wrap gap-3">
+        <Link className={buttonClass()} href="/dashboard">
+          See my hikes
+        </Link>
+        <Button look="plain" onClick={reset}>
           Import more
         </Button>
-        {n.added > 0 && (
-          <Confirm ask={`Take back the ${plural(n.added, "hike")} from this import? Your other hikes stay.`} onYes={() => undo(batch)} yes="Take them back">
-            Undo this import
-          </Confirm>
-        )}
       </div>
     </div>
-  );
-}
-
-interface PastImport {
-  id: string;
-  platform: PlatformId;
-  created_at: string;
-  hikes: number;
-  km: number;
-}
-
-function Past({ list, undo }: { list: PastImport[]; undo: (id: string) => Promise<void> }) {
-  const units = useUnits();
-  return (
-    <section className="mt-16">
-      <h2 className="font-display font-bold text-[1.5rem] tracking-[-0.02em]">Your imports</h2>
-      <ul className="mt-4 border-line border-t">
-        {list.map((i) => (
-          <li className="flex flex-wrap items-center gap-x-6 gap-y-2 border-line border-b py-3" key={i.id}>
-            <div className="min-w-0 flex-1 basis-60">
-              <p className="font-semibold">
-                {plural(i.hikes, "hike")} from {i.platform === "apple" ? "Apple Health" : i.platform === "other" ? "another app" : PLATFORMS.find((p) => p.id === i.platform)?.name}
-              </p>
-              <p className="text-[14px] text-muted-ink">
-                {shortDate(i.created_at)}, {distance(i.km, units)}
-              </p>
-            </div>
-            <Confirm ask={`Take back ${plural(i.hikes, "hike")}? Their rankings go too, unless you hiked the trail another time.`} onYes={() => undo(i.id)} yes="Take them back">
-              Undo
-            </Confirm>
-          </li>
-        ))}
-      </ul>
-    </section>
   );
 }

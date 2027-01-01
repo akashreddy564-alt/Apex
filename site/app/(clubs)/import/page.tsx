@@ -1,17 +1,23 @@
-import type { Metadata } from "next";
-
-import { Gate } from "@/components/account/gate";
-import { Page } from "@/components/account/shell";
+import { Door } from "@/components/account/door";
+import { Later, quiet } from "@/components/account/later";
+import { Page as Frame } from "@/components/account/shell";
 import { ImportFlow } from "@/components/import/flow";
+import { atLeast, type MyClubs } from "@/lib/club";
+import { read } from "@/lib/server/apex";
 
-export const metadata: Metadata = { title: "Import your hikes on Apex", robots: { index: false } };
+export const metadata = quiet("Import your hikes on Apex");
 
-export default function ImportPage() {
+async function Flow() {
+  const mine = await read<MyClubs | null>("my_clubs");
+  return <ImportFlow leads={(mine?.clubs ?? []).filter((c) => atLeast(c.role, "leader")).map(({ id, slug, name }) => ({ id, slug, name }))} />;
+}
+
+export default function Page() {
   return (
-    <Page title="Import your hikes">
-      <Gate>
-        <ImportFlow />
-      </Gate>
-    </Page>
+    <Later>
+      <Frame title="Import your hikes">
+        <Door here="/import">{() => <Flow />}</Door>
+      </Frame>
+    </Later>
   );
 }

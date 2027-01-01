@@ -1,17 +1,16 @@
-import type { Metadata } from "next";
+import { Door } from "@/components/account/door";
+import { Later, quiet } from "@/components/account/later";
+import { Page as Frame } from "@/components/account/shell";
+import { MyHikes } from "@/components/me/my-hikes";
 
-import { Gate } from "@/components/account/gate";
-import { Page } from "@/components/account/shell";
-import { Dashboard } from "@/components/account/dashboard";
+export const metadata = quiet("Your hikes on Apex");
 
-export const metadata: Metadata = { title: "My hikes on Apex", robots: { index: false } };
-
-export default function DashboardPage() {
+export default function Page() {
   return (
-    <Page title="My hikes">
-      <Gate>
-        <Dashboard />
-      </Gate>
-    </Page>
+    <Later>
+      <Frame title="My hikes">
+        <Door here="/dashboard">{() => <MyHikes />}</Door>
+      </Frame>
+    </Later>
   );
 }

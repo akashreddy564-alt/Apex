@@ -1,25 +1,12 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useId, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type TextareaHTMLAttributes } from "react";
 
 import { initials } from "@/lib/account";
+import { buttonClass, type LOOKS } from "@/lib/look";
 import { pictureUrl } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
-
-const LOOKS = {
-  main: "bg-ink text-paper hover:bg-ink-2",
-  plain: "border border-ink/25 bg-transparent text-ink hover:bg-raised",
-  danger: "border border-d5/40 bg-transparent text-d5 hover:bg-d5/8",
-};
-
-export function buttonClass(look: keyof typeof LOOKS = "main", className?: string) {
-  return cn(
-    "press inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 py-2.5 text-center font-semibold text-[15px] leading-tight disabled:cursor-not-allowed disabled:opacity-50",
-    LOOKS[look],
-    className,
-  );
-}
 
 export function Button({ look = "main", busy = false, className, children, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: keyof typeof LOOKS; busy?: boolean }) {
   return (
@@ -110,6 +97,91 @@ export function Check({ checked, onChange, children, disabled }: { checked: bool
       <input checked={checked} className="mt-[3px] size-[18px] shrink-0 accent-ink" disabled={disabled} onChange={(e) => onChange(e.target.checked)} type="checkbox" />
       <span className="min-w-0">{children}</span>
     </label>
+  );
+}
+
+/** One of several that can be on at once. */
+export function Chip({ on, onClick, children, disabled }: { on: boolean; onClick: () => void; children: ReactNode; disabled?: boolean }) {
+  return (
+    <button
+      aria-pressed={on}
+      className="press min-h-11 rounded-full bg-white/60 px-4 py-2 text-left font-medium text-[15px] leading-tight ring-1 ring-ink/20 ring-inset hover:bg-white disabled:opacity-50 aria-pressed:bg-forest aria-pressed:text-paper aria-pressed:ring-forest"
+      disabled={disabled}
+      onClick={onClick}
+      type="button"
+    >
+      {children}
+    </button>
+  );
+}
+
+/** A group of choices with its question, read out together. */
+export function Ask({ legend, hint, children }: { legend: ReactNode; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <fieldset className="min-w-0">
+      <legend className="font-semibold text-[15px]">{legend}</legend>
+      {hint && <p className="mt-1 text-[14px] text-muted-ink leading-snug">{hint}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">{children}</div>
+    </fieldset>
+  );
+}
+
+export function Area({ label, hint, id, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { id: string; label: string; hint?: ReactNode }) {
+  return (
+    <div>
+      <label className="block font-semibold text-[15px]" htmlFor={id}>
+        {label}
+      </label>
+      {hint && (
+        <p className="mt-1 text-[14px] text-muted-ink leading-snug" id={`${id}-hint`}>
+          {hint}
+        </p>
+      )}
+      <textarea aria-describedby={hint ? `${id}-hint` : undefined} className={cn(inputClass, "mt-2")} id={id} rows={3} {...rest} />
+    </div>
+  );
+}
+
+/** Asks once more, in place, before something that's hard to take back. */
+export function Confirm({ children, ask, yes, onYes, look = "plain", busy }: { children: ReactNode; ask: ReactNode; yes: string; onYes: () => void | Promise<void>; look?: keyof typeof LOOKS; busy?: boolean }) {
+  const [asking, setAsking] = useState(false);
+  const [doing, setDoing] = useState(false);
+  const opener = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const asked = useRef(false);
+  useEffect(() => {
+    if (asking) box.current?.focus();
+    else if (asked.current) opener.current?.focus();
+    asked.current = asking;
+  }, [asking]);
+  if (!asking)
+    return (
+      <button aria-busy={busy || undefined} className={buttonClass(look)} disabled={busy} onClick={() => setAsking(true)} ref={opener} type="button">
+        {children}
+      </button>
+    );
+  const close = () => setAsking(false);
+  return (
+    <div className="basis-full rounded-2xl bg-raised/70 px-5 py-4" onKeyDown={(e) => e.key === "Escape" && close()} ref={box} role="group" tabIndex={-1}>
+      <p className="max-w-[56ch] text-[15px] leading-relaxed">{ask}</p>
+      <div className="mt-4 flex flex-wrap gap-3">
+        <Button
+          busy={doing}
+          className="bg-d5 text-white hover:bg-d5/90"
+          onClick={async () => {
+            setDoing(true);
+            await onYes();
+            setDoing(false);
+            setAsking(false);
+          }}
+        >
+          {doing ? "One moment…" : yes}
+        </Button>
+        <Button look="plain" onClick={close}>
+          Keep as it is
+        </Button>
+      </div>
+    </div>
   );
 }
 

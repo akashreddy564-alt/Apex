@@ -9,8 +9,12 @@ export interface ReadNews {
   finished: boolean;
 }
 
-/** Reads the files away from the page, so it never freezes. Nothing here uses the network. */
-self.onmessage = async ({ data }: MessageEvent<File[]>) => {
+/** Most files at once, so a dropped folder can't run for ever. */
+const MAX_FILES = 2_000;
+
+/** Reads the files away from the page, so it never freezes, and stops when the page ends it. Nothing here uses the network. */
+self.onmessage = async ({ data: given }: MessageEvent<File[]>) => {
+  const data = given.slice(0, MAX_FILES);
   let hikes: FoundHike[] = [];
   let problems: FileProblem[] = [];
   let done = 0;

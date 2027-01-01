@@ -109,7 +109,7 @@ export default function LogScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<{
     setOptions: (options: Record<string, unknown>) => void;
-    setParams: (params: { recording?: string; past?: string }) => void;
+    setParams: (params: { recording?: string; past?: string; rank?: string }) => void;
   }>();
   const trails = useTrailCache((s) => s.trails);
   const logs = useTrailCache((s) => s.logs);
@@ -122,10 +122,11 @@ export default function LogScreen() {
   // "See all" on Rankings opens Hikes with the switch at the top, so the journal fills the screen.
   const toJournal = useRef(false);
   const switchY = useRef(0);
+  const listY = useRef(0);
   const tracker = useTrailTracker();
   const barInset = useTabBarInset();
   const location = useLiveLocation(tracker.isTracking, tracker.isPaused);
-  const params = useLocalSearchParams<{ recording?: string; view?: string; past?: string }>();
+  const params = useLocalSearchParams<{ recording?: string; view?: string; past?: string; effort?: string; at?: string; rank?: string }>();
   const router = useRouter();
   const [view, setView] = useState<LogView>(params.view === 'hikes' ? 'hikes' : 'rankings');
 
@@ -187,6 +188,13 @@ export default function LogScreen() {
     setPastOpen(true);
     void countStep('log_started');
   }, [navigation, params.past, tracker.hydrated, tracker.isTracking]);
+  // An imported hike just became one of yours (My hikes): rank it now. It never posts.
+  useEffect(() => {
+    if (!params.rank || !tracker.hydrated) return;
+    navigation.setParams({ rank: undefined });
+    const log = useTrailCache.getState().logs.find((l) => l.id === params.rank);
+    if (log && !tracker.isTracking) openAfterHike(log, { details: false, post: false });
+  }, [navigation, openAfterHike, params.rank, tracker.hydrated, tracker.isTracking]);
   const [detailOpen, setDetailOpen] = useState(false);
   const [recording, setRecording] = useState(false);
   /** A picked trail is still loading, so Start would record without it. */
@@ -699,6 +707,7 @@ export default function LogScreen() {
 
         {view === 'rankings' ? (
           <>
+            <View onLayout={(e) => (listY.current = e.nativeEvent.layout.y)}>
             <RankingsList
               onOpenTrail={(id) => router.push(`/trail/${id}`)}
               unranked={unranked}
@@ -706,6 +715,9 @@ export default function LogScreen() {
                 openAfterHike({ id: hike.logId, trail_id: hike.trailId }, { details: true, post: false });
               }}
               room={rankingsRoom}
+              startLevel={/^[0-4]$/.test(params.effort ?? '') ? params.effort : null}
+              startKey={params.at}
+              onStart={(y) => scroll.current?.scrollTo({ y: Math.max(0, listY.current + y - 56), animated: false })}
               underTop={
                 <JournalPreview
                   logs={logs}
@@ -719,6 +731,7 @@ export default function LogScreen() {
                 />
               }
             />
+            </View>
             {myProfile ? (
               <Pressable
                 accessibilityRole="button"

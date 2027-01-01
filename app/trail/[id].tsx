@@ -38,6 +38,7 @@ import { useTrailTracker } from '@/hooks/useTrailTracker';
 import { CATALOG_CREDIT, isCatalogTrail } from '@/lib/catalog';
 import { ensureTrail } from '@/lib/catalogRemote';
 import { newestLog } from '@/lib/logRegister';
+import { AlikePlace } from '@/components/ranking/AlikePlace';
 import { describePlacement, placementScoreLabel } from '@/lib/ranking';
 import { trailCover } from '@/lib/trailCover';
 import type { MapLook } from '@/lib/topoMap';
@@ -316,6 +317,7 @@ export default function TrailDetailScreen() {
 
           <TrailTasteLine trailId={trail.id} />
           <TrailRankings trailId={trail.id} />
+          {placement ? <AlikePlace trailId={trail.id} /> : null}
 
           {placement ? null : (
             <Text style={{ marginTop: 10, color: c.fgFaint, fontFamily: fonts.ui, fontSize: 13 }}>

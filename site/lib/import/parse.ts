@@ -10,13 +10,17 @@ export interface Activity {
   /** The file's own word for the sport, lower case. Empty when it doesn't say. */
   sport: string;
   segments: Point[][];
+  /** A route drawn beforehand (<rte>, or a TCX course). Not something anyone has walked yet. */
+  planned: boolean;
 }
 
 export type ParseResult =
-  | { ok: true; activities: Activity[]; /** Planned routes in the file: not hikes. */ routes: number }
-  | { ok: false; why: "not-gps" | "broken" | "too-many-points" };
+  | { ok: true; activities: Activity[] }
+  | { ok: false; why: "not-gps" | "broken" | "too-many-points" | "too-many-tracks" };
 
+/** Limits for one file, checked before anything is measured. */
 export const MAX_POINTS = 400_000;
+export const MAX_TRACKS = 5_000;
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
@@ -80,11 +84,36 @@ function point(lon: number | null, lat: number | null, ele: number | null, time:
 
 // What's inside one point is short, even with a watch's extras; the limit keeps broken files quick.
 const TRKPT = /<(?:[\w-]+:)?trkpt\s([^<>]*?)(\/>|>([\s\S]{0,4000}?)<\/(?:[\w-]+:)?trkpt\s*>)/gi;
+const RTEPT = /<(?:[\w-]+:)?rtept\s([^<>]*?)(\/>|>([\s\S]{0,4000}?)<\/(?:[\w-]+:)?rtept\s*>)/gi;
 const LAT = /\blat\s*=\s*["']([^"']*)["']/i;
 const LON = /\blon\s*=\s*["']([^"']*)["']/i;
 const ELE = /<(?:[\w-]+:)?ele\s*>([^<]*)</i;
 const TIME = /<(?:[\w-]+:)?time\s*>([^<]*)</i;
 
+function pointsIn(xml: string, each: RegExp): Point[] {
+  const points: Point[] = [];
+  for (const m of xml.matchAll(each)) {
+    const body = m[3] ?? "";
+    const p = point(number(LON.exec(m[1]!)?.[1]), number(LAT.exec(m[1]!)?.[1]), number(ELE.exec(body)?.[1]), TIME.exec(body)?.[1]);
+    if (p) points.push(p);
+  }
+  return points;
+}
+
+/** Comments could hide a tag inside them, so they go first. Cut by hand: an unclosed one costs nothing. */
+function uncomment(xml: string): string {
+  let out = "";
+  let at = 0;
+  for (let open = xml.indexOf("<!--"); open >= 0; open = xml.indexOf("<!--", at)) {
+    const close = xml.indexOf("-->", open + 4);
+    if (close < 0) break;
+    out += xml.slice(at, open);
+    at = close + 3;
+  }
+  return at ? out + xml.slice(at) : xml;
+}
+
+/** GPX 1.0 and 1.1 use the same names for everything read here. */
 function gpx(xml: string): ParseResult {
   const activities: Activity[] = [];
   let total = 0;
@@ -94,20 +123,25 @@ function gpx(xml: string): ParseResult {
   for (const trk of blocks(xml, "trk")) {
     const head = trk.slice(0, trk.search(/<(?:[\w-]+:)?trkseg[\s>]/i) >>> 0);
     const segments = blocks(trk, "trkseg").map((seg) => {
-      const points: Point[] = [];
-      for (const m of seg.matchAll(TRKPT)) {
-        const body = m[3] ?? "";
-        const p = point(number(LON.exec(m[1]!)?.[1]), number(LAT.exec(m[1]!)?.[1]), number(ELE.exec(body)?.[1]), TIME.exec(body)?.[1]);
-        if (p) points.push(p);
-      }
+      const points = pointsIn(seg, TRKPT);
       total += points.length;
       return points;
     });
     if (total > MAX_POINTS) return { ok: false, why: "too-many-points" };
     const kept = segments.filter((s) => s.length > 1);
-    if (kept.length > 0) activities.push({ name: text(inner(head, "name")) || fallback, sport: text(inner(head, "type")).toLowerCase(), segments: kept });
+    if (kept.length > 0) activities.push({ name: text(inner(head, "name")) || fallback, sport: text(inner(head, "type")).toLowerCase(), segments: kept, planned: false });
+    if (activities.length > MAX_TRACKS) return { ok: false, why: "too-many-tracks" };
   }
-  return { ok: true, activities, routes: blocks(xml, "rte").length };
+  for (const rte of blocks(xml, "rte")) {
+    const points = pointsIn(rte, RTEPT);
+    total += points.length;
+    if (total > MAX_POINTS) return { ok: false, why: "too-many-points" };
+    // Before its first point: a point has a name of its own.
+    const head = rte.slice(0, rte.search(/<(?:[\w-]+:)?rtept[\s>]/i) >>> 0);
+    if (points.length > 1) activities.push({ name: text(inner(head, "name")) || fallback, sport: "", segments: [points], planned: true });
+    if (activities.length > MAX_TRACKS) return { ok: false, why: "too-many-tracks" };
+  }
+  return { ok: true, activities };
 }
 
 function tcx(xml: string): ParseResult {
@@ -125,12 +159,14 @@ function tcx(xml: string): ParseResult {
     const kept = segments.filter((s) => s.length > 1);
     const sport = /\bSport\s*=\s*["']([^"']*)["']/i.exec(act.slice(0, 200))?.[1] ?? "";
     // "Other" is what Garmin writes for a hike in this format.
-    if (kept.length > 0) activities.push({ name: text(inner(act, "Notes")), sport: sport.toLowerCase() === "other" ? "" : sport.toLowerCase(), segments: kept });
+    if (kept.length > 0) activities.push({ name: text(inner(act, "Notes")), sport: sport.toLowerCase() === "other" ? "" : sport.toLowerCase(), segments: kept, planned: false });
+    if (activities.length > MAX_TRACKS) return { ok: false, why: "too-many-tracks" };
   }
-  return { ok: true, activities, routes: blocks(xml, "Course").length };
+  return { ok: true, activities };
 }
 
-export function parse(xml: string): ParseResult {
+export function parse(raw: string): ParseResult {
+  const xml = uncomment(raw);
   // Nothing real has these, and they're how a small file becomes a huge one.
   if (/<!(?:DOCTYPE|ENTITY)/i.test(xml)) return { ok: false, why: "broken" };
   const start = xml.slice(0, 5000);

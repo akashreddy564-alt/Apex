@@ -1,7 +1,7 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRight } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
 import { Eyebrow } from '@/components/motion';
@@ -87,6 +87,17 @@ export default function AccountScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { configured, email, session, profile, loading: profileLoading } = useMyProfile();
+  // Opened from a page that needed an account: signing in goes back to it.
+  const { back } = useLocalSearchParams<{ back?: string }>();
+  const wasOut = useRef(false);
+  const signedIn = session !== null;
+  useEffect(() => {
+    if (!signedIn) wasOut.current = true;
+    else if (back === '1' && wasOut.current && router.canGoBack()) {
+      wasOut.current = false;
+      router.back();
+    }
+  }, [back, router, signedIn]);
   const [status, setStatus] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

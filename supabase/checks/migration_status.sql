@@ -116,15 +116,20 @@ from (values
                                            and to_regprocedure('public.find_places(text, double precision, double precision, integer)') is not null
                                            and to_regprocedure('public.trails_by_place(double precision, double precision, integer, text, boolean, text, text, text, integer)') is not null
                                            and to_regprocedure('public.search_trails(text, text, double precision, double precision, text, text, text, integer)') is not null),
-  (42, '066 hike imports',                to_regclass('public.hike_sources') is not null
-                                           and to_regclass('public.import_batches') is not null),
-  (43, '067 clubs',                       to_regclass('public.clubs') is not null
-                                           and to_regclass('public.club_hikes') is not null
-                                           and to_regprocedure('public.club_page(text, text)') is not null),
-  (44, '068 club hikes',                  to_regclass('public.club_outings') is not null
-                                           and to_regprocedure('public.confirm_outing(uuid, boolean)') is not null
-                                           and to_regprocedure('apex_private.sync_club_confirmed(uuid, uuid)') is not null),
-  (45, '069 website step counts',         to_regclass('public.web_steps') is not null
-                                           and to_regprocedure('public.count_web_step(text, text)') is not null)
+  (42, '069 website step counts',         to_regclass('public.web_steps') is not null
+                                           and to_regprocedure('public.count_web_step(text, text)') is not null),
+  (43, '074 clubs, and their switch',     to_regclass('public.club_people') is not null
+                                           and to_regclass('apex_private.features') is not null
+                                           and to_regprocedure('public.ask_to_join(text)') is not null),
+  (44, '075 whole hikes, board filters',  to_regprocedure('apex_private.whole_hike(uuid)') is not null
+                                           and to_regprocedure('public.group_trail_board_by(uuid, jsonb)') is not null
+                                           and to_regprocedure('public.my_trail_board_by(jsonb)') is not null),
+  (45, '076 private imports',             to_regclass('public.hike_imports') is not null
+                                           and to_regprocedure('public.save_imports(jsonb)') is not null),
+  (46, '077 club routes and outings',     to_regclass('public.club_answers') is not null
+                                           and to_regclass('public.club_figures') is not null
+                                           and to_regprocedure('public.answer_club_hike(uuid, integer, jsonb)') is not null),
+  (47, '078 finding and planning',        to_regprocedure('public.find_club_routes(uuid, jsonb, text, text, integer)') is not null
+                                           and to_regprocedure('public.club_home(text)') is not null)
 ) as checks (n, step, ok)
 order by n;

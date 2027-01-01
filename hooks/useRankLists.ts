@@ -1,6 +1,7 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 
 import { useAuth } from '@/hooks/useAuth';
+import { NO_WANTS, type BoardWants } from '@/lib/boardFilter';
 import {
   fetchPersonRankings,
   fetchTasteMatch,
@@ -42,14 +43,14 @@ export function usePersonRankings(person: string, enabled: boolean) {
   return shape(query, on, []);
 }
 
-export function useTrailBoard(kind: TrailBoardKind, id?: string) {
+export function useTrailBoard(kind: TrailBoardKind, id?: string, wants: BoardWants = NO_WANTS) {
   const { session } = useAuth();
   const uid = session?.user.id ?? null;
   const stamp = useMyRankingsStamp();
   const on = uid !== null && (kind === 'friends' || Boolean(id));
   const query = useQuery({
-    queryKey: ['trailBoard', uid, kind, id ?? null, stamp],
-    queryFn: () => fetchTrailBoard(kind, id),
+    queryKey: ['trailBoard', uid, kind, id ?? null, stamp, wants.level, wants.band],
+    queryFn: () => fetchTrailBoard(kind, id, wants),
     enabled: on,
     placeholderData: keepPreviousData,
   });
